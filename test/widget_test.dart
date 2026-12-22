@@ -1,5 +1,6 @@
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omniverse/core/models/media_models.dart';
 import 'package:omniverse/core/services/app_state.dart';
 import 'package:omniverse/main.dart';
 
@@ -81,6 +82,33 @@ void main() {
     // chain; here we assert the movies page plugin entry still renders
     // after the subtitle rework (no crash on catalog load).
     expect(find.byTooltip('插件中心（Stremio / TVBox）'), findsOneWidget);
+    state.dispose();
+  });
+
+  testWidgets('music mini player only shows inside the music section',
+      (tester) async {
+    final state = AppState();
+    state.activeTrack = const MusicTrack(
+      id: 'kuwo:mini',
+      title: '迷你条测试歌',
+      artist: '测试歌手',
+      album: '',
+      durationSeconds: 200,
+      paletteStart: 0xFF111111,
+      paletteEnd: 0xFF222222,
+      source: 'kuwo',
+      sourcePluginName: '酷我',
+    );
+    await tester.pumpWidget(OmniVerseApp(state: state));
+    await tester.pump(const Duration(milliseconds: 300));
+    // Movies section (default): no mini bar.
+    expect(find.text('迷你条测试歌'), findsNothing);
+    await tester.tap(find.text('音乐').last);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('迷你条测试歌'), findsWidgets);
+    await tester.tap(find.text('影视').last);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('迷你条测试歌'), findsNothing);
     state.dispose();
   });
 }

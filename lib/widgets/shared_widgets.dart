@@ -203,7 +203,10 @@ class GlassPill extends StatelessWidget {
   }
 }
 
-/// Persistent floating mini-player bar supporting BOTH Music and TTS Audiobook.
+/// Floating mini-player bar. The music bar only shows inside the music
+/// section and the audiobook bar only inside novels — playback keeps
+/// running in the background, the bar just does not follow the user
+/// across every page.
 class GlobalMiniPlayer extends StatelessWidget {
   const GlobalMiniPlayer({
     super.key,
@@ -222,7 +225,9 @@ class GlobalMiniPlayer extends StatelessWidget {
         (state.activeListeningBook != null && !state.isMusicPlaying);
     final tokens = AppPalette.forMusicStyle(state.musicUiStyle);
 
-    if (isBook && state.activeListeningBook != null) {
+    if (isBook &&
+        state.activeListeningBook != null &&
+        state.currentSection == AppSection.novels) {
       final book = state.activeListeningBook!;
       final chapTitle = book.chapters.isNotEmpty &&
               state.activeListeningChapterIndex < book.chapters.length
@@ -246,7 +251,9 @@ class GlobalMiniPlayer extends StatelessWidget {
     }
 
     final track = state.activeTrack;
-    if (track == null) return const SizedBox.shrink();
+    if (track == null || state.currentSection != AppSection.music) {
+      return const SizedBox.shrink();
+    }
     final progress = state.musicDuration.inSeconds > 0
         ? (state.musicPosition.inSeconds / state.musicDuration.inSeconds)
               .clamp(0.0, 1.0)
