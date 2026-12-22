@@ -200,7 +200,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
         done++;
         if (mounted) {
           setState(() {
-            _remoteResults = List.of(found);
+            _remoteResults = rankBookResults(found, q);
             _sourceFailures = List.of(failures);
             _searchProgress =
                 '已完成 $done/${enabled.length} 个书源，找到 ${found.length} 本';
@@ -213,16 +213,43 @@ class _NovelsScreenState extends State<NovelsScreen> {
       for (var i = 0; i < 8 && i < ordered.length; i++) worker(),
     ]);
     if (!mounted) return found;
+    final ranked = rankBookResults(found, q);
     setState(() {
       _searching = false;
-      _remoteResults = found;
+      _remoteResults = ranked;
       _sourceFailures = failures;
       _searchProgress = null;
       _searchError = found.isEmpty
           ? '已检索 ${enabled.length} 个书源，没有搜到「$q」。下方是各源失败原因，可换书名或导入更多书源。'
           : null;
     });
-    return found;
+    return ranked;
+  }
+
+  /// Exact/contains title matches first, unrelated results folded to
+  /// the end; same title+author from many sources deduped (first kept,
+  /// alternates reachable via the switch-source dialog on failure).
+  static List<BookItem> rankBookResults(List<BookItem> results, String q) {
+    int score(BookItem b) {
+      final title = b.title.trim();
+      if (title == q) return 0;
+      if (title.contains(q)) return 1;
+      if (q.contains(title) && title.length >= 2) return 2;
+      if (b.author.contains(q)) return 3;
+      return 4;
+    }
+
+    final seen = <String>{};
+    final deduped = <BookItem>[];
+    final sorted = List.of(results)
+      ..sort((a, b) => score(a).compareTo(score(b)));
+    for (final b in sorted) {
+      final key = '${b.title.trim()}|${b.author.trim()}|${b.sourceName}';
+      if (seen.add(key)) deduped.add(b);
+    }
+    // Unrelated results (score 4) only shown when nothing relevant.
+    final relevant = deduped.where((b) => score(b) < 4).toList();
+    return relevant.isNotEmpty ? relevant : deduped;
   }
 
   Future<void> _addAndOpen(BookItem book) async {
@@ -239,8 +266,33 @@ class _NovelsScreenState extends State<NovelsScreen> {
       } catch (e) {
         if (mounted) Navigator.pop(context);
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('目录加载失败：$e'), duration: const Duration(seconds: 5)),
+          final alternates = _remoteResults
+              .where((b) =>
+                  b.title == book.title && b.sourceName != book.sourceName)
+              .toList();
+          showDialog<void>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('目录加载失败'),
+              content: Text(
+                '「${book.title}」在${book.sourceName}的目录没拉下来（源站可能失效或被拦）。'
+                '${alternates.isEmpty ? '换个书名或导入更多书源再试。' : '可以换其他书源打开同一本书：'}',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('知道了'),
+                ),
+                for (final alt in alternates.take(3))
+                  FilledButton(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _addAndOpen(alt);
+                    },
+                    child: Text('换${alt.sourceName}'),
+                  ),
+              ],
+            ),
           );
         }
         return;

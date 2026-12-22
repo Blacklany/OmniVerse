@@ -213,7 +213,13 @@ class BookSourceService {
       final title = _extractRule(node, source.ruleSearch['name']?.toString());
       if (title.isEmpty) continue;
       final author = _extractRule(node, source.ruleSearch['author']?.toString());
-      final bookUrl = _extractRule(node, source.ruleSearch['bookUrl']?.toString());
+      var bookUrl = _extractRule(node, source.ruleSearch['bookUrl']?.toString());
+      if (bookUrl.isEmpty) {
+        // Common variants: bookUrl rule missing/odd, but the title link
+        // or first anchor in the result node points at the book page.
+        bookUrl = _extractRule(node, 'a@href');
+      }
+      if (bookUrl.isEmpty) continue; // no detail link: not openable
       final cover = _extractRule(node, source.ruleSearch['coverUrl']?.toString());
       final intro = _extractRule(node, source.ruleSearch['intro']?.toString());
       final resolvedBookUrl = _resolveUrl(source.bookSourceUrl, bookUrl);
