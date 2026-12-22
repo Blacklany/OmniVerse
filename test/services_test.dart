@@ -14,6 +14,7 @@ import 'package:omniverse/core/services/book_source_service.dart';
 import 'package:omniverse/core/services/iptv_service.dart';
 import 'package:omniverse/core/services/music_download_service.dart';
 import 'package:omniverse/core/services/music_plugin_service.dart';
+import 'package:omniverse/core/services/novel_chart_service.dart';
 import 'package:omniverse/core/services/music_source_service.dart';
 import 'package:omniverse/core/services/playlist_import_service.dart';
 import 'package:omniverse/core/services/stremio_service.dart';
@@ -694,6 +695,44 @@ https://stream.test/news.m3u8
       expect(entries.single.neteaseId, '2163210456');
       expect(entries.single.toNeteaseTrack().source, 'netease');
       expect(entries.single.durationSeconds, 200);
+    });
+  });
+
+
+  group('novel charts', () {
+    test('qidian ssr json parse with author and cover', () {
+      const html = '<script id="vite-plugin-ssr_pageContext" '
+          'type="application/json">{"pageContext":{"pageProps":{"pageData":'
+          '{"records":[{"bName":"请勿高考时渡劫","rankNum":1,"cat":"都市",'
+          '"rankCnt":"6.49万月票","bid":"1049898328","bAuth":"最白的乌鸦"},'
+          '{"bName":"玄鉴仙族","rankNum":2,"cat":"仙侠","rankCnt":"6.35万月票",'
+          '"bid":"1035420986","bAuth":"季越人"}]}}}}</script>';
+      final entries = NovelChartService.parseQidian(html);
+      expect(entries.length, 2);
+      expect(entries.first.title, '请勿高考时渡劫');
+      expect(entries.first.author, '最白的乌鸦');
+      expect(entries.first.coverUrl, contains('1049898328'));
+      expect(entries.first.metric, '6.49万月票');
+    });
+
+    test('zongheng dom parse title author cover metric', () {
+      const html = '<div data-id="1336976" class="zh-modules-rank-book">'
+          '<p class="book-rank--title-text"><a title="无敌天命" '
+          'href="//www.zongheng.com/detail/1336976">无敌天命</a></p>'
+          '<div class="rank-content-default__rank-text">12822</div>'
+          '<a href="//home.zongheng.com/show/userInfo/1.html">青鸾峰上</a>'
+          '<img src="https://static.zongheng.com/cover.jpg" class="animation-img">'
+          '</div>'
+          '<div data-id="1435440" class="zh-modules-rank-book">'
+          '<p class="book-rank--title-text"><a title="齐天" '
+          'href="//www.zongheng.com/detail/1435440">齐天</a></p></div>';
+      final entries = NovelChartService.parseZongheng(html);
+      expect(entries.length, 2);
+      expect(entries.first.title, '无敌天命');
+      expect(entries.first.author, '青鸾峰上');
+      expect(entries.first.coverUrl, contains('static.zongheng.com'));
+      expect(entries.first.metric, '12822 月票');
+      expect(entries[1].rank, 2);
     });
   });
 

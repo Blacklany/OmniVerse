@@ -19,12 +19,14 @@ void main() {
     await tester.tap(find.text('音乐').last);
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.textContaining('酷我'), findsWidgets);
-    expect(find.text('排行榜'), findsOneWidget);
+    expect(find.text('排行榜'), findsWidgets);
     expect(find.text('Apple Music 热门'), findsOneWidget);
 
     await tester.tap(find.text('小说').last);
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.textContaining('书架还是空的'), findsOneWidget);
+    expect(find.text('小说排行榜'), findsOneWidget);
+    expect(find.text('起点月票榜'), findsOneWidget);
 
     await tester.tap(find.text('IPTV').last);
     await tester.pump(const Duration(milliseconds: 300));

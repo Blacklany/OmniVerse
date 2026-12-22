@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
+import '../../core/services/novel_chart_service.dart';
 import '../../widgets/shared_widgets.dart';
 import 'book_sources_sheet.dart';
 import 'novel_reader_screen.dart';
@@ -23,6 +24,94 @@ class _NovelsScreenState extends State<NovelsScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
   List<BookItem> _remoteResults = [];
   bool _searching = false;
+  int _chartIndex = 0;
+  final Map<int, NovelChart> _charts = {};
+  bool _chartLoading = false;
+  String? _chartError;
+  bool _chartExpanded = false;
+  String? _openingChartTitle;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadChart(0));
+  }
+
+  Future<void> _loadChart(int index, {bool force = false}) async {
+    if (_charts.containsKey(index) && !force) return;
+    setState(() {
+      _chartLoading = true;
+      _chartError = null;
+    });
+    try {
+      final chart = await widget.state.fetchNovelChart(index);
+      if (!mounted) return;
+      setState(() {
+        _charts[index] = chart;
+        _chartLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _chartLoading = false;
+        _chartError = '$e';
+      });
+    }
+  }
+
+  /// Chart books are read through the user's own Legado sources:
+  /// search by title across sources, open the best match.
+  Future<void> _openChartBook(NovelChartEntry entry) async {
+    final enabled = widget.state.bookSources.where((s) => s.enabled).toList();
+    if (enabled.isEmpty) {
+      final goImport = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('先导入书源'),
+          content: Text(
+            '《${entry.title}》在榜单上，但正文需要通过你自己的 Legado 书源阅读'
+            '（起点/纵横正文是付费内容，App 不直接抓取）。先导入书源，再点榜单书即可跨源搜索打开。',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('去导入书源'),
+            ),
+          ],
+        ),
+      );
+      if (goImport == true && mounted) _openBookSources();
+      return;
+    }
+    setState(() => _openingChartTitle = entry.title);
+    _searchCtrl.text = entry.title;
+    final found = await _searchAcrossSources(query: entry.title);
+    if (!mounted) return;
+    setState(() => _openingChartTitle = null);
+    if (found.isEmpty) return; // _searchError already explains
+    BookItem? best;
+    for (final b in found) {
+      if (b.title.trim() == entry.title &&
+          (entry.author.isEmpty || b.author.contains(entry.author))) {
+        best = b;
+        break;
+      }
+    }
+    best ??= found.where((b) => b.title.trim() == entry.title).firstOrNull;
+    if (best != null) {
+      await _addAndOpen(best);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('书源里没精确匹配到《${entry.title}》，已列出搜索结果供选择'),
+        ),
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -53,13 +142,13 @@ class _NovelsScreenState extends State<NovelsScreen> {
 
   String? _searchError;
 
-  Future<void> _searchAcrossSources() async {
-    final q = _searchCtrl.text.trim();
-    if (q.isEmpty) return;
+  Future<List<BookItem>> _searchAcrossSources({String? query}) async {
+    final q = (query ?? _searchCtrl.text).trim();
+    if (q.isEmpty) return const [];
     final enabled = widget.state.bookSources.where((s) => s.enabled).toList();
     if (enabled.isEmpty) {
       setState(() => _searchError = '还没有启用的书源。点右上角书源图标，导入 Legado 书源后再搜书。');
-      return;
+      return const [];
     }
     setState(() { _searching = true; _searchError = null; });
     final found = <BookItem>[];
@@ -81,6 +170,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
               : '没有搜到结果。${errors.take(2).join('；')}')
           : null;
     });
+    return found;
   }
 
   Future<void> _addAndOpen(BookItem book) async {
@@ -107,6 +197,170 @@ class _NovelsScreenState extends State<NovelsScreen> {
     }
     widget.state.addBookToShelf(toOpen);
     if (mounted) _openReader(toOpen);
+  }
+
+
+  Widget _buildCharts() {
+    final chart = _charts[_chartIndex];
+    final entries = chart?.entries ?? const <NovelChartEntry>[];
+    final shown = _chartExpanded ? entries : entries.take(10).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Text(
+              '小说排行榜',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (var i = 0; i < AppState.novelChartNames.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(AppState.novelChartNames[i]),
+                          selected: _chartIndex == i,
+                          onSelected: (_) {
+                            setState(() {
+                              _chartIndex = i;
+                              _chartExpanded = false;
+                            });
+                            _loadChart(i);
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          '榜单来自起点/纵横公开排行；点书名用你的书源跨源搜索阅读',
+          style: TextStyle(color: Colors.white38, fontSize: 11.5),
+        ),
+        const SizedBox(height: 8),
+        if (_chartLoading && chart == null)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 24),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (_chartError != null && chart == null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _chartError!,
+                    style: const TextStyle(
+                      color: Colors.orangeAccent,
+                      height: 1.45,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => _loadChart(_chartIndex, force: true),
+                  child: const Text('重试'),
+                ),
+              ],
+            ),
+          )
+        else ...[
+          ...shown.map((e) {
+            final opening = _openingChartTitle == e.title;
+            return ListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              onTap: opening ? null : () => _openChartBook(e),
+              leading: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 26,
+                    child: Text(
+                      '${e.rank}',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        color: e.rank <= 3
+                            ? const Color(0xFFF59E0B)
+                            : Colors.white54,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: e.coverUrl != null
+                        ? Image.network(
+                            e.coverUrl!,
+                            width: 36,
+                            height: 48,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Container(
+                              width: 36,
+                              height: 48,
+                              color: Colors.white10,
+                              child: const Icon(Icons.menu_book_rounded, size: 18),
+                            ),
+                          )
+                        : Container(
+                            width: 36,
+                            height: 48,
+                            color: Colors.white10,
+                            child: const Icon(Icons.menu_book_rounded, size: 18),
+                          ),
+                  ),
+                ],
+              ),
+              title: Text(
+                e.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              subtitle: Text(
+                [
+                  e.author,
+                  e.category,
+                  e.metric,
+                ].where((x) => x.isNotEmpty).join(' · '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11.5, color: Colors.white54),
+              ),
+              trailing: opening
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.chevron_right_rounded, size: 20),
+            );
+          }),
+          if (entries.length > 10)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () =>
+                    setState(() => _chartExpanded = !_chartExpanded),
+                child: Text(_chartExpanded ? '收起' : '查看全部 ${entries.length} 本'),
+              ),
+            ),
+        ],
+      ],
+    );
   }
 
   @override
@@ -248,6 +502,9 @@ class _NovelsScreenState extends State<NovelsScreen> {
                       ),
                     ),
                   ),
+
+                  const SizedBox(height: 18),
+                  _buildCharts(),
 
                   if (_searchError != null) ...[
                     const SizedBox(height: 14),

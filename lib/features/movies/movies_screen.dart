@@ -264,65 +264,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
                   ),
                 const SizedBox(height: 22),
 
-                // Quick Stremio / Subtitle Action Banner
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: InkWell(
-                    onTap: _openPlugins,
-                    borderRadius: BorderRadius.circular(14),
-                    child: Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF23131A), Color(0xFF141418)],
-                        ),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: AppPalette.netflixRed.withValues(alpha: 0.35),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: AppPalette.netflixRed.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(
-                              Icons.extension_rounded,
-                              color: AppPalette.netflixRed,
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  '插件中心：Stremio / TVBox / 中文字幕库',
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                Text(
-                                  'Stremio 插件与 TVBox 配置都在这里添加；字幕 OpenSubtitles 免 Key',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: Colors.white.withValues(alpha: 0.65),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const Icon(Icons.chevron_right_rounded),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
                 if (widget.state.tvboxConfigs.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Padding(

@@ -11,6 +11,7 @@ import 'book_source_service.dart';
 import 'iptv_service.dart';
 import 'music_download_service.dart';
 import 'music_plugin_service.dart';
+import 'novel_chart_service.dart';
 import 'music_source_service.dart';
 import 'playlist_import_service.dart';
 import 'stremio_service.dart';
@@ -182,6 +183,15 @@ class AppState extends ChangeNotifier {
   final BuiltinMusicService musicSourceService;
   final PlaylistImportService playlistImportService = PlaylistImportService();
   final MusicDownloadService musicDownloadService = MusicDownloadService();
+  final NovelChartService novelChartService = NovelChartService();
+
+  static const novelChartNames = ['起点月票榜', '起点畅销榜', '纵横月票榜'];
+
+  Future<NovelChart> fetchNovelChart(int index) => switch (index) {
+    1 => novelChartService.fetchQidian('hotsales', '畅销榜'),
+    2 => novelChartService.fetchZongheng(),
+    _ => novelChartService.fetchQidian('yuepiao', '月票榜'),
+  };
   final BookSourceService bookSourceService = BookSourceService();
   final TtsService ttsService = TtsService();
   final IptvService iptvService = IptvService();
