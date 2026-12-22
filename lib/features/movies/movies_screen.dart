@@ -4,7 +4,7 @@ import '../../core/services/app_state.dart';
 import '../../core/theme/app_themes.dart';
 import '../../widgets/shared_widgets.dart';
 import 'movie_detail_sheet.dart';
-import 'stremio_addons_sheet.dart';
+import 'movie_plugins_sheet.dart';
 import 'tvbox_screen.dart';
 
 class MoviesScreen extends StatefulWidget {
@@ -78,12 +78,12 @@ class _MoviesScreenState extends State<MoviesScreen> {
     );
   }
 
-  void _openAddons() {
+  void _openPlugins() {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: const Color(0xFF141418),
-      builder: (_) => StremioAddonsSheet(state: widget.state),
+      builder: (_) => MoviePluginsSheet(state: widget.state),
     );
   }
 
@@ -99,7 +99,8 @@ class _MoviesScreenState extends State<MoviesScreen> {
         .where((m) => historyIds.contains(m.id))
         .toList();
     final enabledAddonsCount =
-        widget.state.stremioAddons.where((a) => a.enabled).length;
+        widget.state.stremioAddons.where((a) => a.enabled).length +
+            widget.state.tvboxConfigs.length;
 
     return Scaffold(
       backgroundColor: AppPalette.cinemaBg,
@@ -141,17 +142,8 @@ class _MoviesScreenState extends State<MoviesScreen> {
             ),
             actions: [
               IconButton(
-                tooltip: 'TVBox 配置',
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => TvboxScreen(state: widget.state),
-                  ),
-                ),
-                icon: const Icon(Icons.live_tv_rounded),
-              ),
-              IconButton(
-                tooltip: 'Stremio 插件与字幕库',
-                onPressed: _openAddons,
+                tooltip: '插件中心（Stremio / TVBox）',
+                onPressed: _openPlugins,
                 icon: const Icon(Icons.extension_rounded),
               ),
               IconButton(
@@ -253,7 +245,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                           _searchError ?? widget.state.catalogError ??
                               (_searchResults != null
                                   ? '没有搜到相关影片，换个关键词试试'
-                                  : '片库为空。点右上角插件图标添加 Stremio 插件，或重新加载 Cinemeta 片库。播放需要另装带 stream 的 Stremio 插件。'),
+                                  : '片库为空。点右上角插件图标，在插件中心添加 Stremio 插件或 TVBox 配置，或重新加载 Cinemeta 片库。'),
                           textAlign: TextAlign.center,
                           style: const TextStyle(color: Colors.white60),
                         ),
@@ -276,7 +268,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: InkWell(
-                    onTap: _openAddons,
+                    onTap: _openPlugins,
                     borderRadius: BorderRadius.circular(14),
                     child: Container(
                       padding: const EdgeInsets.all(14),
@@ -298,7 +290,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: const Icon(
-                              Icons.subtitles_rounded,
+                              Icons.extension_rounded,
                               color: AppPalette.netflixRed,
                               size: 20,
                             ),
@@ -309,14 +301,14 @@ class _MoviesScreenState extends State<MoviesScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 const Text(
-                                  'Stremio 插件中心 & 中文字幕库',
+                                  '插件中心：Stremio / TVBox / 中文字幕库',
                                   style: TextStyle(
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
                                 Text(
-                                  '字幕：OpenSubtitles v3 免 Key；射手网/SubDL 填自己的 Key 后启用',
+                                  'Stremio 插件与 TVBox 配置都在这里添加；字幕 OpenSubtitles 免 Key',
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     color: Colors.white.withValues(alpha: 0.65),
@@ -331,6 +323,69 @@ class _MoviesScreenState extends State<MoviesScreen> {
                     ),
                   ),
                 ),
+                if (widget.state.tvboxConfigs.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: InkWell(
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => TvboxScreen(state: widget.state),
+                        ),
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF141418),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: AppPalette.iptvAccent.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: AppPalette.iptvAccent.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                Icons.live_tv_rounded,
+                                color: AppPalette.iptvAccent,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'TVBox 站点浏览',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    '已导入 ${widget.state.tvboxConfigs.length} 份配置，当前：${widget.state.activeTvboxConfig?.name ?? ''}',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: Colors.white.withValues(alpha: 0.65),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Icon(Icons.chevron_right_rounded),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 24),
 
                 // Continue Watching

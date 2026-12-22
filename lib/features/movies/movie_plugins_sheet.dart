@@ -3,23 +3,30 @@ import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
 import '../../core/theme/app_themes.dart';
 import '../../widgets/shared_widgets.dart';
+import 'tvbox_actions.dart';
+import 'tvbox_screen.dart';
 
-class StremioAddonsSheet extends StatefulWidget {
-  const StremioAddonsSheet({super.key, required this.state});
+/// Unified movie plugin center: Stremio addons, TVBox configs and subtitle
+/// libraries are all added/managed from this one sheet.
+class MoviePluginsSheet extends StatefulWidget {
+  const MoviePluginsSheet({super.key, required this.state});
   final AppState state;
 
   @override
-  State<StremioAddonsSheet> createState() => _StremioAddonsSheetState();
+  State<MoviePluginsSheet> createState() => _MoviePluginsSheetState();
 }
 
-class _StremioAddonsSheetState extends State<StremioAddonsSheet> {
+class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
   final TextEditingController _urlCtrl = TextEditingController();
+  final TextEditingController _tvboxCtrl = TextEditingController();
   bool _installing = false;
-  int _tab = 0; // 0: Stremio addons, 1: Subtitle libraries
+  bool _importingTvbox = false;
+  int _tab = 0; // 0: Stremio addons, 1: TVBox configs, 2: Subtitle libraries
 
   @override
   void dispose() {
     _urlCtrl.dispose();
+    _tvboxCtrl.dispose();
     super.dispose();
   }
 
@@ -128,6 +135,11 @@ class _StremioAddonsSheetState extends State<StremioAddonsSheet> {
                 ),
                 ButtonSegment(
                   value: 1,
+                  icon: Icon(Icons.live_tv_rounded, size: 17),
+                  label: Text('TVBox 配置'),
+                ),
+                ButtonSegment(
+                  value: 2,
                   icon: Icon(Icons.subtitles_rounded, size: 17),
                   label: Text('中文字幕库'),
                 ),
@@ -137,7 +149,11 @@ class _StremioAddonsSheetState extends State<StremioAddonsSheet> {
             ),
           ),
           Expanded(
-            child: _tab == 0 ? _buildAddonsTab() : _buildSubtitlesTab(),
+            child: switch (_tab) {
+              1 => _buildTvboxTab(),
+              2 => _buildSubtitlesTab(),
+              _ => _buildAddonsTab(),
+            },
           ),
         ],
       ),
@@ -264,6 +280,204 @@ class _StremioAddonsSheetState extends State<StremioAddonsSheet> {
                           ),
                         )
                         .toList(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+
+  void _toast(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), duration: const Duration(seconds: 5)),
+    );
+  }
+
+  Future<void> _importTvbox() async {
+    final input = _tvboxCtrl.text.trim();
+    if (input.isEmpty) {
+      _toast('请先粘贴 TVBox 配置 URL 或整段配置 JSON');
+      return;
+    }
+    setState(() => _importingTvbox = true);
+    try {
+      final config = await importTvboxConfigInput(
+        context: context,
+        state: widget.state,
+        input: input,
+      );
+      if (!mounted) return;
+      if (config == null) return; // warehouse picker cancelled
+      _tvboxCtrl.clear();
+      _toast(tvboxImportSummary(config));
+      setState(() {});
+    } catch (e) {
+      if (!mounted) return;
+      _toast('导入失败：$e');
+    } finally {
+      if (mounted) setState(() => _importingTvbox = false);
+    }
+  }
+
+  Future<void> _confirmDeleteTvbox(TvboxConfig config) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('删除 TVBox 配置「${config.name}」？'),
+        content: const Text('删除后立即生效，重启也不会回来。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('删除')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      widget.state.removeTvboxConfig(config.id);
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _importTvboxLives(TvboxConfig config) async {
+    final total = await importTvboxLivesToIptv(
+      state: widget.state,
+      config: config,
+      onError: (msg) {
+        if (mounted) _toast(msg);
+      },
+    );
+    if (mounted && total > 0) {
+      _toast('已导入 $total 个直播频道到 IPTV 板块');
+    }
+  }
+
+  void _openTvboxSites(TvboxConfig config) {
+    widget.state.setActiveTvboxConfig(config.id);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TvboxScreen(state: widget.state),
+      ),
+    );
+  }
+
+  Widget _buildTvboxTab() {
+    final activeId = widget.state.activeTvboxConfig?.id;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+      children: [
+        TextField(
+          controller: _tvboxCtrl,
+          maxLines: 4,
+          decoration: InputDecoration(
+            hintText: '粘贴 TVBox 配置 URL，或整段配置 JSON',
+            filled: true,
+            fillColor: const Color(0xFF1F1F28),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide.none,
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppPalette.netflixRed,
+            ),
+            onPressed: _importingTvbox ? null : _importTvbox,
+            icon: _importingTvbox
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.add_rounded, size: 18),
+            label: const Text('添加 TVBox 配置'),
+          ),
+        ),
+        const SizedBox(height: 10),
+        const Text(
+          '支持采集站（type 0/1/4）、JSON 解析与直播源；爬虫站（type 3，jar/js）在 iOS 上跑不了，会明确标注不支持。导入后点「进入站点浏览」选站、搜索、选集播放。',
+          style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.45),
+        ),
+        const SizedBox(height: 16),
+        if (widget.state.tvboxConfigs.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 24),
+            child: Text('还没有 TVBox 配置，粘贴配置 URL 或 JSON 添加。', style: TextStyle(color: Colors.white60)),
+          ),
+        ...widget.state.tvboxConfigs.map(
+          (config) => Card(
+            color: const Color(0xFF1D1D24),
+            margin: const EdgeInsets.only(bottom: 10),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          config.name,
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      if (config.id == activeId)
+                        const QualityBadge(
+                          label: '当前使用',
+                          color: AppPalette.iptvAccent,
+                        ),
+                      IconButton(
+                        tooltip: '删除配置',
+                        icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                        onPressed: () => _confirmDeleteTvbox(config),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    '站点 ${config.sites.length}（采集 ${config.supportedSites}，爬虫 iOS 不支持 ${config.sites.length - config.supportedSites}）'
+                    ' · 解析 ${config.parses.length} · 直播 ${config.lives.length}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.white.withValues(alpha: 0.68),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppPalette.netflixRed,
+                        ),
+                        onPressed: () => _openTvboxSites(config),
+                        icon: const Icon(Icons.live_tv_rounded, size: 17),
+                        label: const Text('进入站点浏览'),
+                      ),
+                      if (config.id != activeId)
+                        OutlinedButton(
+                          onPressed: () {
+                            widget.state.setActiveTvboxConfig(config.id);
+                            setState(() {});
+                          },
+                          child: const Text('设为当前'),
+                        ),
+                      if (config.lives.isNotEmpty)
+                        OutlinedButton.icon(
+                          onPressed: () => _importTvboxLives(config),
+                          icon: const Icon(Icons.playlist_add_rounded, size: 17),
+                          label: const Text('导入直播到 IPTV'),
+                        ),
+                    ],
                   ),
                 ],
               ),

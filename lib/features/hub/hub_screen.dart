@@ -398,7 +398,7 @@ class HubScreen extends StatelessWidget {
 
                   Center(
                     child: Text(
-                      'OmniVerse v1.0.2',
+                      'OmniVerse v1.0.3',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 11,

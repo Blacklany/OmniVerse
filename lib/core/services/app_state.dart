@@ -1317,7 +1317,7 @@ class AppState extends ChangeNotifier {
 
   String exportBackupJson() => const JsonEncoder.withIndent('  ').convert({
     'app': 'OmniVerse',
-    'version': '1.0.2',
+    'version': '1.0.3',
     'exportedAt': DateTime.now().toIso8601String(),
     'musicUiStyle': musicUiStyle.id,
     'stremioAddons': stremioAddons.map((e) => e.toJson()).toList(),

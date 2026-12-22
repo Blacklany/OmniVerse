@@ -1,5 +1,6 @@
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:omniverse/core/services/app_state.dart';
 import 'package:omniverse/main.dart';
 
@@ -31,6 +32,38 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.textContaining('弹幕'), findsNothing);
     expect(find.text('0'), findsWidgets); // stats start at zero
+    state.dispose();
+  });
+
+  testWidgets('movie plugin center has Stremio and TVBox tabs in one place',
+      (tester) async {
+    final state = AppState();
+    await tester.pumpWidget(OmniVerseApp(state: state));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // Movies page keeps a single plugin entry; no separate TVBox icon.
+    expect(find.byTooltip('插件中心（Stremio / TVBox）'), findsOneWidget);
+    expect(find.byTooltip('TVBox 配置'), findsNothing);
+
+    await tester.tap(find.byTooltip('插件中心（Stremio / TVBox）'));
+    await tester.pump(const Duration(milliseconds: 600));
+
+    // All three sections live in the same sheet.
+    expect(find.text('Stremio 插件'), findsOneWidget);
+    expect(find.text('TVBox 配置'), findsOneWidget);
+    expect(find.text('中文字幕库'), findsOneWidget);
+
+    // TVBox tab exposes the add-config entry.
+    await tester.tap(find.text('TVBox 配置'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('添加 TVBox 配置'), findsOneWidget);
+    expect(find.textContaining('还没有 TVBox 配置'), findsOneWidget);
+
+    // Back to Stremio tab: install + restore-default entries still there.
+    await tester.tap(find.text('Stremio 插件'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('安装'), findsOneWidget);
+    expect(find.text('恢复默认插件'), findsOneWidget);
     state.dispose();
   });
 }

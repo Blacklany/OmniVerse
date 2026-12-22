@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
-import '../../core/services/tvbox_service.dart';
+import 'tvbox_actions.dart';
 import 'video_player_screen.dart';
 
 class TvboxScreen extends StatefulWidget {
@@ -147,44 +147,17 @@ class _TvboxScreenState extends State<TvboxScreen> {
   Future<void> _importConfig(String input) async {
     setState(() => _loading = true);
     try {
-      final warehouses = input.startsWith('{')
-          ? TvboxService.warehouseUrls(input)
-          : const <({String name, String url})>[];
-      if (warehouses.isNotEmpty) {
-        if (!mounted) return;
-        final picked = await showDialog<({String name, String url})>(
-          context: context,
-          builder: (ctx) => SimpleDialog(
-            title: const Text('选择仓库'),
-            children: warehouses
-                .map((w) => SimpleDialogOption(
-                      onPressed: () => Navigator.pop(ctx, w),
-                      child: Text(w.name),
-                    ))
-                .toList(),
-          ),
-        );
-        if (picked == null) {
-          setState(() => _loading = false);
-          return;
-        }
-        final config = await state.tvboxService
-            .fetchConfig(picked.url, name: picked.name);
-        state.addTvboxConfig(config);
-      } else if (input.startsWith('{')) {
-        state.addTvboxConfig(state.tvboxService.parseConfig(input));
-      } else {
-        // URL: could be a warehouse list or a config.
-        final config = await state.tvboxService.fetchConfig(input);
-        state.addTvboxConfig(config);
-      }
-      if (!mounted) return;
-      final config = _config!;
-      _toast(
-        '已导入：${config.sites.length} 个站点（采集站 ${config.supportedSites}，'
-        '爬虫站 iOS 不支持 ${config.sites.length - config.supportedSites}），'
-        '解析 ${config.parses.length}，直播 ${config.lives.length}',
+      final config = await importTvboxConfigInput(
+        context: context,
+        state: state,
+        input: input,
       );
+      if (!mounted) return;
+      if (config == null) {
+        setState(() => _loading = false);
+        return;
+      }
+      _toast(tvboxImportSummary(config));
       _initSite();
     } catch (e) {
       if (!mounted) return;
@@ -196,25 +169,11 @@ class _TvboxScreenState extends State<TvboxScreen> {
   Future<void> _importLives() async {
     final config = _config;
     if (config == null || config.lives.isEmpty) return;
-    var total = 0;
-    for (final live in config.lives) {
-      try {
-        final channels = await state.tvboxService.fetchLiveChannels(live);
-        if (channels.isEmpty) continue;
-        state.addIptvSource(
-          IptvPlaylistSource(
-            id: 'tvbox_live_${live.url.hashCode.abs()}',
-            name: live.name.isEmpty ? 'TVBox 直播' : live.name,
-            url: live.url,
-            channelCount: channels.length,
-          ),
-          channels,
-        );
-        total += channels.length;
-      } catch (e) {
-        _toast('直播「${live.name}」导入失败：$e');
-      }
-    }
+    final total = await importTvboxLivesToIptv(
+      state: state,
+      config: config,
+      onError: _toast,
+    );
     if (mounted && total > 0) {
       _toast('已导入 $total 个直播频道到 IPTV 板块');
     }
@@ -393,7 +352,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
                         const Icon(Icons.live_tv_rounded, size: 52, color: Colors.white38),
                         const SizedBox(height: 14),
                         const Text(
-                          '还没有 TVBox 配置。点右上角 + 粘贴配置 URL 或 JSON 导入。\n'
+                          '还没有 TVBox 配置。点右上角 +，或在影视页插件中心的「TVBox 配置」页签里，粘贴配置 URL 或 JSON 导入。\n'
                           '支持采集站（type 0/1/4）、JSON 解析与直播源；'
                           '爬虫站（type 3，jar/js）在 iOS 上跑不了，会明确标注不支持。',
                           textAlign: TextAlign.center,
