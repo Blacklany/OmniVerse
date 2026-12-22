@@ -18,7 +18,7 @@ class MusicPluginService {
     final match = RegExp(r'https?://\S+', caseSensitive: false)
         .firstMatch(url);
     if (match != null) url = match.group(0)!;
-    url = url.replaceAll(RegExp(r'[\s，。；、）)】》>"\']+$'), '');
+    url = url.replaceAll(RegExp(r'[\s，。；、）)】》>]+$'), '');
     if (url.isEmpty) throw const FormatException('请先粘贴插件链接');
     // Scheme is case-insensitive: Https:// must not become
     // https://Https://...
