@@ -144,14 +144,14 @@ void main() {
     expect(find.textContaining('第二章正文'), findsWidgets);
 
     await tester.tap(find.byTooltip('目录'));
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     expect(find.text('正序'), findsOneWidget);
     final firstAsc = tester.getTopLeft(find.text('第一章 开始')).dy;
     final thirdAsc = tester.getTopLeft(find.text('第三章 结尾')).dy;
     expect(firstAsc, lessThan(thirdAsc));
 
     await tester.tap(find.byKey(const ValueKey('toc-order-toggle')));
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
     expect(find.text('倒序'), findsOneWidget);
     expect(state.tocDescending, isTrue);
     final firstDesc = tester.getTopLeft(find.text('第一章 开始')).dy;
@@ -161,7 +161,7 @@ void main() {
     // Picking a chapter in descending order opens that chapter, and
     // prev/next still follow chapter order (not list order).
     await tester.tap(find.text('第三章 结尾'));
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     expect(find.textContaining('第三章正文'), findsWidgets);
     await tester.tap(find.text('上一章'));
     await tester.pump(const Duration(milliseconds: 300));
