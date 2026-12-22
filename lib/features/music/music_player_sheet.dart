@@ -1,6 +1,5 @@
 import 'dart:ui';
 import 'package:material_ui/material_ui.dart';
-import '../../core/data/app_defaults.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
 import '../../core/theme/app_themes.dart';
@@ -21,105 +20,6 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
     final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
     final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
     return '$m:$s';
-  }
-
-  void _openEqSheet(BuildContext context, MusicThemeTokens tokens) {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setEqState) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(Icons.equalizer_rounded, color: tokens.accent),
-                    const SizedBox(width: 8),
-                    const Text(
-                      '10 段均衡器预设',
-                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: List.generate(AppDefaults.eqPresets.length, (i) {
-                    final preset = AppDefaults.eqPresets[i];
-                    return ChoiceChip(
-                      label: Text(preset.name),
-                      selected: widget.state.selectedEqPresetIndex == i,
-                      selectedColor: tokens.accent,
-                      labelStyle: TextStyle(
-                        color: widget.state.selectedEqPresetIndex == i
-                            ? tokens.onAccent
-                            : Colors.white,
-                        fontSize: 12,
-                      ),
-                      onSelected: (_) {
-                        widget.state.applyEqPreset(i);
-                        setEqState(() {});
-                      },
-                    );
-                  }),
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  height: 140,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: List.generate(10, (i) {
-                      const freqs = [
-                        '31',
-                        '62',
-                        '125',
-                        '250',
-                        '500',
-                        '1k',
-                        '2k',
-                        '4k',
-                        '8k',
-                        '16k',
-                      ];
-                      return Column(
-                        children: [
-                          Expanded(
-                            child: RotatedBox(
-                              quarterTurns: 3,
-                              child: Slider(
-                                min: -6,
-                                max: 6,
-                                activeColor: tokens.accent,
-                                value: widget.state.eqBands[i],
-                                onChanged: (v) {
-                                  widget.state.updateEqBand(i, v);
-                                  setEqState(() {});
-                                },
-                              ),
-                            ),
-                          ),
-                          Text(
-                            freqs[i],
-                            style: const TextStyle(
-                              fontSize: 10,
-                              color: Colors.white54,
-                            ),
-                          ),
-                        ],
-                      );
-                    }),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 
   @override
@@ -202,10 +102,19 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                               ],
                             ),
                           ),
-                          IconButton(
-                            tooltip: '10 段均衡器',
-                            onPressed: () => _openEqSheet(context, tokens),
-                            icon: const Icon(Icons.equalizer_rounded),
+                          TextButton.icon(
+                            onPressed: () {
+                              const speeds = [0.75, 1.0, 1.25, 1.5, 2.0];
+                              final next = speeds[
+                                  (speeds.indexOf(widget.state.musicSpeed) + 1) %
+                                      speeds.length];
+                              widget.state.setMusicSpeed(next);
+                            },
+                            icon: const Icon(Icons.speed_rounded, size: 18),
+                            label: Text(
+                              '${widget.state.musicSpeed}x',
+                              style: const TextStyle(fontSize: 12),
+                            ),
                           ),
                         ],
                       ),

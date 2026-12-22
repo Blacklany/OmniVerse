@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'core/orientation_policy.dart';
 import 'core/models/media_models.dart';
 import 'core/services/app_state.dart';
 import 'core/theme/app_themes.dart';
@@ -15,6 +16,8 @@ import 'widgets/shared_widgets.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // Portrait everywhere; only the video player rotates to landscape.
+  OrientationPolicy.lockPortrait();
   runApp(const OmniVerseApp());
 }
 

@@ -349,14 +349,14 @@ class BuiltinMusicService {
     final futures = <Future<void>>[];
     if (kuwoEnabled) {
       futures.add(
-        searchKuwo(keyword).then((v) => results['kuwo'] = v).catchError((Object e) {
+        searchKuwo(keyword).then<void>((v) => results['kuwo'] = v).catchError((Object e) {
           errors.add('$e');
         }),
       );
     }
     if (neteaseEnabled) {
       futures.add(
-        searchNetease(keyword).then((v) => results['netease'] = v).catchError((Object e) {
+        searchNetease(keyword).then<void>((v) => results['netease'] = v).catchError((Object e) {
           errors.add('$e');
         }),
       );

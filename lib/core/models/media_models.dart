@@ -1466,38 +1466,3 @@ class HistoryItem {
   );
 }
 
-class DownloadTask {
-  const DownloadTask({
-    required this.id,
-    required this.title,
-    required this.category,
-    required this.formatLabel,
-    required this.sizeLabel,
-    required this.progress,
-    this.status = 'completed', // downloading | paused | completed | queued
-  });
-
-  final String id;
-  final String title;
-  final String category;
-  final String formatLabel;
-  final String sizeLabel;
-  final double progress;
-  final String status;
-
-  DownloadTask copyWith({double? progress, String? status}) => DownloadTask(
-    id: id,
-    title: title,
-    category: category,
-    formatLabel: formatLabel,
-    sizeLabel: sizeLabel,
-    progress: progress ?? this.progress,
-    status: status ?? this.status,
-  );
-}
-
-class EqPreset {
-  const EqPreset(this.name, this.bands);
-  final String name;
-  final List<double> bands; // 10 bands, -6.0 .. +6.0 dB
-}

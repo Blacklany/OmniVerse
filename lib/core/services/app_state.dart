@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:audio_session/audio_session.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -219,7 +220,6 @@ class AppState extends ChangeNotifier {
   List<IptvChannel> iptvChannels = [];
 
   List<HistoryItem> history = [];
-  List<DownloadTask> downloads = [];
 
   // Audio playback state
   MusicTrack? activeTrack;
@@ -231,8 +231,6 @@ class AppState extends ChangeNotifier {
   bool musicShuffle = false;
   bool musicRepeat = false;
   double musicSpeed = 1.0;
-  int selectedEqPresetIndex = 0;
-  List<double> eqBands = List<double>.from(AppDefaults.eqPresets.first.bands);
   List<MusicLyricLine> currentLyrics = const [];
 
   // Audiobook / TTS state
@@ -683,16 +681,6 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void applyEqPreset(int index) {
-    selectedEqPresetIndex = index;
-    eqBands = List<double>.from(AppDefaults.eqPresets[index].bands);
-    notifyListeners();
-  }
-
-  void updateEqBand(int bandIndex, double value) {
-    eqBands[bandIndex] = value.clamp(-6.0, 6.0);
-    notifyListeners();
-  }
 
   /// Online search: builtin Kuwo/Netease (if enabled) merged with any
   /// enabled Eclipse plugins. Throws with a readable reason when every
@@ -782,6 +770,14 @@ class AppState extends ChangeNotifier {
 
   void _ensurePlayer() {
     if (_audioPlayer != null) return;
+    // Background playback: Info.plist already declares the audio
+    // background mode; configure the session for music playback.
+    unawaited(() async {
+      try {
+        final session = await AudioSession.instance;
+        await session.configure(const AudioSessionConfiguration.music());
+      } catch (_) {}
+    }());
     final player = AudioPlayer();
     _audioPlayer = player;
     _posSub = player.positionStream.listen((pos) {
@@ -1236,17 +1232,6 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Downloads Queue (real tasks only; nothing is auto-created)
-  void addDownloadTask(DownloadTask task) {
-    downloads.removeWhere((d) => d.id == task.id);
-    downloads.insert(0, task);
-    notifyListeners();
-  }
-
-  void removeDownloadTask(String id) {
-    downloads.removeWhere((d) => d.id == id);
-    notifyListeners();
-  }
 
   // Sleep Timer
   void setSleepTimerMinutes(int minutes) {

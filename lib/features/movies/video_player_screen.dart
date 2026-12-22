@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 import '../../core/models/media_models.dart';
+import '../../core/orientation_policy.dart';
 import '../../core/services/app_state.dart';
 import '../../core/services/subtitle_service.dart';
 import '../../core/theme/app_themes.dart';
@@ -44,6 +45,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   SubtitleItem? _activeSubtitle;
   String? _error;
   bool _buffering = false;
+  bool _landscape = true;
   int _generation = 0;
   DateTime? _playStartedAt;
   int _watchedSeconds = 0;
@@ -53,6 +55,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     super.initState();
     _activeStream = widget.stream;
     _activeSubtitle = widget.subtitle;
+    OrientationPolicy.lockLandscape();
     _initStream(_activeStream);
     if (_activeSubtitle != null) _loadSubtitleCues(_activeSubtitle!);
   }
@@ -133,8 +136,18 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     });
   }
 
+  void _toggleOrientation() {
+    setState(() => _landscape = !_landscape);
+    if (_landscape) {
+      OrientationPolicy.lockLandscape();
+    } else {
+      OrientationPolicy.lockPortrait();
+    }
+  }
+
   @override
   void dispose() {
+    OrientationPolicy.lockPortrait();
     if (_playStartedAt != null) {
       _watchedSeconds += DateTime.now().difference(_playStartedAt!).inSeconds;
     }
@@ -298,12 +311,20 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           children: [
             // Video Surface
             if (_videoReady && _controller != null)
-              Center(
-                child: AspectRatio(
-                  aspectRatio: _controller!.value.aspectRatio == 0
-                      ? 16 / 9
-                      : _controller!.value.aspectRatio,
-                  child: VideoPlayer(_controller!),
+              // Fill the screen keeping the video's aspect ratio
+              // (cover-fit, never stretched).
+              SizedBox.expand(
+                child: FittedBox(
+                  fit: BoxFit.cover,
+                  child: SizedBox(
+                    width: _controller!.value.size.width == 0
+                        ? 1280
+                        : _controller!.value.size.width,
+                    height: _controller!.value.size.height == 0
+                        ? 720
+                        : _controller!.value.size.height,
+                    child: VideoPlayer(_controller!),
+                  ),
                 ),
               )
             else
@@ -412,7 +433,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                 left: 0,
                 right: 0,
                 child: Container(
-                  padding: const EdgeInsets.fromLTRB(8, 38, 12, 16),
+                  padding: EdgeInsets.fromLTRB(8, MediaQuery.of(context).padding.top + 6, 12, 16),
                   decoration: const BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
@@ -501,7 +522,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                 right: 0,
                 bottom: 0,
                 child: Container(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 26),
+                  padding: EdgeInsets.fromLTRB(16, 12, 16, MediaQuery.of(context).padding.bottom + 12),
                   decoration: const BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.bottomCenter,
@@ -548,6 +569,19 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                             },
                             icon: const Icon(Icons.speed_rounded, size: 18),
                             label: Text('${_speed}x', style: const TextStyle(fontSize: 12)),
+                          ),
+                          TextButton.icon(
+                            onPressed: _toggleOrientation,
+                            icon: Icon(
+                              _landscape
+                                  ? Icons.stay_current_portrait_rounded
+                                  : Icons.stay_current_landscape_rounded,
+                              size: 18,
+                            ),
+                            label: Text(
+                              _landscape ? '竖屏' : '横屏',
+                              style: const TextStyle(fontSize: 12),
+                            ),
                           ),
                           if (widget.availableStreams.length > 1)
                             TextButton.icon(

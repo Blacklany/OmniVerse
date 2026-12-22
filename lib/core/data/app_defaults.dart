@@ -1,7 +1,7 @@
 import '../models/media_models.dart';
 
 /// Real defaults only: official Stremio metadata/subtitle addons, optional
-/// key-based subtitle APIs, builtin Kuwo/Netease music sources, EQ presets.
+/// key-based subtitle APIs, builtin Kuwo/Netease music sources.
 /// No sample/demo content anywhere.
 class AppDefaults {
   static const String kuwoPluginId = 'builtin.kuwo';
@@ -99,11 +99,4 @@ class AppDefaults {
     ),
   ];
 
-  static const List<EqPreset> eqPresets = [
-    EqPreset('Hi-Fi 平坦', [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
-    EqPreset('低音增强', [5.0, 4.2, 2.8, 1.0, 0.0, 0.0, 0.5, 1.0, 1.2, 0.5]),
-    EqPreset('人声清澈', [-1.5, -1.0, 0.5, 2.5, 3.8, 3.5, 2.2, 1.0, 0.0, -0.5]),
-    EqPreset('演唱会空间', [3.0, 2.0, 0.0, -1.0, -0.5, 1.0, 2.5, 3.5, 4.0, 3.2]),
-    EqPreset('深夜舒缓', [-2.0, -1.0, 0.5, 1.2, 1.0, 0.5, -0.5, -1.5, -2.5, -3.0]),
-  ];
 }

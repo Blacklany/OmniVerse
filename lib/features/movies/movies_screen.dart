@@ -483,7 +483,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const QualityBadge(
+                      QualityBadge(
                         label: hero.sourceAddon,
                         color: AppPalette.netflixRed,
                         filled: true,

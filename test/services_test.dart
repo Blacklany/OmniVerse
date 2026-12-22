@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/services.dart';
 import 'package:omniverse/core/data/app_defaults.dart';
+import 'package:omniverse/core/orientation_policy.dart';
 import 'package:omniverse/core/models/media_models.dart';
 import 'package:omniverse/core/services/app_state.dart';
 import 'package:omniverse/core/services/book_source_service.dart';
@@ -60,6 +62,16 @@ void main() {
       expect(state.totalVideoHours, 0);
       expect(state.totalChaptersRead, 0);
       state.dispose();
+    });
+  });
+
+  group('orientation', () {
+    test('portrait everywhere, landscape only for video player', () {
+      expect(OrientationPolicy.portrait, [DeviceOrientation.portraitUp]);
+      expect(OrientationPolicy.landscape, [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
     });
   });
 
