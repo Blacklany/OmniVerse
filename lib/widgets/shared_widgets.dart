@@ -251,7 +251,9 @@ class GlobalMiniPlayer extends StatelessWidget {
     }
 
     final track = state.activeTrack;
-    if (track == null || state.currentSection != AppSection.music) {
+    if (track == null ||
+        state.currentSection != AppSection.music ||
+        state.miniPlayerHidden) {
       return const SizedBox.shrink();
     }
     final progress = state.musicDuration.inSeconds > 0
@@ -273,6 +275,7 @@ class GlobalMiniPlayer extends StatelessWidget {
       onPlayPause: state.toggleMusicPlayPause,
       onTrailing: state.skipNextTrack,
       trailingIcon: Icons.skip_next_rounded,
+      onClose: state.hideMiniPlayer,
     );
   }
 
@@ -290,6 +293,7 @@ class GlobalMiniPlayer extends StatelessWidget {
     required VoidCallback onPlayPause,
     required VoidCallback onTrailing,
     required IconData trailingIcon,
+    VoidCallback? onClose,
   }) {
     return GestureDetector(
       onTap: onTap,
@@ -386,6 +390,16 @@ class GlobalMiniPlayer extends StatelessWidget {
                           onPressed: onTrailing,
                           icon: Icon(trailingIcon, color: Colors.white70, size: 24),
                         ),
+                        if (onClose != null)
+                          IconButton(
+                            tooltip: '隐藏播放条',
+                            onPressed: onClose,
+                            icon: const Icon(
+                              Icons.close_rounded,
+                              color: Colors.white54,
+                              size: 20,
+                            ),
+                          ),
                       ],
                     ),
                   ),

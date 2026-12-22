@@ -143,7 +143,7 @@ class TvboxService {
   /// Try each known public format and validate the result looks like a
   /// config; throw a clear error instead of failing silently.
   static String decodeConfigText(String text) {
-    final trimmed = text.trim();
+    final trimmed = _stripComments(text);
     if (trimmed.startsWith('{')) return trimmed;
     bool looksConfig(String candidate) =>
         candidate.contains('"sites"') || candidate.contains('"urls"');

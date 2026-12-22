@@ -428,6 +428,29 @@ class BuiltinMusicService {
         }
       } catch (_) {}
     }
+    // GDStudio is down at times (521); Meting mirrors redirect to the
+    // real 126.net audio and need no login. Probe before trusting.
+    for (final mirror in const [
+      'https://api.injahow.cn/meting/',
+      'https://meting-api-ten.vercel.app/api',
+    ]) {
+      try {
+        final probe = '$mirror?server=netease&type=url&id=$id';
+        final res = await _client
+            .get(Uri.parse(probe), headers: {'User-Agent': _ua})
+            .timeout(_timeout);
+        final type = res.headers['content-type'] ?? '';
+        if (res.statusCode == 200 &&
+            (type.contains('audio') || res.bodyBytes.length > 100000)) {
+          return ResolvedAudio(
+            url: probe,
+            qualityLabel: '网易云直链（Meting）',
+            format: 'mp3',
+            degraded: true,
+          );
+        }
+      } catch (_) {}
+    }
     return ResolvedAudio(
       url: 'https://music.163.com/song/media/outer/url?id=$id.mp3',
       qualityLabel: '网易云外链',

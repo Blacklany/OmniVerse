@@ -881,12 +881,12 @@ https://stream.test/news.m3u8
         );
       }));
       final single = await svc.installFromUrl(
-        'https://example.com/modules/tidals-morgk.8spine',
+        'https://modules.test/tidals-morgk.8spine',
       );
       expect(single.format, MusicPluginFormat.spine8);
       expect(single.description, contains('下一期'));
       final source = await svc.installFromUrl(
-        'https://example.com/index.json',
+        'https://modules.test/index.json',
       );
       expect(source.name, contains('2 个模块'));
       expect(source.description, contains('模块A'));

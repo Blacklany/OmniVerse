@@ -245,6 +245,9 @@ class AppState extends ChangeNotifier {
   MusicTrack? activeTrack;
   bool isMusicPlaying = false;
   bool isResolvingTrack = false;
+
+  /// User dismissed the mini player bar; it returns on next play.
+  bool miniPlayerHidden = false;
   String? musicError;
   Duration musicPosition = Duration.zero;
   Duration musicDuration = Duration.zero;
@@ -991,8 +994,8 @@ class AppState extends ChangeNotifier {
         return downloaded;
       } catch (e) {
         lastError = e;
-        if (i == 0 && track.source == 'kuwo') {
-          final fallback = await _neteaseFallbackTrack(track);
+        if (i == 0 && (track.source == 'kuwo' || track.source == 'netease')) {
+          final fallback = await _oppositeFallbackTrack(track);
           if (fallback != null) attempts.add(fallback);
         }
       }
@@ -1000,7 +1003,7 @@ class AppState extends ChangeNotifier {
     downloadStatuses[track.id] = TrackDownloadStatus.failed;
     downloadProgress.remove(track.id);
     downloadErrors[track.id] = '下载失败：$lastError'
-        '${attempts.length > 1 ? '（已尝试网易云兜底）' : ''}';
+        '${attempts.length > 1 ? '（已尝试另一音源兜底）' : ''}';
     notifyListeners();
     return null;
   }
@@ -1012,6 +1015,43 @@ class AppState extends ChangeNotifier {
     if (record != null) await musicDownloadService.delete(record);
     _persist();
     notifyListeners();
+  }
+
+  void hideMiniPlayer() {
+    miniPlayerHidden = true;
+    notifyListeners();
+  }
+
+  Future<MusicTrack?> _kuwoFallbackTrack(MusicTrack track) async {
+    if (!kuwoEnabled || track.source == 'kuwo') return null;
+    try {
+      final found = await musicSourceService.searchKuwo(
+        '${track.title} ${track.artist}',
+      );
+      return BuiltinMusicService.strictMatch(found, track.title, track.artist);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Opposite-source strict-match fallback (kuwo <-> netease).
+  Future<MusicTrack?> _oppositeFallbackTrack(MusicTrack track) =>
+      track.source == 'netease'
+          ? _kuwoFallbackTrack(track)
+          : _neteaseFallbackTrack(track);
+
+  static String humanizePlaybackError(Object error) {
+    final text = '$error';
+    if (text.contains('-11850') || text.contains('-11828')) {
+      return '播放链接已失效或被源站拒绝';
+    }
+    if (text.contains('521') || text.contains('502') || text.contains('503')) {
+      return '音源接口暂时不可用';
+    }
+    if (text.contains('403')) return '音源拒绝了请求（可能地区或版权限制）';
+    if (text.contains('404')) return '这首歌在该音源不存在或已下架';
+    if (text.toLowerCase().contains('timeout')) return '连接音源超时';
+    return '播放失败，请换一首或稍后再试';
   }
 
   Future<MusicTrack?> _neteaseFallbackTrack(MusicTrack track) async {
@@ -1082,6 +1122,7 @@ class AppState extends ChangeNotifier {
     if (queue != null && queue.isNotEmpty) tracks = List.of(queue);
     if (!tracks.any((t) => t.id == track.id)) tracks = [track, ...tracks];
     activeTrack = track;
+    miniPlayerHidden = false;
     musicPosition = Duration.zero;
     musicDuration = Duration(seconds: track.durationSeconds);
     musicError = null;
@@ -1131,7 +1172,7 @@ class AppState extends ChangeNotifier {
     try {
       audio = await _resolveTrackAudio(track);
     } catch (e) {
-      musicError = '取链失败：$e';
+      musicError = '取链失败：${humanizePlaybackError(e)}';
     }
     if (generation != _playGeneration) return false;
     if (audio == null || audio.url.isEmpty) {
@@ -1152,7 +1193,7 @@ class AppState extends ChangeNotifier {
       return true;
     } catch (e) {
       if (generation != _playGeneration) return false;
-      return _tryFallback(track, generation, '播放失败：$e');
+      return _tryFallback(track, generation, humanizePlaybackError(e));
     }
   }
 
@@ -1163,7 +1204,7 @@ class AppState extends ChangeNotifier {
   ) async {
     if (!_fallbackTried) {
       _fallbackTried = true;
-      final fallback = await _neteaseFallbackTrack(track);
+      final fallback = await _oppositeFallbackTrack(track);
       if (fallback != null && generation == _playGeneration) {
         activeTrack = fallback;
         musicDuration = Duration(seconds: fallback.durationSeconds);
@@ -1175,7 +1216,7 @@ class AppState extends ChangeNotifier {
     }
     if (generation == _playGeneration) {
       isMusicPlaying = false;
-      musicError = '$reason（已尝试网易云兜底）';
+      musicError = '$reason（已尝试另一音源兜底，仍失败）';
       notifyListeners();
     }
     return false;
@@ -1190,6 +1231,7 @@ class AppState extends ChangeNotifier {
       if (isMusicPlaying) {
         await _audioPlayer?.pause();
       } else {
+        miniPlayerHidden = false;
         await _audioPlayer?.play();
       }
     } catch (e) {
