@@ -193,7 +193,9 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                   Expanded(
                     child: ListView.builder(
                       controller: ScrollController(
-                        initialScrollOffset: total == 0
+                        // Only jump to the current chapter on long TOCs;
+                        // short lists start at the top.
+                        initialScrollOffset: total <= 20
                             ? 0
                             : (currentRow * 56.0).clamp(
                                 0.0,
