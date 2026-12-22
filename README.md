@@ -2,7 +2,7 @@
 
 跨媒体影音中心：影视（Stremio 插件）、音乐（内置酷我/网易云 + Eclipse 插件）、小说（Legado 书源 + 系统语音听书）、IPTV（M3U/Xtream/EPG）。App 显示名与包名为纯英文 **OmniVerse**，Bundle ID `com.omniverse.omniverse`，最低 iOS 15。
 
-## v1.0.1 说明
+## v1.0.2 说明
 
 - 无任何示例/演示内容、无弹幕：书架、书源、IPTV、歌单初始为空，按各页引导添加；从 v1.0.0 升级会自动清理旧示例数据，保留用户自己添加的内容。
 - 默认影视插件：Cinemeta（片库/详情）、OpenSubtitles v3（字幕）、Torrentio（种子流）。Torrentio 未配 debrid 时返回 infoHash 种子流（可复制 magnet）；在 torrentio.strem.fun/configure 配 RealDebrid/TorBox 等后，把生成的 manifest 链接添加到插件中心，带直链的流可直接播放。MKV/x265 等格式受 iOS AVPlayer 限制，可能无法播放。

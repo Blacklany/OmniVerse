@@ -13,6 +13,7 @@ import 'music_plugin_service.dart';
 import 'music_source_service.dart';
 import 'playlist_import_service.dart';
 import 'stremio_service.dart';
+import 'tvbox_service.dart';
 import 'subtitle_service.dart';
 import 'tts_service.dart';
 
@@ -171,6 +172,7 @@ class AppState extends ChangeNotifier {
   }
 
   final StremioService stremioService;
+  final TvboxService tvboxService = TvboxService();
   final SubtitleService subtitleService = SubtitleService();
   final MusicPluginService musicPluginService;
   final BuiltinMusicService musicSourceService;
@@ -218,6 +220,8 @@ class AppState extends ChangeNotifier {
   TtsConfig ttsConfig = const TtsConfig();
 
   List<IptvPlaylistSource> iptvSources = [];
+  List<TvboxConfig> tvboxConfigs = [];
+  String? activeTvboxConfigId;
   List<IptvChannel> iptvChannels = [];
 
   List<HistoryItem> history = [];
@@ -322,7 +326,15 @@ class AppState extends ChangeNotifier {
           SubtitleProvider.fromJson,
         ),
       );
-      iptvSources = SeedMigration.cleanIptvSources(
+      tvboxConfigs = _decodeList(prefs.getString('tvbox_configs'), TvboxConfig.fromJson)
+        .where((c) => c.sites.isNotEmpty)
+        .toList();
+    activeTvboxConfigId = prefs.getString('tvbox_active');
+    if (activeTvboxConfigId != null &&
+        !tvboxConfigs.any((c) => c.id == activeTvboxConfigId)) {
+      activeTvboxConfigId = tvboxConfigs.isEmpty ? null : tvboxConfigs.first.id;
+    }
+    iptvSources = SeedMigration.cleanIptvSources(
         _decodeList(prefs.getString('iptv_sources'), IptvPlaylistSource.fromJson),
       );
       iptvChannels = SeedMigration.cleanChannels(
@@ -388,6 +400,13 @@ class AppState extends ChangeNotifier {
         jsonEncode(subtitleProviders.map((e) => e.toJson()).toList()),
       );
       await prefs.setString(
+        'tvbox_configs', jsonEncode(tvboxConfigs.map((e) => e.toJson()).toList()));
+    if (activeTvboxConfigId != null) {
+      await prefs.setString('tvbox_active', activeTvboxConfigId!);
+    } else {
+      await prefs.remove('tvbox_active');
+    }
+    await prefs.setString(
         'iptv_sources',
         jsonEncode(iptvSources.map((e) => e.toJson()).toList()),
       );
@@ -1197,6 +1216,36 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  TvboxConfig? get activeTvboxConfig {
+    for (final c in tvboxConfigs) {
+      if (c.id == activeTvboxConfigId) return c;
+    }
+    return tvboxConfigs.isEmpty ? null : tvboxConfigs.first;
+  }
+
+  void addTvboxConfig(TvboxConfig config) {
+    tvboxConfigs.removeWhere((c) => c.id == config.id);
+    tvboxConfigs.insert(0, config);
+    activeTvboxConfigId = config.id;
+    _persist();
+    notifyListeners();
+  }
+
+  void removeTvboxConfig(String id) {
+    tvboxConfigs.removeWhere((c) => c.id == id);
+    if (activeTvboxConfigId == id) {
+      activeTvboxConfigId = tvboxConfigs.isEmpty ? null : tvboxConfigs.first.id;
+    }
+    _persist();
+    notifyListeners();
+  }
+
+  void setActiveTvboxConfig(String id) {
+    activeTvboxConfigId = id;
+    _persist();
+    notifyListeners();
+  }
+
   void addIptvSource(IptvPlaylistSource source, List<IptvChannel> channels) {
     iptvSources.removeWhere((s) => s.id == source.id || s.url == source.url);
     iptvSources.insert(0, source);
@@ -1268,7 +1317,7 @@ class AppState extends ChangeNotifier {
 
   String exportBackupJson() => const JsonEncoder.withIndent('  ').convert({
     'app': 'OmniVerse',
-    'version': '1.0.1',
+    'version': '1.0.2',
     'exportedAt': DateTime.now().toIso8601String(),
     'musicUiStyle': musicUiStyle.id,
     'stremioAddons': stremioAddons.map((e) => e.toJson()).toList(),
@@ -1278,6 +1327,7 @@ class AppState extends ChangeNotifier {
     'bookSources': bookSources.map((e) => e.toJson()).toList(),
     'books': books.map((e) => e.toJson()).toList(),
     'iptvSources': iptvSources.map((e) => e.toJson()).toList(),
+    'tvboxConfigs': tvboxConfigs.map((e) => e.toJson()).toList(),
     'iptvChannels': iptvChannels.map((e) => e.toJson()).toList(),
     'likedTrackIds': likedTrackIds.toList(),
     'movieWatchlist': movieWatchlist.toList(),
@@ -1337,8 +1387,25 @@ class AppState extends ChangeNotifier {
       books = SeedMigration.cleanBooks(listOf('books', BookItem.fromJson));
       count += books.length;
     }
+    if (map['tvboxConfigs'] is List) {
+      tvboxConfigs = (map['tvboxConfigs'] as List)
+          .whereType<Map>()
+          .map((e) => TvboxConfig.fromJson(Map<String, dynamic>.from(e)))
+          .where((c) => c.sites.isNotEmpty)
+          .toList();
+      activeTvboxConfigId = tvboxConfigs.isEmpty ? null : tvboxConfigs.first.id;
+      restored += tvboxConfigs.length;
+    }
     if (map.containsKey('iptvSources')) {
-      iptvSources = SeedMigration.cleanIptvSources(
+      tvboxConfigs = _decodeList(prefs.getString('tvbox_configs'), TvboxConfig.fromJson)
+        .where((c) => c.sites.isNotEmpty)
+        .toList();
+    activeTvboxConfigId = prefs.getString('tvbox_active');
+    if (activeTvboxConfigId != null &&
+        !tvboxConfigs.any((c) => c.id == activeTvboxConfigId)) {
+      activeTvboxConfigId = tvboxConfigs.isEmpty ? null : tvboxConfigs.first.id;
+    }
+    iptvSources = SeedMigration.cleanIptvSources(
         listOf('iptvSources', IptvPlaylistSource.fromJson),
       );
       count += iptvSources.length;

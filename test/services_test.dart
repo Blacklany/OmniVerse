@@ -16,6 +16,7 @@ import 'package:omniverse/core/services/music_source_service.dart';
 import 'package:omniverse/core/services/playlist_import_service.dart';
 import 'package:omniverse/core/services/stremio_service.dart';
 import 'package:omniverse/core/services/subtitle_service.dart';
+import 'package:omniverse/core/services/tvbox_service.dart';
 
 http.Response jsonRes(Object body, [int status = 200]) => http.Response.bytes(
   utf8.encode(jsonEncode(body)),
@@ -497,6 +498,98 @@ https://stream.test/news.m3u8
         providers: AppDefaults.defaultSubtitleProviders(),
       );
       expect(results, isEmpty);
+    });
+  });
+
+  group('tvbox', () {
+    const configJson = '''
+    // comment line
+    {"sites":[
+      {"key":"cms","name":"采集站","type":1,"api":"https://cms.test/api.php/provide/vod/","searchable":1},
+      {"key":"xml","name":"XML站","type":0,"api":"https://xml.test/api.php/provide/vod/"},
+      {"key":"spider","name":"爬虫站","type":3,"api":"csp_X","searchable":1}
+    ],
+    "parses":[{"name":"解析1","type":1,"url":"https://parse.test/?url="},
+              {"name":"嗅探","type":0,"url":"https://sniff.test/"}],
+    "lives":[{"name":"直播","url":"https://live.test/tv.txt"}],
+    "flags":["youku","qq"]}
+    ''';
+
+    test('config parse, type3 labelled unsupported, warehouse', () {
+      final svc = TvboxService();
+      final config = svc.parseConfig(configJson);
+      expect(config.sites.length, 3);
+      expect(config.supportedSites, 2);
+      expect(config.sites.last.supported, isFalse);
+      expect(config.sites.last.supportLabel, contains('iOS 不支持'));
+      expect(config.parses.length, 2);
+      expect(config.lives.single.name, '直播');
+      expect(config.flags, ['youku', 'qq']);
+      final wh = TvboxService.warehouseUrls(
+          '{"urls":[{"name":"仓1","url":"https://a.test/1.json"}]}');
+      expect(wh.single.url, 'https://a.test/1.json');
+      expect(() => svc.parseConfig('{"urls":[{"name":"仓","url":"https://a.test"}]}'),
+          throwsFormatException);
+    });
+
+    test('json cms categories/search/detail and play groups', () async {
+      final svc = TvboxService(client: MockClient((req) async {
+        final q = req.url.queryParameters;
+        if (q['ac'] == 'list') {
+          return textRes('{"class":[{"type_id":1,"type_name":"电影"}]}');
+        }
+        return textRes('{"list":[{"vod_id":9,"vod_name":"测试片","vod_pic":"https://p.test/a.jpg",'
+            '"vod_play_from":"线路A\$\$\$线路B",'
+            '"vod_play_url":"第1集\$https://cdn.test/1.m3u8#第2集\$https://cdn.test/2.m3u8\$\$\$正片\$https://page.test/play/9"}]}');
+      }));
+      final site = svc.parseConfig(configJson).sites.first;
+      expect((await svc.categories(site)).single.name, '电影');
+      final vods = await svc.listVods(site, keyword: '测试');
+      expect(vods.single.name, '测试片');
+      expect(vods.single.playGroups.length, 2);
+      expect(vods.single.playGroups.first.episodes.length, 2);
+      expect(vods.single.playGroups.first.episodes.first.isDirect, isTrue);
+      expect(vods.single.playGroups.last.episodes.single.isDirect, isFalse);
+      expect((await svc.detail(site, '9'))!.id, '9');
+    });
+
+    test('xml cms parse', () async {
+      final svc = TvboxService(client: MockClient((req) async {
+        if (req.url.queryParameters['ac'] == 'list') {
+          return textRes('<rss><class><ty id="2">剧集</ty></class></rss>');
+        }
+        return textRes('<rss><list><video><id>5</id><name><![CDATA[XML片]]></name>'
+            '<pic>https://p.test/x.jpg</pic><type>剧集</type>'
+            '<dl><dd flag="源A"><![CDATA[第1集\$https://cdn.test/x.m3u8]]></dd></dl>'
+            '</video></list></rss>');
+      }));
+      final site = svc.parseConfig(configJson).sites[1];
+      expect((await svc.categories(site)).single.name, '剧集');
+      final vods = await svc.listVods(site);
+      expect(vods.single.name, 'XML片');
+      expect(vods.single.playGroups.single.from, '源A');
+      expect(vods.single.playGroups.single.episodes.single.url,
+          'https://cdn.test/x.m3u8');
+    });
+
+    test('parse type1 resolves, type0 unsupported, lives txt', () async {
+      final svc = TvboxService(client: MockClient((req) async {
+        return textRes('{"url":"https://cdn.test/real.m3u8"}');
+      }));
+      final config = svc.parseConfig(configJson);
+      expect(
+        await svc.resolveParse(config.parses.first, 'https://page.test/play/9'),
+        'https://cdn.test/real.m3u8',
+      );
+      expect(
+        () => svc.resolveParse(config.parses.last, 'https://page.test/play/9'),
+        throwsException,
+      );
+      final channels = TvboxService.parseLiveTxt(
+          '央视,#genre#\nCCTV1,https://live.test/cctv1.m3u8#https://live.test/cctv1b.m3u8\n卫视,#genre#\n湖南,https://live.test/hn.m3u8');
+      expect(channels.length, 3);
+      expect(channels.first.group, '央视');
+      expect(channels.last.group, '卫视');
     });
   });
 

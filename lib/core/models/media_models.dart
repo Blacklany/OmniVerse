@@ -1466,3 +1466,176 @@ class HistoryItem {
   );
 }
 
+
+// ---- TVBox compatibility models ----
+
+class TvboxSite {
+  const TvboxSite({
+    required this.key,
+    required this.name,
+    required this.type,
+    required this.api,
+    this.searchable = true,
+    this.quickSearch = false,
+    this.playUrl = '',
+  });
+  final String key;
+  final String name;
+  final int type;
+  final String api;
+  final bool searchable;
+  final bool quickSearch;
+  final String playUrl;
+
+  /// type 0 = XML CMS, 1/4 = JSON CMS. type 3 spiders (jar/js/py)
+  /// cannot run on iOS and are labelled unsupported, never executed.
+  bool get supported => type == 0 || type == 1 || type == 4;
+  String get supportLabel => supported ? '采集站' : 'iOS 不支持（爬虫站）';
+
+  Map<String, dynamic> toJson() => {
+        'key': key,
+        'name': name,
+        'type': type,
+        'api': api,
+        'searchable': searchable ? 1 : 0,
+        'quickSearch': quickSearch ? 1 : 0,
+        'playUrl': playUrl,
+      };
+  factory TvboxSite.fromJson(Map<String, dynamic> j) => TvboxSite(
+        key: '${j['key'] ?? ''}',
+        name: '${j['name'] ?? j['key'] ?? ''}',
+        type: int.tryParse('${j['type'] ?? 0}') ?? 0,
+        api: '${j['api'] ?? ''}',
+        searchable: '${j['searchable'] ?? 1}' != '0',
+        quickSearch: '${j['quickSearch'] ?? 0}' == '1',
+        playUrl: '${j['playUrl'] ?? ''}',
+      );
+}
+
+class TvboxParse {
+  const TvboxParse({required this.name, required this.type, required this.url});
+  final String name;
+  final int type;
+  final String url;
+  bool get supported => type == 1;
+  Map<String, dynamic> toJson() => {'name': name, 'type': type, 'url': url};
+  factory TvboxParse.fromJson(Map<String, dynamic> j) => TvboxParse(
+        name: '${j['name'] ?? ''}',
+        type: int.tryParse('${j['type'] ?? 0}') ?? 0,
+        url: '${j['url'] ?? ''}',
+      );
+}
+
+class TvboxLive {
+  const TvboxLive({required this.name, required this.url, this.type = 0});
+  final String name;
+  final String url;
+  final int type;
+  Map<String, dynamic> toJson() => {'name': name, 'url': url, 'type': type};
+  factory TvboxLive.fromJson(Map<String, dynamic> j) => TvboxLive(
+        name: '${j['name'] ?? ''}',
+        url: '${j['url'] ?? ''}',
+        type: int.tryParse('${j['type'] ?? 0}') ?? 0,
+      );
+}
+
+class TvboxConfig {
+  const TvboxConfig({
+    required this.id,
+    required this.name,
+    this.url = '',
+    this.sites = const [],
+    this.parses = const [],
+    this.lives = const [],
+    this.flags = const [],
+  });
+  final String id;
+  final String name;
+  final String url;
+  final List<TvboxSite> sites;
+  final List<TvboxParse> parses;
+  final List<TvboxLive> lives;
+  final List<String> flags;
+
+  int get supportedSites => sites.where((s) => s.supported).length;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'url': url,
+        'sites': sites.map((e) => e.toJson()).toList(),
+        'parses': parses.map((e) => e.toJson()).toList(),
+        'lives': lives.map((e) => e.toJson()).toList(),
+        'flags': flags,
+      };
+  factory TvboxConfig.fromJson(Map<String, dynamic> j) => TvboxConfig(
+        id: '${j['id'] ?? ''}',
+        name: '${j['name'] ?? 'TVBox 配置'}',
+        url: '${j['url'] ?? ''}',
+        sites: ((j['sites'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((e) => TvboxSite.fromJson(Map<String, dynamic>.from(e)))
+            .toList(),
+        parses: ((j['parses'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((e) => TvboxParse.fromJson(Map<String, dynamic>.from(e)))
+            .toList(),
+        lives: ((j['lives'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((e) => TvboxLive.fromJson(Map<String, dynamic>.from(e)))
+            .toList(),
+        flags: ((j['flags'] as List?) ?? const []).map((e) => '$e').toList(),
+      );
+}
+
+class TvboxCategory {
+  const TvboxCategory({required this.id, required this.name});
+  final String id;
+  final String name;
+}
+
+class TvboxEpisode {
+  const TvboxEpisode({required this.name, required this.url});
+  final String name;
+  final String url;
+  bool get isDirect =>
+      url.startsWith('http') &&
+      (url.contains('.m3u8') || url.contains('.mp4') || url.contains('.flv'));
+}
+
+class TvboxPlayGroup {
+  const TvboxPlayGroup({required this.from, required this.episodes});
+  final String from;
+  final List<TvboxEpisode> episodes;
+}
+
+class TvboxVod {
+  const TvboxVod({
+    required this.id,
+    required this.name,
+    this.pic = '',
+    this.remarks = '',
+    this.year = '',
+    this.area = '',
+    this.actor = '',
+    this.director = '',
+    this.content = '',
+    this.typeName = '',
+    this.siteKey = '',
+    this.siteName = '',
+    this.playGroups = const [],
+  });
+  final String id;
+  final String name;
+  final String pic;
+  final String remarks;
+  final String year;
+  final String area;
+  final String actor;
+  final String director;
+  final String content;
+  final String typeName;
+  final String siteKey;
+  final String siteName;
+  final List<TvboxPlayGroup> playGroups;
+}

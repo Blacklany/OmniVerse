@@ -1,0 +1,391 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../models/media_models.dart';
+import 'iptv_service.dart';
+
+/// TVBox config compatibility for iOS-feasible parts:
+/// - config import (URL / JSON text, multi-warehouse `urls`)
+/// - type 0 XML / type 1,4 JSON AppleCMS collection sites
+/// - type 1 JSON parses; type 0 sniffing is NOT supported (labelled)
+/// - lives M3U/TXT import into IPTV
+/// - type 3 spider sites are labelled iOS-unsupported and never executed
+class TvboxService {
+  TvboxService({http.Client? client}) : _client = client ?? http.Client();
+  final http.Client _client;
+
+  static const _headers = {
+    'User-Agent':
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15',
+    'Accept': 'application/json,text/xml,text/plain,*/*',
+  };
+
+  /// Multi-warehouse configs: {"urls":[{"name":..,"url":..},...]}
+  static List<({String name, String url})> warehouseUrls(String jsonText) {
+    try {
+      final decoded = jsonDecode(_stripComments(jsonText));
+      if (decoded is Map && decoded['urls'] is List) {
+        return (decoded['urls'] as List)
+            .whereType<Map>()
+            .map((e) => (
+                  name: '${e['name'] ?? '仓库'}',
+                  url: '${e['url'] ?? ''}',
+                ))
+            .where((e) => e.url.isNotEmpty)
+            .toList();
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  static String _stripComments(String text) {
+    // TVBox configs often carry // comments; strip whole-line ones.
+    return text
+        .split('\n')
+        .where((line) => !line.trimLeft().startsWith('//'))
+        .join('\n')
+        .trim();
+  }
+
+  TvboxConfig parseConfig(
+    String jsonText, {
+    String name = '',
+    String url = '',
+  }) {
+    final cleaned = _stripComments(jsonText);
+    Object? decoded;
+    try {
+      decoded = jsonDecode(cleaned);
+    } catch (e) {
+      throw FormatException('TVBox 配置不是有效 JSON：$e');
+    }
+    if (decoded is! Map) {
+      throw const FormatException('TVBox 配置格式不对：顶层应是 JSON 对象');
+    }
+    final root = Map<String, dynamic>.from(decoded);
+    final video = root['video'] is Map
+        ? Map<String, dynamic>.from(root['video'] as Map)
+        : const <String, dynamic>{};
+    final sitesRaw = (root['sites'] ?? video['sites']) as List?;
+    if (sitesRaw == null || sitesRaw.isEmpty) {
+      if (warehouseUrls(jsonText).isNotEmpty) {
+        throw const FormatException('这是多仓配置，请选择其中一条仓库导入');
+      }
+      throw const FormatException('配置里没有 sites 站点列表');
+    }
+    final sites = sitesRaw
+        .whereType<Map>()
+        .map((e) => TvboxSite.fromJson(Map<String, dynamic>.from(e)))
+        .where((s) => s.api.isNotEmpty)
+        .toList();
+    if (sites.isEmpty) {
+      throw const FormatException('配置里的站点都没有 api 地址');
+    }
+    final parses = ((root['parses'] ?? video['parses']) as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => TvboxParse.fromJson(Map<String, dynamic>.from(e)))
+        .where((p) => p.url.isNotEmpty)
+        .toList();
+    final lives = ((root['lives'] ?? video['lives']) as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => TvboxLive.fromJson(Map<String, dynamic>.from(e)))
+        .where((l) => l.url.isNotEmpty)
+        .toList();
+    final flags = ((root['flags'] ?? video['flags']) as List? ?? const [])
+        .map((e) => e is Map ? '${e['name'] ?? e['flag'] ?? ''}' : '$e')
+        .where((f) => f.isNotEmpty)
+        .toList();
+    final id = url.isNotEmpty
+        ? 'tvbox_${url.hashCode.abs()}'
+        : 'tvbox_${DateTime.now().millisecondsSinceEpoch}';
+    return TvboxConfig(
+      id: id,
+      name: name.isNotEmpty ? name : (url.isNotEmpty ? 'TVBox 配置' : '粘贴的 TVBox 配置'),
+      url: url,
+      sites: sites,
+      parses: parses,
+      lives: lives,
+      flags: flags,
+    );
+  }
+
+  Future<TvboxConfig> fetchConfig(String url, {String name = ''}) async {
+    var u = url.trim();
+    if (!u.startsWith('http')) u = 'https://$u';
+    final res = await _client
+        .get(Uri.parse(u), headers: _headers)
+        .timeout(const Duration(seconds: 20));
+    if (res.statusCode != 200) {
+      throw Exception('TVBox 配置下载失败：HTTP ${res.statusCode}');
+    }
+    return parseConfig(
+      utf8.decode(res.bodyBytes, allowMalformed: true),
+      name: name,
+      url: u,
+    );
+  }
+
+  String _apiUrl(TvboxSite site, Map<String, String> params) {
+    final base = site.api.trim();
+    final uri = Uri.parse(base);
+    final merged = {...uri.queryParameters, ...params};
+    return uri.replace(queryParameters: merged).toString();
+  }
+
+  Future<String> _get(String url) async {
+    final res = await _client
+        .get(Uri.parse(url), headers: _headers)
+        .timeout(const Duration(seconds: 15));
+    if (res.statusCode != 200) {
+      throw Exception('请求失败：HTTP ${res.statusCode}');
+    }
+    return utf8.decode(res.bodyBytes, allowMalformed: true);
+  }
+
+  Future<List<TvboxCategory>> categories(TvboxSite site) async {
+    if (!site.supported) {
+      throw Exception('${site.name} 是爬虫站（type ${site.type}），iOS 不支持');
+    }
+    final body = await _get(_apiUrl(site, {'ac': 'list'}));
+    if (site.type == 0) return _parseXmlCategories(body);
+    final decoded = jsonDecode(body);
+    final list = decoded is Map ? decoded['class'] : null;
+    if (list is! List) return const [];
+    return list
+        .whereType<Map>()
+        .map((e) => TvboxCategory(
+              id: '${e['type_id'] ?? ''}',
+              name: '${e['type_name'] ?? ''}',
+            ))
+        .where((c) => c.id.isNotEmpty && c.name.isNotEmpty)
+        .toList();
+  }
+
+  Future<List<TvboxVod>> listVods(
+    TvboxSite site, {
+    String? typeId,
+    int page = 1,
+    String? keyword,
+  }) async {
+    if (!site.supported) {
+      throw Exception('${site.name} 是爬虫站（type ${site.type}），iOS 不支持');
+    }
+    final params = <String, String>{'ac': 'detail', 'pg': '$page'};
+    if (keyword != null && keyword.isNotEmpty) {
+      params['wd'] = keyword;
+    } else if (typeId != null && typeId.isNotEmpty) {
+      params['t'] = typeId;
+    }
+    final body = await _get(_apiUrl(site, params));
+    return site.type == 0
+        ? _parseXmlVods(body, site)
+        : _parseJsonVods(body, site);
+  }
+
+  Future<TvboxVod?> detail(TvboxSite site, String vodId) async {
+    if (!site.supported) {
+      throw Exception('${site.name} 是爬虫站（type ${site.type}），iOS 不支持');
+    }
+    final body = await _get(_apiUrl(site, {'ac': 'detail', 'ids': vodId}));
+    final vods =
+        site.type == 0 ? _parseXmlVods(body, site) : _parseJsonVods(body, site);
+    return vods.isEmpty ? null : vods.first;
+  }
+
+  /// Aggregate search over searchable supported sites; per-site errors
+  /// are collected, unsupported spider sites are skipped explicitly.
+  Future<({List<TvboxVod> vods, List<String> errors})> searchAll(
+    List<TvboxSite> sites,
+    String keyword,
+  ) async {
+    final targets = sites.where((s) => s.supported && s.searchable).toList();
+    final errors = <String>[];
+    final results = await Future.wait(targets.map((site) async {
+      try {
+        return await listVods(site, keyword: keyword);
+      } catch (e) {
+        errors.add('${site.name}：$e');
+        return const <TvboxVod>[];
+      }
+    }));
+    return (vods: results.expand((e) => e).toList(), errors: errors);
+  }
+
+  List<TvboxVod> _parseJsonVods(String body, TvboxSite site) {
+    final decoded = jsonDecode(body);
+    final list = decoded is Map ? decoded['list'] : null;
+    if (list is! List) return const [];
+    return list.whereType<Map>().map((raw) {
+      final e = Map<String, dynamic>.from(raw);
+      return TvboxVod(
+        id: '${e['vod_id'] ?? ''}',
+        name: '${e['vod_name'] ?? ''}',
+        pic: '${e['vod_pic'] ?? ''}',
+        remarks: '${e['vod_remarks'] ?? ''}',
+        year: '${e['vod_year'] ?? ''}',
+        area: '${e['vod_area'] ?? ''}',
+        actor: '${e['vod_actor'] ?? ''}',
+        director: '${e['vod_director'] ?? ''}',
+        content: _stripHtml('${e['vod_content'] ?? ''}'),
+        typeName: '${e['type_name'] ?? ''}',
+        siteKey: site.key,
+        siteName: site.name,
+        playGroups: parsePlayGroups(
+          '${e['vod_play_from'] ?? ''}',
+          '${e['vod_play_url'] ?? ''}',
+        ),
+      );
+    }).where((v) => v.id.isNotEmpty && v.name.isNotEmpty).toList();
+  }
+
+  List<TvboxCategory> _parseXmlCategories(String body) {
+    final cats = <TvboxCategory>[];
+    for (final m in RegExp(r'<ty\s+id="([^"]+)"[^>]*>([^<]+)</ty>')
+        .allMatches(body)) {
+      cats.add(TvboxCategory(id: m.group(1)!, name: m.group(2)!.trim()));
+    }
+    return cats;
+  }
+
+  List<TvboxVod> _parseXmlVods(String body, TvboxSite site) {
+    String field(String block, String tag) {
+      final m = RegExp('<$tag>(?:<!\\[CDATA\\[)?(.*?)(?:\\]\\]>)?</$tag>',
+              dotAll: true)
+          .firstMatch(block);
+      return m?.group(1)?.trim() ?? '';
+    }
+
+    final vods = <TvboxVod>[];
+    for (final m in RegExp(r'<video>(.*?)</video>', dotAll: true)
+        .allMatches(body)) {
+      final block = m.group(1)!;
+      // XML CMS play urls: <dl><dd flag="from">name$url#...</dd></dl>
+      final froms = <String>[];
+      final urls = <String>[];
+      for (final dd in RegExp(r'<dd\s+flag="([^"]*)"[^>]*>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</dd>',
+              dotAll: true)
+          .allMatches(block)) {
+        froms.add(dd.group(1)!);
+        urls.add(dd.group(2)!.trim());
+      }
+      final vod = TvboxVod(
+        id: field(block, 'id'),
+        name: field(block, 'name'),
+        pic: field(block, 'pic'),
+        remarks: field(block, 'note'),
+        year: field(block, 'year'),
+        area: field(block, 'area'),
+        actor: field(block, 'actor'),
+        director: field(block, 'director'),
+        content: _stripHtml(field(block, 'des')),
+        typeName: field(block, 'type'),
+        siteKey: site.key,
+        siteName: site.name,
+        playGroups: parsePlayGroups(froms.join(r'$$$'), urls.join(r'$$$')),
+      );
+      if (vod.id.isNotEmpty && vod.name.isNotEmpty) vods.add(vod);
+    }
+    return vods;
+  }
+
+  /// vod_play_from / vod_play_url: groups split by $$$, episodes by #,
+  /// episode name$url.
+  static List<TvboxPlayGroup> parsePlayGroups(String from, String url) {
+    if (url.trim().isEmpty) return const [];
+    final froms = from.split(r'$$$');
+    final groups = url.split(r'$$$');
+    final result = <TvboxPlayGroup>[];
+    for (var i = 0; i < groups.length; i++) {
+      final episodes = <TvboxEpisode>[];
+      for (final part in groups[i].split('#')) {
+        final seg = part.trim();
+        if (seg.isEmpty) continue;
+        final idx = seg.indexOf(r'$');
+        if (idx == -1) {
+          episodes.add(TvboxEpisode(name: '播放', url: seg));
+        } else {
+          episodes.add(TvboxEpisode(
+            name: seg.substring(0, idx).trim().isEmpty
+                ? '播放'
+                : seg.substring(0, idx).trim(),
+            url: seg.substring(idx + 1).trim(),
+          ));
+        }
+      }
+      if (episodes.isNotEmpty) {
+        result.add(TvboxPlayGroup(
+          from: i < froms.length && froms[i].trim().isNotEmpty
+              ? froms[i].trim()
+              : '线路${i + 1}',
+          episodes: episodes,
+        ));
+      }
+    }
+    return result;
+  }
+
+  /// type 1 JSON parse: GET {parse.url}{playPageUrl} -> {"url": "..."}.
+  /// type 0 sniffing needs a WebView sniffer and is not supported.
+  Future<String> resolveParse(TvboxParse parse, String playPageUrl) async {
+    if (parse.type != 1) {
+      throw Exception('解析「${parse.name}」是 type ${parse.type} 嗅探解析，iOS 版不支持');
+    }
+    final target = parse.url.contains('{url}')
+        ? parse.url.replaceAll('{url}', Uri.encodeComponent(playPageUrl))
+        : '${parse.url}${Uri.encodeComponent(playPageUrl)}';
+    final body = await _get(target);
+    final decoded = jsonDecode(body);
+    if (decoded is Map) {
+      final url = '${decoded['url'] ?? ''}';
+      if (url.startsWith('http')) return url;
+    }
+    throw Exception('解析「${parse.name}」未返回可播放地址');
+  }
+
+  /// TVBox lives: M3U or TXT (group,#genre# / name,url) -> IPTV channels.
+  Future<List<IptvChannel>> fetchLiveChannels(TvboxLive live) async {
+    final body = await _get(live.url);
+    if (body.contains('#EXTINF')) {
+      return IptvService().parseM3u(body);
+    }
+    return parseLiveTxt(body);
+  }
+
+  static List<IptvChannel> parseLiveTxt(String text) {
+    final channels = <IptvChannel>[];
+    var group = '直播';
+    for (final raw in text.split('\n')) {
+      final line = raw.trim();
+      if (line.isEmpty) continue;
+      final idx = line.indexOf(',');
+      if (idx == -1) continue;
+      final name = line.substring(0, idx).trim();
+      final rest = line.substring(idx + 1).trim();
+      if (rest.contains('#genre#')) {
+        group = name;
+        continue;
+      }
+      // A line may carry several urls separated by '#'.
+      for (final url in rest.split('#')) {
+        final u = url.trim();
+        if (!u.startsWith('http')) continue;
+        channels.add(IptvChannel(
+          id: 'tvbox_live_${u.hashCode.abs()}',
+          name: name,
+          group: group,
+          streamUrl: u,
+          resolution: '',
+          fps: '',
+          latencyMs: 0,
+        ));
+      }
+    }
+    return channels;
+  }
+
+  static String _stripHtml(String text) => text
+      .replaceAll(RegExp(r'<[^>]+>'), '')
+      .replaceAll('&nbsp;', ' ')
+      .trim();
+}

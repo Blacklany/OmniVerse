@@ -5,6 +5,7 @@ import '../../core/theme/app_themes.dart';
 import '../../widgets/shared_widgets.dart';
 import 'movie_detail_sheet.dart';
 import 'stremio_addons_sheet.dart';
+import 'tvbox_screen.dart';
 
 class MoviesScreen extends StatefulWidget {
   const MoviesScreen({
@@ -139,6 +140,15 @@ class _MoviesScreenState extends State<MoviesScreen> {
               ],
             ),
             actions: [
+              IconButton(
+                tooltip: 'TVBox 配置',
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => TvboxScreen(state: widget.state),
+                  ),
+                ),
+                icon: const Icon(Icons.live_tv_rounded),
+              ),
               IconButton(
                 tooltip: 'Stremio 插件与字幕库',
                 onPressed: _openAddons,
