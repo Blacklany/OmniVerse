@@ -745,6 +745,46 @@ class AppState extends ChangeNotifier {
   /// Online search: builtin Kuwo/Netease (if enabled) merged with any
   /// enabled Eclipse plugins. Throws with a readable reason when every
   /// enabled source failed; returns [] when sources answered with nothing.
+  /// Charts: Apple Music CN most-played + Netease official charts.
+  /// (Spotify charts need OAuth, intentionally not integrated.)
+  Future<MusicChart> fetchChart(int index) => switch (index) {
+    1 => musicSourceService.fetchNeteaseChart('3778678', '热歌榜'),
+    2 => musicSourceService.fetchNeteaseChart('19723756', '飙升榜'),
+    _ => musicSourceService.fetchAppleChart(),
+  };
+
+  static const chartNames = ['Apple Music 热门', '网易云热歌榜', '网易云飙升榜'];
+
+  /// Plays a chart entry: Netease entries directly, Apple entries via
+  /// strict title+artist match on Kuwo/Netease. Returns an error
+  /// message when nothing matched, null on success.
+  Future<String?> playChartEntry(ChartEntry entry) async {
+    if (entry.neteaseId != null) {
+      final ok = await playTrack(entry.toNeteaseTrack());
+      return ok ? null : (musicError ?? '播放失败');
+    }
+    List<MusicTrack> candidates;
+    try {
+      candidates = await musicSourceService.searchAll(
+        '${entry.title} ${entry.artist}',
+        kuwoEnabled: kuwoEnabled,
+        neteaseEnabled: neteaseEnabled,
+      );
+    } catch (e) {
+      return '匹配音源失败：$e';
+    }
+    final match = BuiltinMusicService.strictMatch(
+      candidates,
+      entry.title,
+      entry.artist,
+    );
+    if (match == null) {
+      return '酷我/网易云没匹配到《${entry.title}》- ${entry.artist}，换一首试试';
+    }
+    final ok = await playTrack(match, queue: candidates);
+    return ok ? null : (musicError ?? '播放失败');
+  }
+
   Future<List<MusicTrack>> searchMusic(String query) async {
     final q = query.trim();
     if (q.isEmpty) return const [];

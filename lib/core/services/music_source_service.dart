@@ -73,6 +73,52 @@ String audioFormatFromUrl(String url, {String fallback = 'mp3'}) {
   return fallback;
 }
 
+
+/// One row of a music chart. Netease entries carry their track id and
+/// play directly; Apple Music entries are matched by title+artist
+/// against Kuwo/Netease before playing.
+class ChartEntry {
+  const ChartEntry({
+    required this.rank,
+    required this.title,
+    required this.artist,
+    this.artworkUrl,
+    this.neteaseId,
+    this.durationSeconds = 0,
+  });
+  final int rank;
+  final String title;
+  final String artist;
+  final String? artworkUrl;
+  final String? neteaseId;
+  final int durationSeconds;
+
+  MusicTrack toNeteaseTrack() => MusicTrack(
+    id: 'netease:$neteaseId',
+    title: title,
+    artist: artist,
+    album: '',
+    durationSeconds: durationSeconds,
+    paletteStart: 0xFF7F1D1D,
+    paletteEnd: 0xFF0F172A,
+    accentHex: 0xFFC20C0C,
+    artworkUrl: artworkUrl,
+    codec: 'MP3',
+    sampleRate: 44100,
+    bitDepth: 16,
+    bitrateLabel: '',
+    sourcePluginName: '网易云',
+    source: 'netease',
+  );
+}
+
+class MusicChart {
+  const MusicChart({required this.id, required this.name, required this.entries});
+  final String id;
+  final String name;
+  final List<ChartEntry> entries;
+}
+
 class BuiltinMusicService {
   BuiltinMusicService({http.Client? client}) : _client = client ?? http.Client();
 
@@ -423,6 +469,104 @@ class BuiltinMusicService {
     } catch (_) {
       return const [];
     }
+  }
+
+
+  // -------------------------------------------------------------- Charts
+  static List<ChartEntry> parseAppleChart(Map<String, dynamic> json) {
+    final feed = json['feed'] as Map?;
+    final results = (feed?['results'] as List?) ?? const [];
+    final entries = <ChartEntry>[];
+    for (final r in results.whereType<Map>()) {
+      final title = (r['name'] ?? '').toString().trim();
+      if (title.isEmpty) continue;
+      entries.add(
+        ChartEntry(
+          rank: entries.length + 1,
+          title: title,
+          artist: (r['artistName'] ?? '').toString().trim(),
+          artworkUrl: (r['artworkUrl100'] ?? '').toString().isEmpty
+              ? null
+              : r['artworkUrl100'].toString(),
+        ),
+      );
+    }
+    return entries;
+  }
+
+  /// Apple Music China most-played songs (official RSS, no key).
+  Future<MusicChart> fetchAppleChart() async {
+    final res = await _client
+        .get(
+          Uri.parse(
+            'https://rss.marketingtools.apple.com/api/v2/cn/music/most-played/25/songs.json',
+          ),
+          headers: {'User-Agent': _ua},
+        )
+        .timeout(_timeout);
+    if (res.statusCode != 200) {
+      throw Exception('Apple Music 排行榜加载失败：HTTP ${res.statusCode}');
+    }
+    final entries = parseAppleChart(
+      jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>,
+    );
+    if (entries.isEmpty) throw Exception('Apple Music 排行榜返回为空');
+    return MusicChart(id: 'apple_cn', name: 'Apple Music 热门', entries: entries);
+  }
+
+  static List<ChartEntry> parseNeteaseChart(Map<String, dynamic> json) {
+    final playlist = json['playlist'] as Map?;
+    final tracks = (playlist?['tracks'] as List?) ?? const [];
+    final entries = <ChartEntry>[];
+    for (final t in tracks.whereType<Map>()) {
+      final title = (t['name'] ?? '').toString().trim();
+      final id = t['id']?.toString() ?? '';
+      if (title.isEmpty || id.isEmpty) continue;
+      final artists = ((t['ar'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((a) => a['name']?.toString() ?? '')
+          .where((s) => s.isNotEmpty)
+          .join('/');
+      final al = t['al'] is Map
+          ? (t['al'] as Map).cast<String, dynamic>()
+          : const <String, dynamic>{};
+      final pic = (al['picUrl'] ?? '').toString();
+      entries.add(
+        ChartEntry(
+          rank: entries.length + 1,
+          title: title,
+          artist: artists,
+          artworkUrl: pic.isEmpty ? null : pic,
+          neteaseId: id,
+          durationSeconds: (((t['dt'] as num?) ?? 0) / 1000).round(),
+        ),
+      );
+    }
+    return entries;
+  }
+
+  /// Netease official charts: 热歌榜 3778678, 飙升榜 19723756.
+  Future<MusicChart> fetchNeteaseChart(String chartId, String name) async {
+    final res = await _client
+        .get(
+          Uri.parse(
+            'https://music.163.com/api/v3/playlist/detail?id=$chartId&n=50',
+          ),
+          headers: neteaseHeaders,
+        )
+        .timeout(_timeout);
+    if (res.statusCode != 200) {
+      throw Exception('网易云$name加载失败：HTTP ${res.statusCode}');
+    }
+    final entries = parseNeteaseChart(
+      jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>,
+    );
+    if (entries.isEmpty) throw Exception('网易云$name返回为空');
+    return MusicChart(
+      id: 'netease_$chartId',
+      name: '网易云$name',
+      entries: entries.take(25).toList(),
+    );
   }
 
   // -------------------------------------------------------------- Shared

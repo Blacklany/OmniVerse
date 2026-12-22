@@ -660,6 +660,43 @@ https://stream.test/news.m3u8
     });
   });
 
+
+  group('charts', () {
+    test('apple chart parse ranks and artwork', () {
+      final entries = BuiltinMusicService.parseAppleChart({
+        'feed': {
+          'results': [
+            {'name': '葡萄成熟时', 'artistName': '陈奕迅', 'artworkUrl100': 'https://i.test/a.jpg'},
+            {'name': '第二首', 'artistName': '歌手B'},
+          ],
+        },
+      });
+      expect(entries.length, 2);
+      expect(entries.first.rank, 1);
+      expect(entries.first.title, '葡萄成熟时');
+      expect(entries.first.neteaseId, isNull);
+    });
+
+    test('netease chart parse keeps track id for direct play', () {
+      final entries = BuiltinMusicService.parseNeteaseChart({
+        'playlist': {
+          'tracks': [
+            {
+              'id': 2163210456,
+              'name': '两 难',
+              'ar': [{'name': '加木'}],
+              'al': {'picUrl': 'https://p.test/x.jpg'},
+              'dt': 200000,
+            },
+          ],
+        },
+      });
+      expect(entries.single.neteaseId, '2163210456');
+      expect(entries.single.toNeteaseTrack().source, 'netease');
+      expect(entries.single.durationSeconds, 200);
+    });
+  });
+
   group('tvbox', () {
     const configJson = '''
     // comment line

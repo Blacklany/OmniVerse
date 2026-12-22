@@ -29,6 +29,55 @@ class _MusicScreenState extends State<MusicScreen> {
   List<MusicTrack>? _searchResults;
   bool _searching = false;
   String? _searchError;
+  int _chartIndex = 0;
+  final Map<int, MusicChart> _charts = {};
+  bool _chartLoading = false;
+  String? _chartError;
+  bool _chartExpanded = false;
+  String? _matchingChartKey;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadChart(0));
+  }
+
+  Future<void> _loadChart(int index, {bool force = false}) async {
+    if (_charts.containsKey(index) && !force) return;
+    setState(() {
+      _chartLoading = true;
+      _chartError = null;
+    });
+    try {
+      final chart = await widget.state.fetchChart(index);
+      if (!mounted) return;
+      setState(() {
+        _charts[index] = chart;
+        _chartLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _chartLoading = false;
+        _chartError = '$e';
+      });
+    }
+  }
+
+  Future<void> _playChartEntry(ChartEntry entry) async {
+    final key = '${entry.rank}_${entry.title}';
+    setState(() => _matchingChartKey = key);
+    final error = await widget.state.playChartEntry(entry);
+    if (!mounted) return;
+    setState(() => _matchingChartKey = null);
+    if (error != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error)));
+    } else {
+      _openNowPlaying();
+    }
+  }
 
   Future<void> _runSearch(String q) async {
     final query = q.trim();
@@ -142,51 +191,8 @@ class _MusicScreenState extends State<MusicScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Instant UI Style Switcher (Spotify / Apple Music / Tidal)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
-                  child: Row(
-                    children: MusicUiStyle.values.map((s) {
-                      final active = s == style;
-                      final st = AppPalette.forMusicStyle(s);
-                      return Expanded(
-                        child: Padding(
-                          padding: EdgeInsets.only(
-                            right: s != MusicUiStyle.tidal ? 8 : 0,
-                          ),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(tokens.buttonRadius),
-                            onTap: () => widget.state.setMusicUiStyle(s),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 220),
-                              padding: const EdgeInsets.symmetric(vertical: 9),
-                              decoration: BoxDecoration(
-                                color: active ? st.accent : tokens.surface,
-                                borderRadius: BorderRadius.circular(
-                                  s == MusicUiStyle.spotify ? 999 : 10,
-                                ),
-                                border: Border.all(
-                                  color: active
-                                      ? st.accent
-                                      : Colors.white.withValues(alpha: 0.1),
-                                ),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                s.label,
-                                style: TextStyle(
-                                  color: active ? st.onAccent : Colors.white70,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ),
+                // Charts (Apple Music / Netease official)
+                _buildCharts(tokens),
 
                 // Audio quality selector (auto = highest available)
                 Padding(
@@ -536,6 +542,177 @@ class _MusicScreenState extends State<MusicScreen> {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+
+  Widget _buildCharts(MusicThemeTokens tokens) {
+    final chart = _charts[_chartIndex];
+    final entries = chart?.entries ?? const <ChartEntry>[];
+    final shown = _chartExpanded ? entries : entries.take(10).toList();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Text(
+                '排行榜',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < AppState.chartNames.length; i++)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(AppState.chartNames[i]),
+                            selected: _chartIndex == i,
+                            onSelected: (_) {
+                              setState(() {
+                                _chartIndex = i;
+                                _chartExpanded = false;
+                              });
+                              _loadChart(i);
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (_chartLoading && chart == null)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_chartError != null && chart == null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _chartError!,
+                      style: const TextStyle(
+                        color: Colors.orangeAccent,
+                        height: 1.45,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => _loadChart(_chartIndex, force: true),
+                    child: const Text('重试'),
+                  ),
+                ],
+              ),
+            )
+          else ...[
+            ...shown.map((e) {
+              final key = '${e.rank}_${e.title}';
+              final matching = _matchingChartKey == key;
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                onTap: matching ? null : () => _playChartEntry(e),
+                leading: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 26,
+                      child: Text(
+                        '${e.rank}',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w900,
+                          color: e.rank <= 3
+                              ? tokens.accent
+                              : Colors.white54,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: e.artworkUrl != null
+                          ? Image.network(
+                              e.artworkUrl!,
+                              width: 44,
+                              height: 44,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => Container(
+                                width: 44,
+                                height: 44,
+                                color: Colors.white10,
+                                child: const Icon(Icons.music_note_rounded),
+                              ),
+                            )
+                          : Container(
+                              width: 44,
+                              height: 44,
+                              color: Colors.white10,
+                              child: const Icon(Icons.music_note_rounded),
+                            ),
+                    ),
+                  ],
+                ),
+                title: Text(
+                  e.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                subtitle: Text(
+                  e.artist,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: tokens.textSecondary,
+                  ),
+                ),
+                trailing: matching
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.play_arrow_rounded, size: 20),
+                onLongPress: e.neteaseId != null
+                    ? () => showTrackDownloadMenu(
+                        context,
+                        widget.state,
+                        e.toNeteaseTrack(),
+                      )
+                    : null,
+              );
+            }),
+            if (entries.length > 10)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () =>
+                      setState(() => _chartExpanded = !_chartExpanded),
+                  child: Text(
+                    _chartExpanded ? '收起' : '查看全部 ${entries.length} 首',
+                  ),
+                ),
+              ),
+          ],
         ],
       ),
     );
