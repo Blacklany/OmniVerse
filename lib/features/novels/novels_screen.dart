@@ -45,13 +45,13 @@ class _NovelsScreenState extends State<NovelsScreen> {
     });
     try {
       final chart = await widget.state.fetchNovelChart(index);
-      if (!mounted) return found;
+      if (!mounted) return;
       setState(() {
         _charts[index] = chart;
         _chartLoading = false;
       });
     } catch (e) {
-      if (!mounted) return found;
+      if (!mounted) return;
       setState(() {
         _chartLoading = false;
         _chartError = '$e';
@@ -90,7 +90,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
     setState(() => _openingChartTitle = entry.title);
     _searchCtrl.text = entry.title;
     final found = await _searchAcrossSources(query: entry.title);
-    if (!mounted) return found;
+    if (!mounted) return;
     setState(() => _openingChartTitle = null);
     if (found.isEmpty) return; // _searchError already explains
     BookItem? best;
