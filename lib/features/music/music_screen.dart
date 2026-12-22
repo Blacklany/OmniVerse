@@ -3,6 +3,9 @@ import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
 import '../../core/theme/app_themes.dart';
 import '../../widgets/shared_widgets.dart';
+import '../../core/services/music_download_service.dart';
+import '../../core/services/music_source_service.dart';
+import 'music_download_actions.dart';
 import 'music_player_sheet.dart';
 import 'music_plugins_sheet.dart';
 import 'playlist_import_sheet.dart';
@@ -182,6 +185,43 @@ class _MusicScreenState extends State<MusicScreen> {
                         ),
                       );
                     }).toList(),
+                  ),
+                ),
+
+                // Audio quality selector (auto = highest available)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                  child: Row(
+                    children: [
+                      const Text(
+                        '音质',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: MusicQuality.values.map((q) {
+                              final selected =
+                                  widget.state.musicQuality == q;
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: ChoiceChip(
+                                  label: Text(q.label),
+                                  selected: selected,
+                                  onSelected: (_) =>
+                                      widget.state.setMusicQuality(q),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
 
@@ -409,7 +449,11 @@ class _MusicScreenState extends State<MusicScreen> {
                 ...filteredTracks.map((t) {
                   final active = widget.state.activeTrack?.id == t.id;
                   final liked = widget.state.likedTrackIds.contains(t.id);
+                  final dlStatus = widget.state.downloadStatusOf(t.id);
+                  final dlProgress = widget.state.downloadProgress[t.id];
                   return ListTile(
+                    onLongPress: () =>
+                        showTrackDownloadMenu(context, widget.state, t),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 2,
@@ -446,6 +490,22 @@ class _MusicScreenState extends State<MusicScreen> {
                           label: t.sourcePluginName,
                           color: tokens.accent,
                         ),
+                        if (dlStatus == TrackDownloadStatus.done) ...[
+                          const SizedBox(width: 6),
+                          const QualityBadge(
+                            label: '已下载',
+                            color: Colors.greenAccent,
+                          ),
+                        ] else if (dlStatus ==
+                            TrackDownloadStatus.downloading) ...[
+                          const SizedBox(width: 6),
+                          QualityBadge(
+                            label: dlProgress == null
+                                ? '下载中'
+                                : '下载 ${(dlProgress * 100).round()}%',
+                            color: Colors.amberAccent,
+                          ),
+                        ],
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(

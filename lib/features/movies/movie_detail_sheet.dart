@@ -29,6 +29,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
   bool _loadingSubs = false;
   bool _searchedSubs = false;
   String? _streamHint;
+  String? _subStatus;
   StremioEpisode? _selectedEpisode;
   SubtitleItem? _selectedSub;
   final TextEditingController _subQueryCtrl = TextEditingController();
@@ -89,24 +90,47 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
   }
 
   Future<void> _searchSubtitles() async {
-    setState(() => _loadingSubs = true);
-    final mediaId = _selectedEpisode?.id ?? _media.id;
-    final results = await widget.state.subtitleService.searchSubtitles(
-      query: _subQueryCtrl.text.trim().isEmpty
-          ? _media.title
-          : _subQueryCtrl.text.trim(),
-      mediaId: mediaId,
-      mediaType: _media.type,
-      providers: widget.state.subtitleProviders,
-      preferChinese: widget.state.subtitleStyle.preferChinese,
-    );
-    if (!mounted) return;
     setState(() {
-      _loadingSubs = false;
-      _searchedSubs = true;
-      _subtitles = results;
-      _selectedSub = results.isNotEmpty ? results.first : null;
+      _loadingSubs = true;
+      _subStatus = '正在搜索字幕…';
     });
+    final mediaId = _selectedEpisode?.id ?? _media.id;
+    try {
+      final detailed = await widget.state.subtitleService
+          .searchSubtitlesDetailed(
+            query: _subQueryCtrl.text.trim().isEmpty
+                ? _media.title
+                : _subQueryCtrl.text.trim(),
+            mediaId: mediaId,
+            mediaType: _media.type,
+            providers: widget.state.subtitleProviders,
+            preferChinese: widget.state.subtitleStyle.preferChinese,
+          );
+      if (!mounted) return;
+      final results = detailed.items;
+      final zh = results.where((r) => r.language.contains('中文')).length;
+      setState(() {
+        _loadingSubs = false;
+        _searchedSubs = true;
+        _subtitles = results;
+        // Chinese first (service sorts before capping); default-on.
+        _selectedSub = results.isNotEmpty ? results.first : null;
+        _subStatus = results.isEmpty
+            ? '没有找到字幕${detailed.errors.isEmpty ? '' : '：${detailed.errors.join('；')}'}。'
+                  'OpenSubtitles 按 IMDb ID 匹配；也可以在插件中心填自己的射手网/SubDL Key 后再搜，'
+                  '或播放时在字幕面板粘贴字幕链接导入。'
+            : zh == 0
+            ? '共 ${results.length} 条字幕，但没有中文字幕，已默认选中${results.first.language}，可在播放时换轨'
+            : '共 ${results.length} 条字幕（中文 $zh 条），已默认选中中文，播放时可换轨/关闭';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingSubs = false;
+        _searchedSubs = true;
+        _subStatus = '字幕搜索失败：$e';
+      });
+    }
   }
 
   Future<void> _play(StremioStream stream, {StremioEpisode? episode}) async {
@@ -153,6 +177,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                     : _media.title,
                 stream: stream,
                 subtitle: _selectedSub,
+                availableSubtitles: _subtitles,
               ),
             ),
           );
@@ -529,15 +554,15 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
             ],
           ),
           const SizedBox(height: 10),
-          if (_searchedSubs && _subtitles.isEmpty && !_loadingSubs)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 12),
+          if (_subStatus != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
               child: Text(
-                '没有找到字幕。OpenSubtitles 按 IMDb ID 匹配；也可以在插件中心填入自己的射手网/SubDL Key 后再搜。',
-                style: TextStyle(color: Colors.white60, height: 1.45),
+                _subStatus!,
+                style: const TextStyle(color: Colors.white60, height: 1.45),
               ),
             ),
-          ..._subtitles.map((sub) {
+          ..._subtitles.take(30).map((sub) {
             final selected = _selectedSub?.id == sub.id;
             return Card(
               color: selected

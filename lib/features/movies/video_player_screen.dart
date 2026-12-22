@@ -5,6 +5,7 @@ import '../../core/orientation_policy.dart';
 import '../../core/services/app_state.dart';
 import '../../core/services/subtitle_service.dart';
 import '../../core/theme/app_themes.dart';
+import 'subtitle_panel.dart';
 
 class VideoPlayerScreen extends StatefulWidget {
   const VideoPlayerScreen({
@@ -42,7 +43,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
   late StremioStream _activeStream;
-  SubtitleItem? _activeSubtitle;
+  late final PlayerSubtitleController _subtitles;
   String? _error;
   bool _buffering = false;
   bool _landscape = true;
@@ -54,24 +55,21 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   void initState() {
     super.initState();
     _activeStream = widget.stream;
-    _activeSubtitle = widget.subtitle;
+    _subtitles = PlayerSubtitleController(
+      state: widget.state,
+      title: widget.title,
+      initial: widget.subtitle,
+      options: widget.availableSubtitles,
+    )..addListener(_onSubtitleChanged);
     OrientationPolicy.lockLandscape();
     _initStream(_activeStream);
-    if (_activeSubtitle != null) _loadSubtitleCues(_activeSubtitle!);
+    // Default-on subtitles for every entry (Stremio / TVBox / IPTV):
+    // known track first, otherwise online search by title.
+    _subtitles.ensureDefault();
   }
 
-  Future<void> _loadSubtitleCues(SubtitleItem item) async {
-    if (item.cues.isNotEmpty) return;
-    try {
-      final cues = await widget.state.subtitleService.fetchCues(item);
-      if (!mounted || _activeSubtitle?.id != item.id) return;
-      setState(() => _activeSubtitle = item.copyWith(cues: cues));
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('字幕下载失败，请换一条字幕')),
-      );
-    }
+  void _onSubtitleChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _initStream(StremioStream stream) async {
@@ -152,6 +150,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       _watchedSeconds += DateTime.now().difference(_playStartedAt!).inSeconds;
     }
     widget.state.addVideoWatchSeconds(_watchedSeconds);
+    _subtitles.removeListener(_onSubtitleChanged);
+    _subtitles.dispose();
     _controller?.removeListener(_onVideoTick);
     _controller?.dispose();
     super.dispose();
@@ -177,109 +177,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   void _showSubtitleSettings() {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          final cfg = widget.state.subtitleStyle;
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '字幕轨道与样式微调',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      ChoiceChip(
-                        label: const Text('关闭字幕'),
-                        selected: _activeSubtitle == null,
-                        onSelected: (_) {
-                          setState(() => _activeSubtitle = null);
-                          setModalState(() {});
-                        },
-                      ),
-                      ...widget.availableSubtitles.map(
-                        (s) => ChoiceChip(
-                          label: Text('${s.language} · ${s.providerName}'),
-                          selected: _activeSubtitle?.id == s.id,
-                          onSelected: (_) {
-                            setState(() => _activeSubtitle = s);
-                            setModalState(() {});
-                            _loadSubtitleCues(s);
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      const Text('字号'),
-                      Expanded(
-                        child: Slider(
-                          value: cfg.fontSize,
-                          min: 13,
-                          max: 28,
-                          onChanged: (v) {
-                            widget.state.updateSubtitleStyle(
-                              cfg.copyWith(fontSize: v),
-                            );
-                            setState(() {});
-                            setModalState(() {});
-                          },
-                        ),
-                      ),
-                      Text('${cfg.fontSize.round()}'),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      const Text('时间轴偏移'),
-                      Expanded(
-                        child: Slider(
-                          value: cfg.offsetSeconds,
-                          min: -5,
-                          max: 5,
-                          divisions: 20,
-                          onChanged: (v) {
-                            widget.state.updateSubtitleStyle(
-                              cfg.copyWith(offsetSeconds: v),
-                            );
-                            setState(() {});
-                            setModalState(() {});
-                          },
-                        ),
-                      ),
-                      Text('${cfg.offsetSeconds >= 0 ? '+' : ''}${cfg.offsetSeconds.toStringAsFixed(1)}s'),
-                    ],
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('显示中英双语副字幕'),
-                    value: cfg.showBilingual,
-                    onChanged: (v) {
-                      widget.state.updateSubtitleStyle(
-                        cfg.copyWith(showBilingual: v),
-                      );
-                      setState(() {});
-                      setModalState(() {});
-                    },
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
+    showSubtitlePanel(context, state: widget.state, controller: _subtitles);
   }
 
   String _fmt(Duration d) {
@@ -292,9 +190,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   @override
   Widget build(BuildContext context) {
     final subCfg = widget.state.subtitleStyle;
-    final activeCue = _activeSubtitle != null
+    final activeSubtitle = _subtitles.active;
+    final activeCue = activeSubtitle != null
         ? SubtitleService.activeCueAt(
-            _activeSubtitle!.cues,
+            activeSubtitle.cues,
             _position,
             subCfg.offsetSeconds,
           )
@@ -555,7 +454,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                             onPressed: _showSubtitleSettings,
                             icon: const Icon(Icons.subtitles_rounded, size: 18),
                             label: Text(
-                              _activeSubtitle?.language ?? '字幕关',
+                              _subtitles.buttonLabel,
                               style: const TextStyle(fontSize: 12),
                             ),
                           ),

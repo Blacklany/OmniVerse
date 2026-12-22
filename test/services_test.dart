@@ -1,5 +1,6 @@
 
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -11,6 +12,7 @@ import 'package:omniverse/core/models/media_models.dart';
 import 'package:omniverse/core/services/app_state.dart';
 import 'package:omniverse/core/services/book_source_service.dart';
 import 'package:omniverse/core/services/iptv_service.dart';
+import 'package:omniverse/core/services/music_download_service.dart';
 import 'package:omniverse/core/services/music_plugin_service.dart';
 import 'package:omniverse/core/services/music_source_service.dart';
 import 'package:omniverse/core/services/playlist_import_service.dart';
@@ -498,6 +500,163 @@ https://stream.test/news.m3u8
         providers: AppDefaults.defaultSubtitleProviders(),
       );
       expect(results, isEmpty);
+    });
+
+    test('chinese subtitles survive sorting before truncation', () async {
+      // OpenSubtitles groups by language: 100 Dutch first, Chinese last.
+      final subs = <Map<String, dynamic>>[
+        for (var i = 0; i < 100; i++)
+          {'id': 'nld$i', 'lang': 'nld', 'url': 'https://s.test/nld$i.srt'},
+        {'id': 'eng1', 'lang': 'eng', 'url': 'https://s.test/eng.srt'},
+        {'id': 'zho1', 'lang': 'zho', 'url': 'https://s.test/zho.srt'},
+        {'id': 'zht1', 'lang': 'zht', 'url': 'https://s.test/zht.srt'},
+      ];
+      final svc = SubtitleService(
+          client: MockClient((_) async => jsonRes({'subtitles': subs})));
+      final results = await svc.searchSubtitles(
+        query: 'Movie', mediaId: 'tt1', mediaType: 'movie',
+        providers: AppDefaults.defaultSubtitleProviders(),
+      );
+      expect(results.first.language, '简体中文');
+      expect(results[1].language, '繁体中文');
+      expect(results.where((r) => r.language.contains('中文')).length, 2);
+    });
+
+    test('by-title chain: cinemeta match -> imdb -> chinese first', () async {
+      final svc = SubtitleService(client: MockClient((req) async {
+        final url = req.url.toString();
+        if (url.contains('v3-cinemeta')) {
+          return jsonRes({'metas': [
+            {'id': 'tt7605074', 'name': '流浪地球', 'type': 'movie', 'year': '2019'},
+            {'id': 'tt13539646', 'name': '流浪地球2', 'type': 'movie', 'year': '2023'},
+          ]});
+        }
+        if (url.contains('opensubtitles')) {
+          expect(url, contains('/subtitles/movie/tt7605074.json'));
+          return jsonRes({'subtitles': [
+            {'id': 'n1', 'lang': 'nld', 'url': 'https://s.test/n.srt'},
+            {'id': 'z1', 'lang': 'zho', 'url': 'https://s.test/z.srt'},
+          ]});
+        }
+        return textRes('not found', 404);
+      }));
+      final outcome = await svc.searchOnlineByTitle(
+        rawTitle: '流浪地球 · 第1集',
+        providers: AppDefaults.defaultSubtitleProviders(),
+      );
+      expect(outcome.imdbId, 'tt7605074');
+      expect(outcome.chineseCount, 1);
+      expect(outcome.items.first.language, '简体中文');
+      expect(SubtitleService.cleanTitleForSearch('Dune · S01E02 xxx'), 'Dune');
+      expect(SubtitleService.parseEpisode('剧 第2季第3集'),
+          (season: 2, episode: 3));
+    });
+
+    test('ass parse and cue hit with offset', () {
+      const ass = '[Events]\n'
+          'Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,{\\an8}你好\\NHello\n'
+          'Dialogue: 0,0:00:04.00,0:00:06.00,Default,,0,0,0,,第二句\n';
+      final cues = SubtitleService.parseAss(ass);
+      expect(cues.length, 2);
+      expect(cues.first.text, '你好');
+      expect(cues.first.secondaryText, 'Hello');
+      expect(
+        SubtitleService.activeCueAt(
+                cues, const Duration(milliseconds: 1500), 0)
+            ?.text,
+        '你好',
+      );
+      expect(
+        SubtitleService.activeCueAt(
+            cues, const Duration(milliseconds: 3500), 0),
+        isNull,
+      );
+    });
+  });
+
+
+  group('music quality + download', () {
+    test('kuwo auto chain degrades flac -> 320 with honest label', () async {
+      final bitrates = <String?>[];
+      final svc = BuiltinMusicService(client: MockClient((req) async {
+        bitrates.add(req.url.queryParameters['bitrate']);
+        if (req.url.queryParameters['bitrate'] == '2000') {
+          return jsonRes({'code': 403, 'data': {}});
+        }
+        return jsonRes({'code': 200, 'data': {'url': 'https://cdn.test/a.mp3'}});
+      }));
+      final audio = await svc.resolveKuwoQuality('1');
+      expect(bitrates, ['2000', '320']);
+      expect(audio?.qualityLabel, '320kbps');
+      expect(audio?.degraded, isTrue);
+      expect(audio?.format, 'mp3');
+    });
+
+    test('netease auto chain uses actual br label', () async {
+      final brs = <String?>[];
+      final svc = BuiltinMusicService(client: MockClient((req) async {
+        brs.add(req.url.queryParameters['br']);
+        if (req.url.queryParameters['br'] == '999') {
+          return textRes('down', 521);
+        }
+        return jsonRes(
+            {'url': 'https://cdn.test/n.mp3', 'br': '320', 'size': '100'});
+      }));
+      final audio = await svc.resolveNeteaseQuality('42');
+      expect(brs, ['999', '320']);
+      expect(audio.qualityLabel, '320kbps');
+      expect(audio.degraded, isTrue);
+      final flac = BuiltinMusicService(client: MockClient((_) async =>
+          jsonRes({'url': 'https://cdn.test/n.flac', 'br': '1394'})));
+      final lossless = await flac.resolveNeteaseQuality('42');
+      expect(lossless.qualityLabel, contains('无损 FLAC'));
+      expect(lossless.format, 'flac');
+      expect(MusicQuality.k192.degradeChain,
+          [MusicQuality.k192, MusicQuality.k128]);
+      expect(BuiltinMusicService.neteaseBr(MusicQuality.k192), 320);
+    });
+
+    test('download writes file, sanitizes name, persists record', () async {
+      final tmp = await Directory.systemTemp.createTemp('ov_dl_test');
+      addTearDown(() => tmp.delete(recursive: true));
+      final payload = List<int>.filled(20000, 7);
+      final svc = MusicDownloadService(
+        client: MockClient((_) async => http.Response.bytes(payload, 200)),
+        documentsDir: () async => tmp,
+      );
+      const track = MusicTrack(
+        id: 'kuwo:1',
+        title: '晴天/现场版',
+        artist: '周杰伦',
+        album: '',
+        durationSeconds: 269,
+        paletteStart: 0,
+        paletteEnd: 0,
+        source: 'kuwo',
+      );
+      expect(MusicDownloadService.fileNameFor(track, 'flac'),
+          '晴天 现场版 - 周杰伦.flac');
+      final progresses = <double?>[];
+      final record = await svc.download(
+        track: track,
+        audio: const ResolvedAudio(
+          url: 'https://cdn.test/a.flac',
+          qualityLabel: '无损 FLAC',
+          format: 'flac',
+          degraded: false,
+        ),
+        onProgress: progresses.add,
+      );
+      expect(record.bytes, 20000);
+      expect(progresses.last, 1);
+      final file = await svc.fileFor(record);
+      expect(await file.exists(), isTrue);
+      expect(file.path, contains('OmniVerseMusic'));
+      final restored = DownloadedTrack.decodeMap(
+          DownloadedTrack.encodeMap({record.trackId: record}));
+      expect(restored[record.trackId]?.fileName, record.fileName);
+      await svc.delete(record);
+      expect(await file.exists(), isFalse);
     });
   });
 

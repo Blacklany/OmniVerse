@@ -255,7 +255,7 @@ class GlobalMiniPlayer extends StatelessWidget {
     return _buildBar(
       context,
       title: track.title,
-      subtitle: '${track.artist} · ${track.qualityBadge}',
+      subtitle: '${track.artist} · ${state.actualQualityLabel.isEmpty ? track.sourcePluginName : state.actualQualityLabel}',
       paletteStart: track.paletteStart,
       paletteEnd: track.paletteEnd,
       accent: tokens.accent,

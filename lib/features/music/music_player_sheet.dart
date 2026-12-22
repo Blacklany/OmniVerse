@@ -3,7 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
 import '../../core/theme/app_themes.dart';
+import '../../core/services/music_download_service.dart';
+import '../../core/services/music_source_service.dart';
 import '../../widgets/shared_widgets.dart';
+import 'music_download_actions.dart';
 
 class MusicPlayerSheet extends StatefulWidget {
   const MusicPlayerSheet({super.key, required this.state});
@@ -189,16 +192,26 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                       Row(
                         children: [
                           QualityBadge(
-                            label: track.qualityBadge,
+                            label: widget.state.actualQualityLabel.isEmpty
+                                ? '音质 ${widget.state.musicQuality.label}'
+                                : widget.state.actualQualityLabel,
                             color: tokens.accent,
                             filled: style == MusicUiStyle.tidal,
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            '${track.codec} · ${track.bitrateLabel}',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: Colors.white.withValues(alpha: 0.6),
+                          Expanded(
+                            child: Text(
+                              widget.state.qualityNotice ??
+                                  '所选音质：${widget.state.musicQuality.label}'
+                                      '${widget.state.musicQuality == MusicQuality.auto ? '（最高可用）' : ''}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: widget.state.qualityNotice != null
+                                    ? Colors.orangeAccent
+                                    : Colors.white.withValues(alpha: 0.6),
+                              ),
                             ),
                           ),
                           const Spacer(),
@@ -329,6 +342,19 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                             ),
                           ),
                           TextButton.icon(
+                            onPressed: () => _showQualityPicker(context),
+                            icon: Icon(
+                              Icons.high_quality_rounded,
+                              color: tokens.accent,
+                              size: 18,
+                            ),
+                            label: Text(
+                              widget.state.musicQuality.label,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                          _downloadButton(context, track, tokens),
+                          TextButton.icon(
                             onPressed: () => showSleepTimerSheet(context, widget.state),
                             icon: Icon(
                               Icons.bedtime_rounded,
@@ -349,6 +375,73 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
           ),
         );
       },
+    );
+  }
+
+
+  void _showQualityPicker(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(
+              title: Text('播放音质', style: TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Text('自动 = 从高到低尝试，拿到哪档播哪档；手动选档失败自动降档并提示。下载用同一档位。'),
+            ),
+            ...MusicQuality.values.map(
+              (q) => ListTile(
+                leading: Icon(
+                  widget.state.musicQuality == q
+                      ? Icons.check_circle_rounded
+                      : Icons.circle_outlined,
+                ),
+                title: Text(q.label),
+                subtitle: q == MusicQuality.auto
+                    ? const Text('无损 FLAC → 320k → 192k → 128k')
+                    : null,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  widget.state.setMusicQuality(q);
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _downloadButton(
+    BuildContext context,
+    MusicTrack track,
+    MusicThemeTokens tokens,
+  ) {
+    final status = widget.state.downloadStatusOf(track.id);
+    final progress = widget.state.downloadProgress[track.id];
+    final (icon, label) = switch (status) {
+      TrackDownloadStatus.downloading => (
+        Icons.downloading_rounded,
+        progress == null ? '下载中' : '${(progress * 100).round()}%',
+      ),
+      TrackDownloadStatus.done => (Icons.download_done_rounded, '已下载'),
+      TrackDownloadStatus.failed => (Icons.error_outline_rounded, '重试下载'),
+      TrackDownloadStatus.idle => (Icons.download_rounded, '下载分享'),
+    };
+    return TextButton.icon(
+      onPressed: status == TrackDownloadStatus.downloading
+          ? null
+          : () => downloadAndShareTrack(context, widget.state, track),
+      onLongPress: () => showTrackDownloadMenu(context, widget.state, track),
+      icon: Icon(
+        icon,
+        color: status == TrackDownloadStatus.done
+            ? tokens.accent
+            : Colors.white70,
+        size: 18,
+      ),
+      label: Text(label, style: const TextStyle(fontSize: 12)),
     );
   }
 

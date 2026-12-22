@@ -8,6 +8,71 @@ import '../models/media_models.dart';
 /// nmobi (params verbatim) with bitrate degrade then wapi playUrl;
 /// Netease search via cloudsearch/pc, stream via GDStudio then the
 /// official outer-url redirect as last resort.
+/// User-selectable audio quality. Auto tries highest first and degrades
+/// tier by tier; the label shown is always the tier actually obtained.
+enum MusicQuality {
+  auto('auto', '自动'),
+  flac('flac', '无损 FLAC'),
+  k320('320k', '320k'),
+  k192('192k', '192k'),
+  k128('128k', '128k');
+
+  const MusicQuality(this.id, this.label);
+  final String id;
+  final String label;
+
+  static MusicQuality fromId(String? id) => MusicQuality.values.firstWhere(
+    (q) => q.id == id,
+    orElse: () => MusicQuality.auto,
+  );
+
+  /// Tiers to try, highest first, starting at the selected tier
+  /// (auto/flac start at lossless).
+  List<MusicQuality> get degradeChain => switch (this) {
+    MusicQuality.auto || MusicQuality.flac => const [
+      MusicQuality.flac,
+      MusicQuality.k320,
+      MusicQuality.k192,
+      MusicQuality.k128,
+    ],
+    MusicQuality.k320 => const [
+      MusicQuality.k320,
+      MusicQuality.k192,
+      MusicQuality.k128,
+    ],
+    MusicQuality.k192 => const [MusicQuality.k192, MusicQuality.k128],
+    MusicQuality.k128 => const [MusicQuality.k128],
+  };
+}
+
+/// A resolved stream URL with the quality actually obtained.
+class ResolvedAudio {
+  const ResolvedAudio({
+    required this.url,
+    required this.qualityLabel,
+    required this.format,
+    required this.degraded,
+  });
+  final String url;
+
+  /// Honest label, e.g. '无损 FLAC', '320kbps', '酷我直链'.
+  final String qualityLabel;
+
+  /// File extension of the actual audio: mp3 / flac / m4a ...
+  final String format;
+
+  /// True when a lower tier than requested had to be used.
+  final bool degraded;
+}
+
+String audioFormatFromUrl(String url, {String fallback = 'mp3'}) {
+  final path = Uri.tryParse(url)?.path.toLowerCase() ?? '';
+  for (final ext in const ['flac', 'mp3', 'm4a', 'aac', 'ogg', 'wav', 'ape']) {
+    if (path.endsWith('.$ext')) return ext;
+  }
+  return fallback;
+}
+
 class BuiltinMusicService {
   BuiltinMusicService({http.Client? client}) : _client = client ?? http.Client();
 
@@ -124,12 +189,57 @@ class BuiltinMusicService {
     return null;
   }
 
-  /// 320k -> degrade 128k -> wapi playUrl.
-  Future<String?> resolveKuwo(String rid) async {
-    return await _kuwoNmobi(rid, 320, 'mp3') ??
-        await _kuwoNmobi(rid, 128, 'mp3') ??
-        await _kuwoWapi(rid);
+  // Bitrate mapping verbatim from iMusic kuwo.js:
+  // 128k->128, 192k->192, 320k->320, flac->2000 (format flac).
+  static int kuwoBitrate(MusicQuality q) => switch (q) {
+    MusicQuality.flac => 2000,
+    MusicQuality.k320 => 320,
+    MusicQuality.k192 => 192,
+    MusicQuality.k128 => 128,
+    MusicQuality.auto => 2000,
+  };
+
+  /// Tries the selected tier, degrading tier by tier, then wapi.
+  Future<ResolvedAudio?> resolveKuwoQuality(
+    String rid, {
+    MusicQuality quality = MusicQuality.auto,
+  }) async {
+    final chain = quality.degradeChain;
+    for (var i = 0; i < chain.length; i++) {
+      final tier = chain[i];
+      final format = tier == MusicQuality.flac ? 'flac' : 'mp3';
+      final url = await _kuwoNmobi(rid, kuwoBitrate(tier), format);
+      if (url != null) {
+        final actualFormat = audioFormatFromUrl(url, fallback: format);
+        return ResolvedAudio(
+          url: url,
+          qualityLabel: actualFormat == 'flac'
+              ? '无损 FLAC'
+              : tier == MusicQuality.flac
+              ? '320kbps'
+              : '${kuwoBitrate(tier)}kbps',
+          format: actualFormat,
+          degraded: i > 0 || (tier == MusicQuality.flac && actualFormat != 'flac'),
+        );
+      }
+    }
+    final wapi = await _kuwoWapi(rid);
+    if (wapi != null) {
+      return ResolvedAudio(
+        url: wapi,
+        qualityLabel: '酷我直链',
+        format: audioFormatFromUrl(wapi),
+        degraded: true,
+      );
+    }
+    return null;
   }
+
+  Future<String?> resolveKuwo(
+    String rid, {
+    MusicQuality quality = MusicQuality.k320,
+  }) async =>
+      (await resolveKuwoQuality(rid, quality: quality))?.url;
 
   Future<List<MusicLyricLine>> lyricsKuwo(String rid) async {
     final urls = [
@@ -223,24 +333,68 @@ class BuiltinMusicService {
     return parseNeteaseSearch(json);
   }
 
-  /// GDStudio first; official outer-url redirect as last resort
-  /// (the player follows the 302 to the real audio).
-  Future<String> resolveNetease(String id) async {
-    try {
-      final url =
-          'https://music-api.gdstudio.xyz/api.php?types=url&source=netease&id=$id&br=320';
-      final res = await _client
-          .get(Uri.parse(url), headers: {'User-Agent': _ua})
-          .timeout(_timeout);
-      if (res.statusCode == 200) {
-        final json = jsonDecode(utf8.decode(res.bodyBytes));
-        if (json is Map && (json['url']?.toString().isNotEmpty ?? false)) {
-          return json['url'].toString();
+  // Bitrate mapping verbatim from iMusic netease.js:
+  // 128k->128, 192k->320, 320k->320, flac->999.
+  static int neteaseBr(MusicQuality q) => switch (q) {
+    MusicQuality.flac => 999,
+    MusicQuality.k320 => 320,
+    MusicQuality.k192 => 320,
+    MusicQuality.k128 => 128,
+    MusicQuality.auto => 999,
+  };
+
+  /// GDStudio tier by tier (999 -> 320 -> 128); the response carries the
+  /// actual bitrate (`br`), which is what gets labelled — never the
+  /// requested tier. Official outer-url redirect as last resort.
+  Future<ResolvedAudio> resolveNeteaseQuality(
+    String id, {
+    MusicQuality quality = MusicQuality.auto,
+  }) async {
+    final chain = quality.degradeChain;
+    final triedBr = <int>{};
+    for (var i = 0; i < chain.length; i++) {
+      final br = neteaseBr(chain[i]);
+      if (!triedBr.add(br)) continue;
+      try {
+        final url =
+            'https://music-api.gdstudio.xyz/api.php?types=url&source=netease&id=$id&br=$br';
+        final res = await _client
+            .get(Uri.parse(url), headers: {'User-Agent': _ua})
+            .timeout(_timeout);
+        if (res.statusCode == 200) {
+          final json = jsonDecode(utf8.decode(res.bodyBytes));
+          if (json is Map && (json['url']?.toString().isNotEmpty ?? false)) {
+            final audioUrl = json['url'].toString();
+            final actualBr = int.tryParse('${json['br'] ?? ''}') ?? br;
+            final format = audioFormatFromUrl(
+              audioUrl,
+              fallback: actualBr >= 900 ? 'flac' : 'mp3',
+            );
+            return ResolvedAudio(
+              url: audioUrl,
+              qualityLabel: actualBr >= 900
+                  ? '无损 FLAC · ${actualBr}kbps'
+                  : '${actualBr}kbps',
+              format: format,
+              degraded: i > 0,
+            );
+          }
         }
-      }
-    } catch (_) {}
-    return 'https://music.163.com/song/media/outer/url?id=$id.mp3';
+      } catch (_) {}
+    }
+    return ResolvedAudio(
+      url: 'https://music.163.com/song/media/outer/url?id=$id.mp3',
+      qualityLabel: '网易云外链',
+      format: 'mp3',
+      degraded: true,
+    );
   }
+
+  Future<String> resolveNetease(
+    String id, {
+    MusicQuality quality = MusicQuality.k320,
+  }) async =>
+      (await resolveNeteaseQuality(id, quality: quality)).url;
 
   Future<List<MusicLyricLine>> lyricsNetease(String id) async {
     try {

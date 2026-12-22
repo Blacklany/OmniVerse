@@ -9,6 +9,7 @@ import '../data/app_defaults.dart';
 import '../models/media_models.dart';
 import 'book_source_service.dart';
 import 'iptv_service.dart';
+import 'music_download_service.dart';
 import 'music_plugin_service.dart';
 import 'music_source_service.dart';
 import 'playlist_import_service.dart';
@@ -115,7 +116,10 @@ class SeedMigration {
           endpoint: d.endpoint,
           description: d.description,
           languages: d.languages,
-          enabled: kept[i].enabled,
+          // Keyless providers (OpenSubtitles) are always on: a stale
+          // persisted enabled=false from an old version must not leave
+          // the player with no subtitle source at all.
+          enabled: d.requiresKey ? kept[i].enabled : true,
           requiresKey: d.requiresKey,
           apiKey: kept[i].apiKey,
           priority: d.priority,
@@ -177,6 +181,7 @@ class AppState extends ChangeNotifier {
   final MusicPluginService musicPluginService;
   final BuiltinMusicService musicSourceService;
   final PlaylistImportService playlistImportService = PlaylistImportService();
+  final MusicDownloadService musicDownloadService = MusicDownloadService();
   final BookSourceService bookSourceService = BookSourceService();
   final TtsService ttsService = TtsService();
   final IptvService iptvService = IptvService();
@@ -238,6 +243,26 @@ class AppState extends ChangeNotifier {
   double musicSpeed = 1.0;
   List<MusicLyricLine> currentLyrics = const [];
 
+  /// Selected quality (auto = highest available, degrade tier by tier).
+  MusicQuality musicQuality = MusicQuality.auto;
+
+  /// Quality actually obtained for the current track (honest label).
+  String actualQualityLabel = '';
+  String? qualityNotice;
+
+  // Downloads: finished records persisted, live progress in memory.
+  Map<String, DownloadedTrack> downloadedTracks = {};
+  final Map<String, double?> downloadProgress = {};
+  final Map<String, TrackDownloadStatus> downloadStatuses = {};
+  final Map<String, String> downloadErrors = {};
+
+  bool isDownloaded(String trackId) => downloadedTracks.containsKey(trackId);
+  TrackDownloadStatus downloadStatusOf(String trackId) =>
+      downloadStatuses[trackId] ??
+      (isDownloaded(trackId)
+          ? TrackDownloadStatus.done
+          : TrackDownloadStatus.idle);
+
   // Audiobook / TTS state
   BookItem? activeListeningBook;
   int activeListeningChapterIndex = 0;
@@ -287,6 +312,15 @@ class AppState extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       musicUiStyle = MusicUiStyle.fromId(prefs.getString('music_ui_style'));
+      musicQuality = MusicQuality.fromId(prefs.getString('music_quality'));
+      downloadedTracks = DownloadedTrack.decodeMap(
+        prefs.getString('downloaded_tracks'),
+      );
+      // Prune records whose file is gone (e.g. deleted via Files app).
+      for (final id in downloadedTracks.keys.toList()) {
+        final f = await musicDownloadService.fileFor(downloadedTracks[id]!);
+        if (!await f.exists()) downloadedTracks.remove(id);
+      }
       final readerIdx = prefs.getInt('reader_theme');
       if (readerIdx != null &&
           readerIdx >= 0 &&
@@ -370,6 +404,11 @@ class AppState extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('music_ui_style', musicUiStyle.id);
+      await prefs.setString('music_quality', musicQuality.id);
+      await prefs.setString(
+        'downloaded_tracks',
+        DownloadedTrack.encodeMap(downloadedTracks),
+      );
       await prefs.setInt('reader_theme', readerTheme.index);
       await prefs.setDouble('reader_font_size', readerFontSize);
       await prefs.setDouble('reader_line_height', readerLineHeight);
@@ -745,19 +784,41 @@ class AppState extends ChangeNotifier {
     return merged;
   }
 
-  Future<String?> _resolveTrackUrl(MusicTrack track) async {
+  Future<ResolvedAudio?> _resolveTrackAudio(
+    MusicTrack track, {
+    MusicQuality? quality,
+  }) async {
+    final q = quality ?? musicQuality;
     switch (track.source) {
       case 'kuwo':
-        return musicSourceService.resolveKuwo(track.sourceTrackId);
+        return musicSourceService.resolveKuwoQuality(
+          track.sourceTrackId,
+          quality: q,
+        );
       case 'netease':
-        return musicSourceService.resolveNetease(track.sourceTrackId);
+        return musicSourceService.resolveNeteaseQuality(
+          track.sourceTrackId,
+          quality: q,
+        );
       default:
         if (track.streamUrl != null && track.streamUrl!.startsWith('http')) {
-          return track.streamUrl;
+          return ResolvedAudio(
+            url: track.streamUrl!,
+            qualityLabel: '直链音源',
+            format: audioFormatFromUrl(track.streamUrl!),
+            degraded: false,
+          );
         }
         final plugin = musicPlugins.where((p) => p.id == track.source).firstOrNull;
         if (plugin != null) {
-          return musicPluginService.resolveStreamUrl(plugin, track.id);
+          final url = await musicPluginService.resolveStreamUrl(plugin, track.id);
+          if (url == null || url.isEmpty) return null;
+          return ResolvedAudio(
+            url: url,
+            qualityLabel: '插件音源',
+            format: audioFormatFromUrl(url),
+            degraded: false,
+          );
         }
         // Imported track without a source: strict-match on Kuwo first.
         if (kuwoEnabled) {
@@ -770,11 +831,137 @@ class AppState extends ChangeNotifier {
             track.artist,
           );
           if (match != null) {
-            return musicSourceService.resolveKuwo(match.sourceTrackId);
+            return musicSourceService.resolveKuwoQuality(
+              match.sourceTrackId,
+              quality: q,
+            );
           }
         }
         return null;
     }
+  }
+
+  Map<String, String>? _headersFor(MusicTrack track) =>
+      track.source == 'kuwo'
+      ? BuiltinMusicService.kuwoHeaders
+      : track.source == 'netease'
+      ? BuiltinMusicService.neteaseHeaders
+      : null;
+
+  /// Changes quality, persists it, and re-resolves the playing track
+  /// keeping the current position.
+  Future<void> setMusicQuality(MusicQuality quality) async {
+    if (musicQuality == quality) return;
+    musicQuality = quality;
+    _persist();
+    notifyListeners();
+    final track = activeTrack;
+    if (track == null || _audioPlayer == null) return;
+    final position = musicPosition;
+    final wasPlaying = isMusicPlaying;
+    final generation = ++_playGeneration;
+    isResolvingTrack = true;
+    notifyListeners();
+    ResolvedAudio? audio;
+    try {
+      audio = await _resolveTrackAudio(track, quality: quality);
+    } catch (e) {
+      musicError = '切换音质取链失败：$e';
+    }
+    if (generation != _playGeneration) return;
+    isResolvingTrack = false;
+    if (audio == null) {
+      musicError = '切换音质失败：当前音源没有可用链接，已保持原音质播放';
+      notifyListeners();
+      return;
+    }
+    try {
+      await _audioPlayer!.setAudioSource(
+        AudioSource.uri(Uri.parse(audio.url), headers: _headersFor(track)),
+      );
+      await _audioPlayer!.setSpeed(musicSpeed);
+      if (position > Duration.zero) await _audioPlayer!.seek(position);
+      _applyQualityLabel(audio);
+      activeTrack = track.copyWith(streamUrl: audio.url);
+      if (wasPlaying) await _audioPlayer!.play();
+    } catch (e) {
+      musicError = '切换音质播放失败：$e';
+    }
+    notifyListeners();
+  }
+
+  void _applyQualityLabel(ResolvedAudio audio) {
+    actualQualityLabel = audio.qualityLabel;
+    qualityNotice =
+        audio.degraded && musicQuality != MusicQuality.auto
+        ? '所选${musicQuality.label}不可用，已自动降档为 ${audio.qualityLabel}'
+        : null;
+  }
+
+  /// Downloads a track at the selected quality (auto = highest
+  /// available), with the same Kuwo -> Netease fallback as playback.
+  /// Returns the record, or null with [downloadErrors] explaining why.
+  Future<DownloadedTrack?> downloadTrack(MusicTrack track) async {
+    final existing = downloadedTracks[track.id];
+    if (existing != null) {
+      final f = await musicDownloadService.fileFor(existing);
+      if (await f.exists()) return existing;
+      downloadedTracks.remove(track.id);
+    }
+    if (downloadStatuses[track.id] == TrackDownloadStatus.downloading) {
+      return null;
+    }
+    downloadStatuses[track.id] = TrackDownloadStatus.downloading;
+    downloadProgress[track.id] = 0;
+    downloadErrors.remove(track.id);
+    notifyListeners();
+    Object? lastError;
+    final attempts = <MusicTrack>[track];
+    for (var i = 0; i < attempts.length; i++) {
+      final attempt = attempts[i];
+      try {
+        final audio = await _resolveTrackAudio(attempt);
+        if (audio == null) {
+          throw Exception('当前音源没有可用下载链接');
+        }
+        final downloaded = await musicDownloadService.download(
+          track: track,
+          audio: audio,
+          headers: _headersFor(attempt),
+          onProgress: (progress) {
+            downloadProgress[track.id] = progress;
+            notifyListeners();
+          },
+        );
+        downloadedTracks[track.id] = downloaded;
+        downloadStatuses[track.id] = TrackDownloadStatus.done;
+        downloadProgress.remove(track.id);
+        _persist();
+        notifyListeners();
+        return downloaded;
+      } catch (e) {
+        lastError = e;
+        if (i == 0 && track.source == 'kuwo') {
+          final fallback = await _neteaseFallbackTrack(track);
+          if (fallback != null) attempts.add(fallback);
+        }
+      }
+    }
+    downloadStatuses[track.id] = TrackDownloadStatus.failed;
+    downloadProgress.remove(track.id);
+    downloadErrors[track.id] = '下载失败：$lastError'
+        '${attempts.length > 1 ? '（已尝试网易云兜底）' : ''}';
+    notifyListeners();
+    return null;
+  }
+
+  Future<void> deleteDownload(String trackId) async {
+    final record = downloadedTracks.remove(trackId);
+    downloadStatuses.remove(trackId);
+    downloadErrors.remove(trackId);
+    if (record != null) await musicDownloadService.delete(record);
+    _persist();
+    notifyListeners();
   }
 
   Future<MusicTrack?> _neteaseFallbackTrack(MusicTrack track) async {
@@ -890,27 +1077,24 @@ class AppState extends ChangeNotifier {
 
   Future<bool> _playResolved(MusicTrack track, int generation) async {
     _ensurePlayer();
-    String? url;
+    ResolvedAudio? audio;
     try {
-      url = await _resolveTrackUrl(track);
+      audio = await _resolveTrackAudio(track);
     } catch (e) {
       musicError = '取链失败：$e';
     }
     if (generation != _playGeneration) return false;
-    if (url == null || url.isEmpty) {
+    if (audio == null || audio.url.isEmpty) {
       return _tryFallback(track, generation, '当前音源没有可用播放链接');
     }
+    final url = audio.url;
     try {
-      final headers = track.source == 'kuwo'
-          ? BuiltinMusicService.kuwoHeaders
-          : track.source == 'netease'
-          ? BuiltinMusicService.neteaseHeaders
-          : null;
       await _audioPlayer!.setAudioSource(
-        AudioSource.uri(Uri.parse(url), headers: headers),
+        AudioSource.uri(Uri.parse(url), headers: _headersFor(track)),
       );
       await _audioPlayer!.setSpeed(musicSpeed);
       if (generation != _playGeneration) return false;
+      _applyQualityLabel(audio);
       activeTrack = track.copyWith(streamUrl: url);
       isMusicPlaying = true;
       notifyListeners();

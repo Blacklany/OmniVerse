@@ -1,0 +1,394 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/models/media_models.dart';
+import '../../core/services/app_state.dart';
+
+/// Shared subtitle state for every player (Stremio direct, TVBox, IPTV,
+/// Torrentio P2P). Default-on: on player open it picks the best track
+/// already known (Chinese first), otherwise searches online by title,
+/// then loads cues — with a visible status at every step so the
+/// subtitle button never looks like a dead switch.
+class PlayerSubtitleController extends ChangeNotifier {
+  PlayerSubtitleController({
+    required this.state,
+    required this.title,
+    SubtitleItem? initial,
+    List<SubtitleItem> options = const [],
+  }) : _active = initial,
+       _options = List.of(options) {
+    if (initial != null && !_options.any((o) => o.id == initial.id)) {
+      _options.insert(0, initial);
+    }
+  }
+
+  final AppState state;
+  final String title;
+
+  List<SubtitleItem> _options;
+  SubtitleItem? _active;
+  String _status = '';
+  bool _searching = false;
+  bool _loadingCues = false;
+  bool _userTurnedOff = false;
+  bool _disposed = false;
+
+  List<SubtitleItem> get options => _options;
+  SubtitleItem? get active => _active;
+  String get status => _status;
+  bool get searching => _searching;
+  bool get loadingCues => _loadingCues;
+  bool get hasBilingual =>
+      (_active?.isBilingual ?? false) ||
+      (_active?.cues.any((c) => c.secondaryText != null) ?? false);
+
+  String get buttonLabel {
+    if (_searching) return '字幕搜索中';
+    if (_loadingCues) return '字幕加载中';
+    return _active?.language ?? '字幕关';
+  }
+
+  void _setStatus(String s) {
+    _status = s;
+    if (!_disposed) notifyListeners();
+  }
+
+  /// Called once when the player opens.
+  Future<void> ensureDefault() async {
+    if (_active != null) {
+      await _loadCues(_active!);
+      return;
+    }
+    if (_options.isNotEmpty) {
+      await select(_options.first);
+      return;
+    }
+    await searchOnline(autoSelect: true);
+  }
+
+  Future<void> searchOnline({bool autoSelect = false}) async {
+    if (_searching) return;
+    _searching = true;
+    _setStatus('正在按片名在线搜索字幕…');
+    try {
+      final outcome = await state.subtitleService.searchOnlineByTitle(
+        rawTitle: title,
+        providers: state.subtitleProviders,
+        preferChinese: state.subtitleStyle.preferChinese,
+      );
+      if (_disposed) return;
+      final known = _options.map((o) => o.id).toSet();
+      _options = [
+        ..._options,
+        ...outcome.items.where((i) => !known.contains(i.id)),
+      ];
+      _searching = false;
+      _setStatus(outcome.message);
+      if (autoSelect &&
+          !_userTurnedOff &&
+          _active == null &&
+          outcome.items.isNotEmpty) {
+        await select(outcome.items.first);
+      }
+    } catch (e) {
+      _searching = false;
+      _setStatus('在线搜索字幕失败：$e');
+    }
+  }
+
+  Future<void> select(SubtitleItem? item) async {
+    _userTurnedOff = item == null;
+    _active = item;
+    if (item == null) {
+      _setStatus('字幕已关闭');
+      return;
+    }
+    if (!_options.any((o) => o.id == item.id)) {
+      _options = [item, ..._options];
+    }
+    notifyListeners();
+    await _loadCues(item);
+  }
+
+  Future<void> _loadCues(SubtitleItem item) async {
+    if (item.cues.isNotEmpty) {
+      _active = item;
+      _setStatus('已加载${item.language}字幕 ${item.cues.length} 条');
+      return;
+    }
+    _loadingCues = true;
+    _setStatus('正在下载${item.language}字幕…');
+    try {
+      final cues = await state.subtitleService.fetchCues(item);
+      if (_disposed || _active?.id != item.id) return;
+      _loadingCues = false;
+      _active = item.copyWith(cues: cues);
+      _options = _options
+          .map((o) => o.id == item.id ? _active! : o)
+          .toList();
+      _setStatus('已加载${item.language}字幕 ${cues.length} 条');
+    } catch (e) {
+      if (_disposed) return;
+      _loadingCues = false;
+      _setStatus('字幕加载失败：$e');
+    }
+  }
+
+  Future<void> importUrl(String url) async {
+    _loadingCues = true;
+    _setStatus('正在导入字幕链接…');
+    try {
+      final item = await state.subtitleService.importFromUrl(url);
+      if (_disposed) return;
+      _loadingCues = false;
+      _userTurnedOff = false;
+      _options = [item, ..._options.where((o) => o.id != item.id)];
+      _active = item;
+      _setStatus('已导入字幕 ${item.cues.length} 条');
+    } catch (e) {
+      if (_disposed) return;
+      _loadingCues = false;
+      _setStatus('导入失败：$e');
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
+void showSubtitlePanel(
+  BuildContext context, {
+  required AppState state,
+  required PlayerSubtitleController controller,
+}) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: const Color(0xFF141418),
+    builder: (_) => SubtitlePanelSheet(state: state, controller: controller),
+  );
+}
+
+class SubtitlePanelSheet extends StatefulWidget {
+  const SubtitlePanelSheet({
+    super.key,
+    required this.state,
+    required this.controller,
+  });
+  final AppState state;
+  final PlayerSubtitleController controller;
+
+  @override
+  State<SubtitlePanelSheet> createState() => _SubtitlePanelSheetState();
+}
+
+class _SubtitlePanelSheetState extends State<SubtitlePanelSheet> {
+  final TextEditingController _urlCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _urlCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final controller = widget.controller;
+        final cfg = widget.state.subtitleStyle;
+        // Number duplicate language labels so chips are distinguishable.
+        final counts = <String, int>{};
+        final labels = <String, String>{};
+        for (final o in controller.options) {
+          final key = '${o.language} · ${o.providerName}';
+          counts[key] = (counts[key] ?? 0) + 1;
+          labels[o.id] = counts[key]! > 1 ? '$key #${counts[key]}' : key;
+        }
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.85,
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '字幕轨道与样式',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      if (controller.searching || controller.loadingCues)
+                        const Padding(
+                          padding: EdgeInsets.only(right: 8),
+                          child: SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        ),
+                      Expanded(
+                        child: Text(
+                          controller.status.isEmpty
+                              ? '点「在线搜索字幕」按片名匹配，或粘贴字幕链接导入'
+                              : controller.status,
+                          style: const TextStyle(
+                            color: Colors.white60,
+                            fontSize: 12.5,
+                            height: 1.45,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('关闭字幕'),
+                        selected: controller.active == null,
+                        onSelected: (_) => controller.select(null),
+                      ),
+                      ...controller.options.take(40).map(
+                        (s) => ChoiceChip(
+                          label: Text(labels[s.id] ?? s.language),
+                          selected: controller.active?.id == s.id,
+                          onSelected: (_) => controller.select(s),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (controller.options.length > 40)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        '共 ${controller.options.length} 条字幕，中文优先显示前 40 条',
+                        style: const TextStyle(
+                          color: Colors.white38,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: controller.searching
+                              ? null
+                              : () => controller.searchOnline(
+                                  autoSelect: controller.active == null,
+                                ),
+                          icon: const Icon(Icons.search_rounded, size: 17),
+                          label: const Text('在线搜索字幕'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _urlCtrl,
+                          decoration: InputDecoration(
+                            hintText: '粘贴字幕链接（SRT/VTT/ASS 直链）',
+                            isDense: true,
+                            filled: true,
+                            fillColor: const Color(0xFF1F1F28),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide.none,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        onPressed: controller.loadingCues
+                            ? null
+                            : () => controller.importUrl(_urlCtrl.text),
+                        child: const Text('导入链接'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      const Text('字号'),
+                      Expanded(
+                        child: Slider(
+                          value: cfg.fontSize,
+                          min: 13,
+                          max: 28,
+                          onChanged: (v) {
+                            widget.state.updateSubtitleStyle(
+                              cfg.copyWith(fontSize: v),
+                            );
+                            setState(() {});
+                          },
+                        ),
+                      ),
+                      Text('${cfg.fontSize.round()}'),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      const Text('时间轴偏移'),
+                      Expanded(
+                        child: Slider(
+                          value: cfg.offsetSeconds,
+                          min: -5,
+                          max: 5,
+                          divisions: 20,
+                          onChanged: (v) {
+                            widget.state.updateSubtitleStyle(
+                              cfg.copyWith(offsetSeconds: v),
+                            );
+                            setState(() {});
+                          },
+                        ),
+                      ),
+                      Text(
+                        '${cfg.offsetSeconds >= 0 ? '+' : ''}${cfg.offsetSeconds.toStringAsFixed(1)}s',
+                      ),
+                    ],
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('显示中英双语副字幕'),
+                    subtitle: controller.hasBilingual
+                        ? null
+                        : const Text(
+                            '当前字幕没有副字幕行，此开关暂不生效',
+                            style: TextStyle(fontSize: 11.5),
+                          ),
+                    value: cfg.showBilingual && controller.hasBilingual,
+                    onChanged: controller.hasBilingual
+                        ? (v) {
+                            widget.state.updateSubtitleStyle(
+                              cfg.copyWith(showBilingual: v),
+                            );
+                            setState(() {});
+                          }
+                        : null,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

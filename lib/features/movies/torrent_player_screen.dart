@@ -9,6 +9,7 @@ import '../../core/models/media_models.dart';
 import '../../core/orientation_policy.dart';
 import '../../core/services/app_state.dart';
 import '../../core/services/subtitle_service.dart';
+import 'subtitle_panel.dart';
 
 /// P2P playback for Torrentio infoHash streams: libtorrent downloads
 /// pieces and serves them over a local HTTP stream; media_kit (mpv)
@@ -20,12 +21,14 @@ class TorrentPlayerScreen extends StatefulWidget {
     required this.title,
     required this.stream,
     this.subtitle,
+    this.availableSubtitles = const [],
   });
 
   final AppState state;
   final String title;
   final StremioStream stream;
   final SubtitleItem? subtitle;
+  final List<SubtitleItem> availableSubtitles;
 
   @override
   State<TorrentPlayerScreen> createState() => _TorrentPlayerScreenState();
@@ -44,15 +47,21 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
   String? _error;
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
-  SubtitleItem? _subtitle;
+  late final PlayerSubtitleController _subtitles;
   DateTime? _playStartedAt;
 
   @override
   void initState() {
     super.initState();
     OrientationPolicy.lockLandscape();
-    _subtitle = widget.subtitle;
-    if (_subtitle != null) _loadCues(_subtitle!);
+    _subtitles = PlayerSubtitleController(
+      state: widget.state,
+      title: widget.title,
+      initial: widget.subtitle,
+      options: widget.availableSubtitles,
+    )..addListener(_onSubtitleChanged);
+    // Default-on subtitles, same panel as the direct player.
+    _subtitles.ensureDefault();
     _posSub = _player.stream.position.listen((p) {
       if (mounted) setState(() => _position = p);
     });
@@ -67,12 +76,8 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
     _start();
   }
 
-  Future<void> _loadCues(SubtitleItem item) async {
-    if (item.cues.isNotEmpty) return;
-    try {
-      final cues = await widget.state.subtitleService.fetchCues(item);
-      if (mounted) setState(() => _subtitle = item.copyWith(cues: cues));
-    } catch (_) {}
+  void _onSubtitleChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _start() async {
@@ -142,6 +147,8 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
         DateTime.now().difference(_playStartedAt!).inSeconds,
       );
     }
+    _subtitles.removeListener(_onSubtitleChanged);
+    _subtitles.dispose();
     _torrentSub?.cancel();
     _posSub?.cancel();
     _player.dispose();
@@ -156,8 +163,14 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final cue = _subtitle != null
-        ? SubtitleService.activeCueAt(_subtitle!.cues, _position, 0)
+    final subCfg = widget.state.subtitleStyle;
+    final activeSubtitle = _subtitles.active;
+    final cue = activeSubtitle != null
+        ? SubtitleService.activeCueAt(
+            activeSubtitle.cues,
+            _position,
+            subCfg.offsetSeconds,
+          )
         : null;
     return Scaffold(
       backgroundColor: Colors.black,
@@ -317,6 +330,18 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
                                     ? Icons.pause_rounded
                                     : Icons.play_arrow_rounded,
                               ),
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: () => showSubtitlePanel(
+                              context,
+                              state: widget.state,
+                              controller: _subtitles,
+                            ),
+                            icon: const Icon(Icons.subtitles_rounded, size: 18),
+                            label: Text(
+                              _subtitles.buttonLabel,
+                              style: const TextStyle(fontSize: 12),
                             ),
                           ),
                           TextButton.icon(

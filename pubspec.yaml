@@ -49,6 +49,8 @@ dependencies:
   url_launcher: ^6.3.3
   intl: ^0.20.3
   enough_convert: ^1.6.0
+  path_provider: ^2.1.5
+  share_plus: ^11.0.0
 
 dev_dependencies:
   flutter_test:
