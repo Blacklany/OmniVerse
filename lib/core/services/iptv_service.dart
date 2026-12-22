@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show gzip;
 import 'package:http/http.dart' as http;
 import '../models/media_models.dart';
 
@@ -81,8 +82,7 @@ class IptvService {
         pendingRef = line.substring('#EXTVLCOPT:http-referrer='.length).trim();
       } else if (!line.startsWith('#') &&
           (line.startsWith('http://') ||
-              line.startsWith('https://') ||
-              line.startsWith('rtmp://'))) {
+              line.startsWith('https://'))) {
         final p = palettePairs[channels.length % palettePairs.length];
         final displayName = pendingName ?? '频道 ${channels.length + 1}';
         channels.add(
@@ -174,8 +174,12 @@ class IptvService {
         if (channel.userAgent != null) 'User-Agent': channel.userAgent!,
         if (channel.referrer != null) 'Referer': channel.referrer!,
       };
+      // HEAD is unreliable on many IPTV servers; probe with a ranged GET.
       final res = await _client
-          .head(Uri.parse(channel.streamUrl), headers: headers)
+          .get(
+            Uri.parse(channel.streamUrl),
+            headers: {...headers, 'Range': 'bytes=0-1023'},
+          )
           .timeout(const Duration(seconds: 5));
       sw.stop();
       if (res.statusCode >= 400) return -1;
@@ -216,7 +220,14 @@ class IptvService {
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw Exception('EPG 拉取失败：HTTP ${res.statusCode}');
     }
-    final programs = parseXmltv(utf8.decode(res.bodyBytes, allowMalformed: true));
+    var bytes = res.bodyBytes;
+    if (u.endsWith('.gz') ||
+        (bytes.length > 2 && bytes[0] == 0x1f && bytes[1] == 0x8b)) {
+      try {
+        bytes = gzip.decode(bytes);
+      } catch (_) {}
+    }
+    final programs = parseXmltv(utf8.decode(bytes, allowMalformed: true));
     return channels.map((c) {
       final list = programs[c.tvgId] ?? programs[c.name] ?? const <EpgProgram>[];
       return list.isEmpty ? c : c.copyWith(epg: list);

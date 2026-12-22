@@ -213,7 +213,7 @@ void main() {
           expect(req.url.queryParameters['q'], 'hello');
           return jsonRes({
             'tracks': [
-              {'id': 't1', 'title': 'Song', 'artist': 'Singer', 'duration': 200}
+              {'id': 't1', 'title': 'Song', 'artist': 'Singer', 'duration': '200'}
             ]
           });
         }
@@ -339,6 +339,28 @@ void main() {
       expect(svc.parseLegadoJson(sourceJson).single.bookSourceName, '测试源');
       expect(() => svc.parseLegadoJson('{}'), throwsA(isA<FormatException>()));
       expect(() => svc.parseLegadoJson(''), throwsA(isA<FormatException>()));
+    });
+
+    test('gbk decode and self-match/index selectors', () async {
+      // 中文 in GBK bytes with a gbk meta declaration.
+      final bytes = <int>[
+        ...'<meta charset=gbk>'.codeUnits,
+        214, 208, 206, 196,
+      ];
+      expect(BookSourceService.decodeBody(bytes), contains('中文'));
+      final svc = BookSourceService(client: MockClient((req) async {
+        return textRes(
+            '<ul><li class="hot_4_item"><a href="/x">甲</a><a href="/book/9">斗破苍穹</a></li></ul>');
+      }));
+      final source = svc.parseLegadoJson(
+        '[{"bookSourceName":"源","bookSourceUrl":"https://books.test",'
+        '"searchUrl":"/s?q={{key}}",'
+        '"ruleSearch":{"bookList":"class.hot_4_item",'
+        '"name":"tag.a.1@text","bookUrl":"class.hot_4_item@tag.a.1@href"}}]',
+      ).single;
+      final found = await svc.searchBooks(source, '斗破');
+      expect(found.single.title, '斗破苍穹');
+      expect(found.single.bookUrl, 'https://books.test/book/9');
     });
 
     test('search -> toc -> content chain', () async {

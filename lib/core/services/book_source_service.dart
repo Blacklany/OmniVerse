@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:html/parser.dart' as html_parser;
 import 'package:html/dom.dart' as dom;
+import 'package:enough_convert/enough_convert.dart';
 import 'package:http/http.dart' as http;
 import '../models/media_models.dart';
 
@@ -60,7 +61,43 @@ class BookSourceService {
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw Exception('HTTP ${res.statusCode}：无法拉取书源订阅');
     }
-    return parseLegadoJson(utf8.decode(res.bodyBytes, allowMalformed: true));
+    return parseLegadoJson(decodeBody(res.bodyBytes, contentType: res.headers['content-type']));
+  }
+
+  static final _gbk = GbkCodec(allowInvalid: true);
+
+  /// Many Legado sources serve GBK/GB2312 pages; decode by declared
+  /// charset (header or meta), falling back to GBK when UTF-8 is garbled.
+  static String decodeBody(List<int> bytes, {String? contentType}) {
+    final head = String.fromCharCodes(bytes.take(2048)).toLowerCase();
+    final declared = '${contentType ?? ''} $head';
+    if (declared.contains('gbk') ||
+        declared.contains('gb2312') ||
+        declared.contains('gb18030')) {
+      try {
+        return _gbk.decode(bytes);
+      } catch (_) {}
+    }
+    final utf = utf8.decode(bytes, allowMalformed: true);
+    final replacements = '\uFFFD'.allMatches(utf).length;
+    if (replacements > 8) {
+      try {
+        return _gbk.decode(bytes);
+      } catch (_) {}
+    }
+    return utf;
+  }
+
+  static String _encodeKeyword(String keyword, String? charset) {
+    if (charset != null && charset.toLowerCase().contains('gb')) {
+      try {
+        return _gbk
+            .encode(keyword)
+            .map((b) => '%${b.toRadixString(16).padLeft(2, '0').toUpperCase()}')
+            .join();
+      } catch (_) {}
+    }
+    return Uri.encodeComponent(keyword);
   }
 
   Map<String, String> _headersFor(LegadoBookSource source) {
@@ -90,11 +127,13 @@ class BookSourceService {
         url = url.substring(0, comma);
       } catch (_) {}
     }
+    final charset = options?['charset']?.toString();
     if (keyword != null) {
+      final encoded = _encodeKeyword(keyword, charset);
       url = url
-          .replaceAll('{{key}}', Uri.encodeComponent(keyword))
+          .replaceAll('{{key}}', encoded)
           .replaceAll('{{page}}', '1')
-          .replaceAll('searchKey', Uri.encodeComponent(keyword));
+          .replaceAll('searchKey', encoded);
     }
     final resolved = _resolveUrl(source.bookSourceUrl, url);
     final headers = _headersFor(source);
@@ -104,7 +143,7 @@ class BookSourceService {
       var body = options?['body']?.toString() ?? '';
       if (keyword != null) {
         body = body
-            .replaceAll('{{key}}', Uri.encodeComponent(keyword))
+            .replaceAll('{{key}}', _encodeKeyword(keyword, charset))
             .replaceAll('{{page}}', '1');
       }
       headers.putIfAbsent(
@@ -122,7 +161,7 @@ class BookSourceService {
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw Exception('HTTP ${res.statusCode}');
     }
-    return utf8.decode(res.bodyBytes, allowMalformed: true);
+    return decodeBody(res.bodyBytes, contentType: res.headers['content-type']);
   }
 
   Future<List<BookItem>> searchBooks(
@@ -280,18 +319,45 @@ class BookSourceService {
     return const [];
   }
 
-  String _normalizeSelector(String selector) {
+  /// Returns (cssSelector, index?) — Legado index suffixes like
+  /// `tag.a.1` or `a!0` pick the Nth match instead of the first.
+  (String, int?) _parseSelector(String selector) {
     var s = selector.trim();
-    // Legado shorthand: class.foo / id.foo / tag.foo (space = descendant)
+    int? index;
+    final idxMatch = RegExp(r'^(.*)[.!](\d+)$').firstMatch(s);
+    if (idxMatch != null && !s.contains(' ')) {
+      // Only treat as index when the head is a shorthand/tag selector,
+      // e.g. tag.a.1, class.item.0, a!0 — not a CSS class like .a1.
+      final head = idxMatch.group(1)!;
+      if (head.startsWith('tag.') ||
+          head.startsWith('class.') ||
+          head.startsWith('id.') ||
+          s.contains('!')) {
+        s = head;
+        index = int.parse(idxMatch.group(2)!);
+      }
+    }
     s = s.split(' ').map((part) {
       if (part.startsWith('class.')) return '.${part.substring(6)}';
       if (part.startsWith('id.')) return '#${part.substring(3)}';
       if (part.startsWith('tag.')) return part.substring(4);
       return part;
     }).join(' ');
-    // Legado index suffix like .item.0 / a!0 — strip trailing index marker.
-    s = s.replaceAll(RegExp(r'[.!]\d+$'), '');
-    return s;
+    return (s, index);
+  }
+
+  String _normalizeSelector(String selector) => _parseSelector(selector).$1;
+
+  bool _matchesSelector(dom.Element el, String selector) {
+    final sel = selector.trim();
+    if (sel.startsWith('.')) {
+      return el.classes.contains(sel.substring(1).split('.').first);
+    }
+    if (sel.startsWith('#')) return el.id == sel.substring(1);
+    if (RegExp(r'^[a-zA-Z][a-zA-Z0-9]*$').hasMatch(sel)) {
+      return el.localName?.toLowerCase() == sel.toLowerCase();
+    }
+    return false;
   }
 
   String _extractRule(
@@ -321,14 +387,22 @@ class BookSourceService {
     }
     if (cleaned.startsWith('@js:') || cleaned.contains('java.')) return '';
     final parts = cleaned.split('@');
-    final selector = _normalizeSelector(parts.first.trim());
+    final (selector, index) = _parseSelector(parts.first.trim());
     final attr = parts.length > 1 ? parts.last.trim() : 'text';
     dom.Element? target;
     if (selector.isEmpty || selector == 'text' || selector == 'href' || selector == 'html') {
       target = root;
     } else {
       try {
-        target = root.querySelector(selector);
+        final matches = <dom.Element>[];
+        // Self-match: the list element itself may carry the class/tag
+        // the rule points at (querySelector only searches descendants).
+        if (_matchesSelector(root, selector)) matches.add(root);
+        matches.addAll(root.querySelectorAll(selector));
+        if (matches.isNotEmpty) {
+          final i = (index ?? 0).clamp(0, matches.length - 1);
+          target = matches[i];
+        }
       } catch (_) {
         target = null;
       }

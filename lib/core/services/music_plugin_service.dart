@@ -182,8 +182,10 @@ class MusicPluginService {
         title: (t['title'] ?? t['name'] ?? '未知曲目').toString(),
         artist: artist,
         album: t['album']?.toString() ?? '',
-        durationSeconds:
-            ((t['duration'] ?? t['durationSeconds']) as num?)?.toInt() ?? 0,
+        durationSeconds: int.tryParse(
+              '${t['duration'] ?? t['durationSeconds'] ?? 0}',
+            ) ??
+            0,
         paletteStart: 0xFF1E293B,
         paletteEnd: 0xFF09090B,
         artworkUrl:
