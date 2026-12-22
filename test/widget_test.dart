@@ -1,6 +1,5 @@
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:omniverse/core/services/app_state.dart';
 import 'package:omniverse/main.dart';
 
