@@ -869,6 +869,29 @@ https://stream.test/news.m3u8
       expect(site('csp_XPath').supportLabel, contains('JAR'));
     });
 
+    test('8SPINE module and index are recognized on import', () async {
+      final svc = MusicPluginService(client: MockClient((req) async {
+        if (req.url.path.endsWith('.8spine')) {
+          return http.Response('8SM1.abc123', 200);
+        }
+        return http.Response(
+          '{"category:modules":[{"id":"a","name":"模块A","author":"x","download":"modules/a.8spine"},'
+          '{"id":"b","name":"模块B","download":"modules/b.8spine"}]}',
+          200,
+        );
+      }));
+      final single = await svc.installFromUrl(
+        'https://example.com/modules/tidals-morgk.8spine',
+      );
+      expect(single.format, MusicPluginFormat.spine8);
+      expect(single.description, contains('下一期'));
+      final source = await svc.installFromUrl(
+        'https://example.com/index.json',
+      );
+      expect(source.name, contains('2 个模块'));
+      expect(source.description, contains('模块A'));
+    });
+
     test('book source import force-enables disabled sources', () {
       final svc = BookSourceService();
       final sources = svc.parseLegadoJson(

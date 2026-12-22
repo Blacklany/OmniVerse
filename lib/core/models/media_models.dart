@@ -43,7 +43,8 @@ enum MusicPluginFormat {
   spotiflac('SpotiFLAC Ext', '.spotiflac-ext 扩展'),
   subsonic('Subsonic / Navidrome', '自建音乐库'),
   jellyfin('Jellyfin / Emby', '媒体服务器'),
-  plex('Plex Media', '个人云音乐');
+  plex('Plex Media', '个人云音乐'),
+  spine8('8SPINE 模块', 'JS 模块源（执行待下一期）');
 
   const MusicPluginFormat(this.label, this.description);
   final String label;

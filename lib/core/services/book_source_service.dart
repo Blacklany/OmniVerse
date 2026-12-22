@@ -568,7 +568,6 @@ class BookSourceService {
     return (s, index);
   }
 
-  String _normalizeSelector(String selector) => _parseSelector(selector).$1;
 
   bool _matchesSelector(dom.Element el, String selector) {
     final sel = selector.trim();

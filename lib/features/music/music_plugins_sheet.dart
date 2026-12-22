@@ -177,7 +177,7 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
                         style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                       ),
                       Text(
-                        '内置酷我/网易云可直接搜播；也可添加 Eclipse 插件',
+                        '内置酷我/网易云可直接搜播；也可添加 Eclipse / 8SPINE 插件',
                         style: TextStyle(fontSize: 11.5, color: Colors.white60),
                       ),
                     ],
@@ -205,7 +205,7 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
                   child: TextField(
                     controller: _urlCtrl,
                     decoration: InputDecoration(
-                      hintText: '粘贴 Eclipse manifest.json 或 SpotiFLAC registry.json',
+                      hintText: '粘贴 Eclipse manifest / SpotiFLAC registry / 8SPINE 模块链接',
                       isDense: true,
                       filled: true,
                       fillColor: const Color(0xFF1F1F28),

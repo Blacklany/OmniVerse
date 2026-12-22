@@ -72,6 +72,96 @@ class MusicPluginService {
       );
     }
 
+    // 8SPINE modules: single .8spine file (private 8SM1-encoded JS),
+    // a plain .js module, or an index.json module source listing many
+    // modules under category:* keys. Recognized and imported for
+    // management; the JS execution engine is a later phase, so these
+    // are labelled honestly instead of failing with a manifest error.
+    final lowerUrl = url.toLowerCase();
+    if (lowerUrl.endsWith('.8spine') ||
+        lowerUrl.endsWith('.js') ||
+        lowerUrl.endsWith('/index.json') ||
+        lowerUrl.endsWith('/source.json')) {
+      final res = await _client.get(Uri.parse(url)).timeout(_timeout);
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw Exception('HTTP ${res.statusCode}：无法读取 8SPINE 模块');
+      }
+      final body = utf8.decode(res.bodyBytes, allowMalformed: true);
+      final fileName = Uri.parse(url).pathSegments.isEmpty
+          ? 'module'
+          : Uri.parse(url).pathSegments.last;
+      if (lowerUrl.endsWith('.8spine')) {
+        final encoded = body.trimLeft().startsWith('8SM1.');
+        return MusicPlugin(
+          id: 'spine8_${url.hashCode}',
+          name: fileName.replaceAll('.8spine', ''),
+          version: '8SPINE',
+          url: url,
+          format: MusicPluginFormat.spine8,
+          description: encoded
+              ? '8SPINE 加密模块（8SM1 私有编码）已识别导入。解码与 JS 执行引擎待下一期，当前还不能用它搜歌，播放请用内置酷我/网易云。'
+              : '8SPINE 模块已识别导入。JS 执行引擎待下一期，当前还不能用它搜歌。',
+          resources: const ['metadata'],
+          enabled: false,
+          healthy: true,
+        );
+      }
+      if (lowerUrl.endsWith('.js')) {
+        return MusicPlugin(
+          id: 'spine8_${url.hashCode}',
+          name: fileName.replaceAll('.js', ''),
+          version: '8SPINE JS',
+          url: url,
+          format: MusicPluginFormat.spine8,
+          description:
+              '8SPINE JS 模块已识别导入。JS 执行引擎待下一期，当前还不能用它搜歌，播放请用内置酷我/网易云。',
+          resources: const ['metadata'],
+          enabled: false,
+          healthy: true,
+        );
+      }
+      Object? decoded;
+      try {
+        decoded = jsonDecode(body);
+      } catch (_) {
+        throw const FormatException('index.json 不是有效 JSON，无法识别 8SPINE 模块源');
+      }
+      final modules = <Map<String, dynamic>>[];
+      if (decoded is Map) {
+        for (final entry in decoded.entries) {
+          if ('${entry.key}'.startsWith('category:') && entry.value is List) {
+            modules.addAll(
+              (entry.value as List)
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e)),
+            );
+          }
+        }
+      }
+      if (modules.isEmpty) {
+        throw const FormatException(
+          '这个 index.json 里没有 8SPINE 模块列表（category:*），请确认是 8SPINE 模块源地址',
+        );
+      }
+      final names = modules
+          .map((m) => '${m['name'] ?? m['id'] ?? ''}')
+          .where((n) => n.isNotEmpty)
+          .take(6)
+          .join('、');
+      return MusicPlugin(
+        id: 'spine8_src_${url.hashCode}',
+        name: '8SPINE 模块源（${modules.length} 个模块）',
+        version: '8SPINE',
+        url: url,
+        format: MusicPluginFormat.spine8,
+        description:
+            '包含：$names 等。模块为 JS/8SM1 编码，执行引擎待下一期，当前还不能用它们搜歌，播放请用内置酷我/网易云。',
+        resources: const ['metadata'],
+        enabled: false,
+        healthy: true,
+      );
+    }
+
     final manifestUrl = url.endsWith('/manifest.json')
         ? url
         : (url.endsWith('/') ? '${url}manifest.json' : '$url/manifest.json');
