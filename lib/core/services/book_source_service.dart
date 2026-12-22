@@ -387,8 +387,13 @@ class BookSourceService {
     }
     if (cleaned.startsWith('@js:') || cleaned.contains('java.')) return '';
     final parts = cleaned.split('@');
-    final (selector, index) = _parseSelector(parts.first.trim());
+    // Legado chains selectors with @ too: class.item@tag.a.1@href —
+    // every segment except the last is a selector step, last is the attr.
     final attr = parts.length > 1 ? parts.last.trim() : 'text';
+    final segments = parts.length > 1 ? parts.sublist(0, parts.length - 1) : parts;
+    final parsed = segments.map((seg) => _parseSelector(seg.trim())).toList();
+    final selector = parsed.map((e) => e.$1).where((e) => e.isNotEmpty).join(' ');
+    final index = parsed.last.$2 ?? parsed.first.$2;
     dom.Element? target;
     if (selector.isEmpty || selector == 'text' || selector == 'href' || selector == 'html') {
       target = root;
