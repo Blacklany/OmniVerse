@@ -1296,6 +1296,15 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Last search latency per book source; slow/failed rank last.
+  final Map<String, int> _bookSourceRank = {};
+
+  int bookSourceRank(String name) => _bookSourceRank[name] ?? 0;
+
+  void recordBookSourceSpeed(String name, int ms, {bool failed = false}) {
+    _bookSourceRank[name] = failed ? ms + 60000 : ms;
+  }
+
   void enableAllBookSources() {
     bookSources = bookSources.map((s) => s.copyWith(enabled: true)).toList();
     _persist();

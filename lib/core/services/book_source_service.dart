@@ -198,7 +198,7 @@ class BookSourceService {
       source,
       source.searchUrl,
       keyword: query,
-    ).timeout(const Duration(seconds: 12));
+    ).timeout(const Duration(seconds: 8));
     final trimmed = html.trimLeft();
     if (listRule.trim().startsWith(r'$') ||
         trimmed.startsWith('{') ||

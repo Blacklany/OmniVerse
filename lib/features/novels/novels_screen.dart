@@ -167,28 +167,51 @@ class _NovelsScreenState extends State<NovelsScreen> {
     final found = <BookItem>[];
     final failures = <String>[];
     var done = 0;
-    // Concurrent across sources; results appear as each source answers
-    // instead of waiting for the slowest one.
-    await Future.wait(enabled.map((src) async {
-      try {
-        final results = await widget.state.bookSourceService.searchBooks(src, q);
-        found.addAll(results);
-        if (results.isEmpty) {
-          failures.add('${src.bookSourceName}：无结果');
+    // Fast sources first: last search's slow/failed sources go last.
+    final ordered = List.of(enabled)
+      ..sort((a, b) => widget.state.bookSourceRank(a.bookSourceName)
+          .compareTo(widget.state.bookSourceRank(b.bookSourceName)));
+    // Bounded concurrency (8 at a time); results stream in as each
+    // source answers instead of waiting for the slowest one.
+    var nextIndex = 0;
+    Future<void> worker() async {
+      while (nextIndex < ordered.length) {
+        final src = ordered[nextIndex++];
+        final sw = Stopwatch()..start();
+        var failed = false;
+        try {
+          final results =
+              await widget.state.bookSourceService.searchBooks(src, q);
+          found.addAll(results);
+          if (results.isEmpty) {
+            failures.add('${src.bookSourceName}：无结果');
+            failed = true;
+          }
+        } catch (e) {
+          failures.add('${src.bookSourceName}：$e');
+          failed = true;
         }
-      } catch (e) {
-        failures.add('${src.bookSourceName}：$e');
+        sw.stop();
+        widget.state.recordBookSourceSpeed(
+          src.bookSourceName,
+          sw.elapsedMilliseconds,
+          failed: failed,
+        );
+        done++;
+        if (mounted) {
+          setState(() {
+            _remoteResults = List.of(found);
+            _sourceFailures = List.of(failures);
+            _searchProgress =
+                '已完成 $done/${enabled.length} 个书源，找到 ${found.length} 本';
+          });
+        }
       }
-      done++;
-      if (mounted) {
-        setState(() {
-          _remoteResults = List.of(found);
-          _sourceFailures = List.of(failures);
-          _searchProgress =
-              '已完成 $done/${enabled.length} 个书源，找到 ${found.length} 本';
-        });
-      }
-    }));
+    }
+
+    await Future.wait([
+      for (var i = 0; i < 8 && i < ordered.length; i++) worker(),
+    ]);
     if (!mounted) return found;
     setState(() {
       _searching = false;
