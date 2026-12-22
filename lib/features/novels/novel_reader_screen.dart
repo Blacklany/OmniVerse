@@ -140,11 +140,11 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
   }
 
   void _showTocDrawer() {
+    var descending = widget.state.tocDescending;
     showModalBottomSheet<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
-          final descending = widget.state.tocDescending;
           final total = _book.chapters.length;
           // Display row -> real chapter index. Sorting only flips the
           // list; _chapterIdx and prev/next always use chapter order.
@@ -176,7 +176,8 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                         TextButton.icon(
                           key: const ValueKey('toc-order-toggle'),
                           onPressed: () {
-                            widget.state.setTocDescending(!descending);
+                            descending = !descending;
+                            widget.state.setTocDescending(descending);
                             setSheetState(() {});
                           },
                           icon: Icon(
