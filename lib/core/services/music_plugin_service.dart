@@ -14,8 +14,19 @@ class MusicPluginService {
 
   String _normalize(String rawUrl) {
     var url = rawUrl.trim();
+    // Tolerate pasted text around the link and trailing punctuation.
+    final match = RegExp(r'https?://\S+', caseSensitive: false)
+        .firstMatch(url);
+    if (match != null) url = match.group(0)!;
+    url = url.replaceAll(RegExp(r'[\s，。；、）)】》>"\']+$'), '');
     if (url.isEmpty) throw const FormatException('请先粘贴插件链接');
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+    // Scheme is case-insensitive: Https:// must not become
+    // https://Https://...
+    final scheme = RegExp(r'^(https?)://', caseSensitive: false)
+        .firstMatch(url);
+    if (scheme != null) {
+      url = '${scheme.group(1)!.toLowerCase()}://${url.substring(scheme.end)}';
+    } else {
       url = 'https://$url';
     }
     final host = Uri.parse(url).host.toLowerCase();
@@ -238,12 +249,17 @@ class MusicPluginService {
     final params = <String, String>{
       'q': query,
       for (final entry in plugin.settingsValues.entries)
-        entry.key: entry.value.toString(),
+        if (entry.value != null && '${entry.value}'.isNotEmpty)
+          entry.key: entry.value is bool
+              ? (entry.value as bool).toString()
+              : '${entry.value}',
     };
     final uri = Uri.parse('${plugin.baseUrl}/search').replace(queryParameters: params);
     final res = await _client.get(uri).timeout(_timeout);
     if (res.statusCode != 200) {
-      throw Exception('搜索接口 HTTP ${res.statusCode}');
+      throw Exception(
+        '${plugin.name} 插件服务端拒绝或暂不可用（HTTP ${res.statusCode}），插件本身已添加成功，可能是链接过期、地区限制或上游服务故障',
+      );
     }
     final decoded = jsonDecode(utf8.decode(res.bodyBytes));
     final List<dynamic> rawTracks;
@@ -299,7 +315,10 @@ class MusicPluginService {
         : rawTrackId;
     final params = <String, String>{
       for (final entry in plugin.settingsValues.entries)
-        entry.key: entry.value.toString(),
+        if (entry.value != null && '${entry.value}'.isNotEmpty)
+          entry.key: entry.value is bool
+              ? (entry.value as bool).toString()
+              : '${entry.value}',
     };
     final uri = Uri.parse(
       '${plugin.baseUrl}/stream/${Uri.encodeComponent(trackId)}',

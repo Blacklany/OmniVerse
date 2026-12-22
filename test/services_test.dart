@@ -894,6 +894,29 @@ https://stream.test/news.m3u8
       expect(source.description, contains('模块A'));
     });
 
+    test('eclipse manifest with uppercase scheme installs', () async {
+      Uri? seen;
+      final svc = MusicPluginService(client: MockClient((req) async {
+        seen = req.url;
+        return http.Response.bytes(
+          utf8.encode(
+            '{"id":"com.example.tido","name":"Tido","version":"1.5.0",'
+            '"resources":["search","stream","settings"],'
+            '"settings":[{"key":"quality","type":"select","label":"Audio quality",'
+            '"default":"HIRES","options":[{"value":"HIRES","label":"Max"}]}]}',
+          ),
+          200,
+        );
+      }));
+      final plugin = await svc.installFromUrl(
+        'Https://plugins.test/token123/manifest.json ',
+      );
+      expect(plugin.name, 'Tido');
+      expect(plugin.baseUrl, 'https://plugins.test/token123');
+      expect(plugin.settingsValues['quality'], 'HIRES');
+      expect(seen!.scheme, 'https');
+    });
+
     test('book source import force-enables disabled sources', () {
       final svc = BookSourceService();
       final sources = svc.parseLegadoJson(
