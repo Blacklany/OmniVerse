@@ -27,7 +27,6 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
   List<SubtitleItem> _subtitles = [];
   bool _loadingStreams = false;
   bool _loadingSubs = false;
-  bool _searchedSubs = false;
   String? _streamHint;
   String? _subStatus;
   StremioEpisode? _selectedEpisode;
@@ -111,7 +110,6 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
       final zh = results.where((r) => r.language.contains('中文')).length;
       setState(() {
         _loadingSubs = false;
-        _searchedSubs = true;
         _subtitles = results;
         // Chinese first (service sorts before capping); default-on.
         _selectedSub = results.isNotEmpty ? results.first : null;
@@ -127,7 +125,6 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
       if (!mounted) return;
       setState(() {
         _loadingSubs = false;
-        _searchedSubs = true;
         _subStatus = '字幕搜索失败：$e';
       });
     }
