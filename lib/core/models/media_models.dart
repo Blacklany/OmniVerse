@@ -1,0 +1,1203 @@
+import 'dart:convert';
+
+enum AppSection { movies, music, novels, iptv, hub }
+
+enum MusicUiStyle {
+  spotify('Spotify', '经典绿黑 · 效率歌单', 'spotify'),
+  appleMusic('Apple Music', '流光毛玻璃 · 沉浸歌词', 'apple_music'),
+  tidal('Tidal', '极简纯黑 · Hi-Fi 规格', 'tidal');
+
+  const MusicUiStyle(this.label, this.subtitle, this.id);
+  final String label;
+  final String subtitle;
+  final String id;
+
+  static MusicUiStyle fromId(String? id) => MusicUiStyle.values.firstWhere(
+    (e) => e.id == id,
+    orElse: () => MusicUiStyle.appleMusic,
+  );
+}
+
+enum ReaderThemeMode {
+  paper('纸感白', 0xFFF7F4EE, 0xFF1F1E1B, 0xFFE6E0D3),
+  sepia('暖羊皮', 0xFFF2E6D0, 0xFF3E2F1E, 0xFFE2D2B5),
+  forest('护眼绿', 0xFFDCE8DC, 0xFF1D3021, 0xFFC8DAC9),
+  dark('柔暗灰', 0xFF1D1D20, 0xFFD8D8DC, 0xFF2B2B30),
+  midnight('极夜黑', 0xFF050507, 0xFFAEB4BE, 0xFF141418);
+
+  const ReaderThemeMode(
+    this.label,
+    this.backgroundHex,
+    this.textHex,
+    this.surfaceHex,
+  );
+  final String label;
+  final int backgroundHex;
+  final int textHex;
+  final int surfaceHex;
+}
+
+enum MusicPluginFormat {
+  eclipse('Eclipse Addon', 'HTTP 协议插件'),
+  spotiflac('SpotiFLAC Ext', '.spotiflac-ext 扩展'),
+  subsonic('Subsonic / Navidrome', '自建音乐库'),
+  jellyfin('Jellyfin / Emby', '媒体服务器'),
+  plex('Plex Media', '个人云音乐');
+
+  const MusicPluginFormat(this.label, this.description);
+  final String label;
+  final String description;
+}
+
+enum PlaylistImportPlatform {
+  qqMusic('QQ音乐', 'y.qq.com', 0xFF31C27C),
+  netease('网易云音乐', 'music.163.com', 0xFFC20C0C),
+  tidal('Tidal', 'tidal.com', 0xFF00D4E4),
+  spotify('Spotify', 'open.spotify.com', 0xFF1DB954),
+  kuwo('酷我音乐', 'kuwo.cn', 0xFFF5C142),
+  kugou('酷狗音乐', 'kugou.com', 0xFF1D82FE),
+  appleMusic('Apple Music', 'music.apple.com', 0xFFFA243C),
+  youtubeMusic('YouTube Music', 'music.youtube.com', 0xFFFF0033),
+  bodian('波点音乐', 'bodian.kuwo.cn', 0xFF5FE2C5),
+  qishui('汽水音乐', 'music.douyin.com', 0xFF24F0A3),
+  fileText('M3U / CSV / JSON / 文本', '本地歌单文本', 0xFF8E8E93);
+
+  const PlaylistImportPlatform(this.label, this.domainHint, this.colorHex);
+  final String label;
+  final String domainHint;
+  final int colorHex;
+}
+
+// ============================================================================
+// Stremio & Movies Models
+// ============================================================================
+
+class StremioAddon {
+  const StremioAddon({
+    required this.id,
+    required this.name,
+    required this.version,
+    required this.manifestUrl,
+    required this.description,
+    this.resources = const ['catalog', 'meta', 'stream'],
+    this.types = const ['movie', 'series'],
+    this.enabled = true,
+    this.isOfficial = false,
+  });
+
+  final String id;
+  final String name;
+  final String version;
+  final String manifestUrl;
+  final String description;
+  final List<String> resources;
+  final List<String> types;
+  final bool enabled;
+  final bool isOfficial;
+
+  String get baseUrl {
+    final trimmed = manifestUrl.trim();
+    if (trimmed.endsWith('/manifest.json')) {
+      return trimmed.substring(0, trimmed.length - '/manifest.json'.length);
+    }
+    return trimmed.endsWith('/')
+        ? trimmed.substring(0, trimmed.length - 1)
+        : trimmed;
+  }
+
+  StremioAddon copyWith({
+    bool? enabled,
+    String? name,
+    String? version,
+    String? description,
+    List<String>? resources,
+    List<String>? types,
+  }) => StremioAddon(
+    id: id,
+    name: name ?? this.name,
+    version: version ?? this.version,
+    manifestUrl: manifestUrl,
+    description: description ?? this.description,
+    resources: resources ?? this.resources,
+    types: types ?? this.types,
+    enabled: enabled ?? this.enabled,
+    isOfficial: isOfficial,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'version': version,
+    'manifestUrl': manifestUrl,
+    'description': description,
+    'resources': resources,
+    'types': types,
+    'enabled': enabled,
+    'isOfficial': isOfficial,
+  };
+
+  factory StremioAddon.fromJson(Map<String, dynamic> json) => StremioAddon(
+    id: json['id']?.toString() ?? 'addon_${json['name']}',
+    name: json['name']?.toString() ?? 'Stremio 插件',
+    version: json['version']?.toString() ?? '1.0.0',
+    manifestUrl: json['manifestUrl']?.toString() ?? '',
+    description: json['description']?.toString() ?? '',
+    resources:
+        (json['resources'] as List?)?.map((e) => e.toString()).toList() ??
+        const ['catalog', 'stream'],
+    types:
+        (json['types'] as List?)?.map((e) => e.toString()).toList() ??
+        const ['movie', 'series'],
+    enabled: json['enabled'] as bool? ?? true,
+    isOfficial: json['isOfficial'] as bool? ?? false,
+  );
+}
+
+class StremioEpisode {
+  const StremioEpisode({
+    required this.id,
+    required this.season,
+    required this.episode,
+    required this.title,
+    this.overview = '',
+    this.durationMinutes = 45,
+  });
+
+  final String id;
+  final int season;
+  final int episode;
+  final String title;
+  final String overview;
+  final int durationMinutes;
+}
+
+class StremioStream {
+  const StremioStream({
+    required this.id,
+    required this.name,
+    required this.title,
+    this.url,
+    this.quality = '1080p',
+    this.codec = 'H.264',
+    this.audio = 'AAC 5.1',
+    this.sizeLabel = '',
+    this.addonName = '内置源',
+    this.isHdr = false,
+    this.isDirect = true,
+  });
+
+  final String id;
+  final String name;
+  final String title;
+  final String? url;
+  final String quality;
+  final String codec;
+  final String audio;
+  final String sizeLabel;
+  final String addonName;
+  final bool isHdr;
+  final bool isDirect;
+}
+
+class MediaTitle {
+  const MediaTitle({
+    required this.id,
+    required this.title,
+    required this.originalTitle,
+    required this.type,
+    required this.year,
+    required this.rating,
+    required this.durationLabel,
+    required this.genres,
+    required this.description,
+    required this.paletteStart,
+    required this.paletteEnd,
+    required this.accentHex,
+    this.posterUrl,
+    this.backdropUrl,
+    this.maturityRating = 'PG-13',
+    this.tags = const [],
+    this.cast = const [],
+    this.director = '',
+    this.progress = 0.0,
+    this.topRank,
+    this.isSeries = false,
+    this.streams = const [],
+    this.episodes = const [],
+    this.sourceAddon = 'Cinemeta',
+  });
+
+  final String id;
+  final String title;
+  final String originalTitle;
+  final String type; // movie | series | anime | documentary
+  final int year;
+  final double rating;
+  final String durationLabel;
+  final List<String> genres;
+  final String description;
+  final int paletteStart;
+  final int paletteEnd;
+  final int accentHex;
+  final String? posterUrl;
+  final String? backdropUrl;
+  final String maturityRating;
+  final List<String> tags;
+  final List<String> cast;
+  final String director;
+  final double progress;
+  final int? topRank;
+  final bool isSeries;
+  final List<StremioStream> streams;
+  final List<StremioEpisode> episodes;
+  final String sourceAddon;
+}
+
+// ============================================================================
+// Subtitles Models
+// ============================================================================
+
+class SubtitleProvider {
+  const SubtitleProvider({
+    required this.id,
+    required this.name,
+    required this.type,
+    required this.endpoint,
+    required this.description,
+    this.languages = const ['简体中文', '繁体中文', '中英双语'],
+    this.enabled = true,
+    this.requiresKey = false,
+    this.apiKey = '',
+    this.priority = 0,
+  });
+
+  final String id;
+  final String name;
+  final String type; // stremio | subdl | assrt | zimuku | subhd
+  final String endpoint;
+  final String description;
+  final List<String> languages;
+  final bool enabled;
+  final bool requiresKey;
+  final String apiKey;
+  final int priority;
+
+  SubtitleProvider copyWith({
+    bool? enabled,
+    String? apiKey,
+    int? priority,
+  }) => SubtitleProvider(
+    id: id,
+    name: name,
+    type: type,
+    endpoint: endpoint,
+    description: description,
+    languages: languages,
+    enabled: enabled ?? this.enabled,
+    requiresKey: requiresKey,
+    apiKey: apiKey ?? this.apiKey,
+    priority: priority ?? this.priority,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'type': type,
+    'endpoint': endpoint,
+    'description': description,
+    'languages': languages,
+    'enabled': enabled,
+    'requiresKey': requiresKey,
+    'apiKey': apiKey,
+    'priority': priority,
+  };
+
+  factory SubtitleProvider.fromJson(Map<String, dynamic> json) =>
+      SubtitleProvider(
+        id: json['id']?.toString() ?? 'sub_${json['name']}',
+        name: json['name']?.toString() ?? '字幕库',
+        type: json['type']?.toString() ?? 'stremio',
+        endpoint: json['endpoint']?.toString() ?? '',
+        description: json['description']?.toString() ?? '',
+        languages:
+            (json['languages'] as List?)?.map((e) => e.toString()).toList() ??
+            const ['简体中文'],
+        enabled: json['enabled'] as bool? ?? true,
+        requiresKey: json['requiresKey'] as bool? ?? false,
+        apiKey: json['apiKey']?.toString() ?? '',
+        priority: (json['priority'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class SubtitleCue {
+  const SubtitleCue({
+    required this.start,
+    required this.end,
+    required this.text,
+    this.secondaryText,
+  });
+
+  final Duration start;
+  final Duration end;
+  final String text;
+  final String? secondaryText;
+}
+
+class SubtitleItem {
+  const SubtitleItem({
+    required this.id,
+    required this.title,
+    required this.language,
+    required this.providerName,
+    required this.format,
+    this.url,
+    this.downloads = 0,
+    this.isBilingual = false,
+    this.isVerified = true,
+    this.cues = const [],
+  });
+
+  final String id;
+  final String title;
+  final String language;
+  final String providerName;
+  final String format; // srt | vtt | ass
+  final String? url;
+  final int downloads;
+  final bool isBilingual;
+  final bool isVerified;
+  final List<SubtitleCue> cues;
+}
+
+class SubtitleStyleConfig {
+  const SubtitleStyleConfig({
+    this.fontSize = 18.0,
+    this.bottomOffset = 44.0,
+    this.offsetSeconds = 0.0,
+    this.showBilingual = true,
+    this.preferChinese = true,
+    this.textColorHex = 0xFFFFFFFF,
+    this.backgroundOpacity = 0.52,
+  });
+
+  final double fontSize;
+  final double bottomOffset;
+  final double offsetSeconds;
+  final bool showBilingual;
+  final bool preferChinese;
+  final int textColorHex;
+  final double backgroundOpacity;
+
+  SubtitleStyleConfig copyWith({
+    double? fontSize,
+    double? bottomOffset,
+    double? offsetSeconds,
+    bool? showBilingual,
+    bool? preferChinese,
+    int? textColorHex,
+    double? backgroundOpacity,
+  }) => SubtitleStyleConfig(
+    fontSize: fontSize ?? this.fontSize,
+    bottomOffset: bottomOffset ?? this.bottomOffset,
+    offsetSeconds: offsetSeconds ?? this.offsetSeconds,
+    showBilingual: showBilingual ?? this.showBilingual,
+    preferChinese: preferChinese ?? this.preferChinese,
+    textColorHex: textColorHex ?? this.textColorHex,
+    backgroundOpacity: backgroundOpacity ?? this.backgroundOpacity,
+  );
+}
+
+// ============================================================================
+// Music Models (Eclipse + SpotiFLAC + 8SPINE compatible)
+// ============================================================================
+
+class MusicPluginSetting {
+  const MusicPluginSetting({
+    required this.key,
+    required this.label,
+    required this.type, // select | toggle | text | number
+    required this.defaultValue,
+    this.help,
+    this.options = const [],
+  });
+
+  final String key;
+  final String label;
+  final String type;
+  final dynamic defaultValue;
+  final String? help;
+  final List<Map<String, String>> options;
+
+  Map<String, dynamic> toJson() => {
+    'key': key,
+    'label': label,
+    'type': type,
+    'default': defaultValue,
+    'help': help,
+    'options': options,
+  };
+
+  factory MusicPluginSetting.fromJson(Map<String, dynamic> json) =>
+      MusicPluginSetting(
+        key: json['key']?.toString() ?? '',
+        label: json['label']?.toString() ?? json['key']?.toString() ?? '',
+        type: json['type']?.toString() ?? 'text',
+        defaultValue: json['default'],
+        help: json['help']?.toString(),
+        options:
+            (json['options'] as List?)
+                ?.whereType<Map>()
+                .map(
+                  (m) => {
+                    'value': m['value']?.toString() ?? '',
+                    'label': m['label']?.toString() ?? '',
+                  },
+                )
+                .toList() ??
+            const [],
+      );
+}
+
+class MusicPlugin {
+  const MusicPlugin({
+    required this.id,
+    required this.name,
+    required this.version,
+    required this.url,
+    required this.format,
+    required this.description,
+    this.resources = const ['search', 'stream'],
+    this.contentType = 'music',
+    this.enabled = true,
+    this.isDefaultPlayback = false,
+    this.healthy = true,
+    this.latencyMs = 42,
+    this.priority = 0,
+    this.settingsSchema = const [],
+    this.settingsValues = const {},
+  });
+
+  final String id;
+  final String name;
+  final String version;
+  final String url;
+  final MusicPluginFormat format;
+  final String description;
+  final List<String> resources;
+  final String contentType; // music | audiobook | podcast
+  final bool enabled;
+  final bool isDefaultPlayback;
+  final bool healthy;
+  final int latencyMs;
+  final int priority;
+  final List<MusicPluginSetting> settingsSchema;
+  final Map<String, dynamic> settingsValues;
+
+  String get baseUrl {
+    final trimmed = url.trim();
+    if (trimmed.endsWith('/manifest.json')) {
+      return trimmed.substring(0, trimmed.length - '/manifest.json'.length);
+    }
+    return trimmed.endsWith('/')
+        ? trimmed.substring(0, trimmed.length - 1)
+        : trimmed;
+  }
+
+  MusicPlugin copyWith({
+    bool? enabled,
+    bool? isDefaultPlayback,
+    bool? healthy,
+    int? latencyMs,
+    int? priority,
+    Map<String, dynamic>? settingsValues,
+  }) => MusicPlugin(
+    id: id,
+    name: name,
+    version: version,
+    url: url,
+    format: format,
+    description: description,
+    resources: resources,
+    contentType: contentType,
+    enabled: enabled ?? this.enabled,
+    isDefaultPlayback: isDefaultPlayback ?? this.isDefaultPlayback,
+    healthy: healthy ?? this.healthy,
+    latencyMs: latencyMs ?? this.latencyMs,
+    priority: priority ?? this.priority,
+    settingsSchema: settingsSchema,
+    settingsValues: settingsValues ?? this.settingsValues,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'version': version,
+    'url': url,
+    'format': format.name,
+    'description': description,
+    'resources': resources,
+    'contentType': contentType,
+    'enabled': enabled,
+    'isDefaultPlayback': isDefaultPlayback,
+    'healthy': healthy,
+    'latencyMs': latencyMs,
+    'priority': priority,
+    'settingsSchema': settingsSchema.map((e) => e.toJson()).toList(),
+    'settingsValues': settingsValues,
+  };
+
+  factory MusicPlugin.fromJson(Map<String, dynamic> json) => MusicPlugin(
+    id: json['id']?.toString() ?? 'plugin_${json['name']}',
+    name: json['name']?.toString() ?? '音乐插件',
+    version: json['version']?.toString() ?? '1.0.0',
+    url: json['url']?.toString() ?? '',
+    format: MusicPluginFormat.values.firstWhere(
+      (f) => f.name == json['format'],
+      orElse: () => MusicPluginFormat.eclipse,
+    ),
+    description: json['description']?.toString() ?? '',
+    resources:
+        (json['resources'] as List?)?.map((e) => e.toString()).toList() ??
+        const ['search', 'stream'],
+    contentType: json['contentType']?.toString() ?? 'music',
+    enabled: json['enabled'] as bool? ?? true,
+    isDefaultPlayback: json['isDefaultPlayback'] as bool? ?? false,
+    healthy: json['healthy'] as bool? ?? true,
+    latencyMs: (json['latencyMs'] as num?)?.toInt() ?? 0,
+    priority: (json['priority'] as num?)?.toInt() ?? 0,
+    settingsSchema:
+        (json['settingsSchema'] as List?)
+            ?.whereType<Map<String, dynamic>>()
+            .map(MusicPluginSetting.fromJson)
+            .toList() ??
+        const [],
+    settingsValues: (json['settingsValues'] as Map?)?.map(
+      (k, v) => MapEntry(k.toString(), v),
+    ) ?? const {},
+  );
+}
+
+class MusicLyricLine {
+  const MusicLyricLine({
+    required this.timestamp,
+    required this.text,
+    this.translation,
+  });
+
+  final Duration timestamp;
+  final String text;
+  final String? translation;
+}
+
+class MusicTrack {
+  const MusicTrack({
+    required this.id,
+    required this.title,
+    required this.artist,
+    required this.album,
+    required this.durationSeconds,
+    required this.paletteStart,
+    required this.paletteEnd,
+    this.accentHex = 0xFFFA243C,
+    this.artworkUrl,
+    this.streamUrl,
+    this.isrc,
+    this.codec = 'FLAC',
+    this.sampleRate = 96000,
+    this.bitDepth = 24,
+    this.bitrateLabel = 'Hi-Res Lossless',
+    this.sourcePluginName = 'Eclipse HiFi',
+    this.explicit = false,
+    this.lyrics = const [],
+  });
+
+  final String id;
+  final String title;
+  final String artist;
+  final String album;
+  final int durationSeconds;
+  final int paletteStart;
+  final int paletteEnd;
+  final int accentHex;
+  final String? artworkUrl;
+  final String? streamUrl;
+  final String? isrc;
+  final String codec;
+  final int sampleRate;
+  final int bitDepth;
+  final String bitrateLabel;
+  final String sourcePluginName;
+  final bool explicit;
+  final List<MusicLyricLine> lyrics;
+
+  bool get isLossless =>
+      codec.toUpperCase() == 'FLAC' || codec.toUpperCase() == 'ALAC';
+
+  String get qualityBadge {
+    if (isLossless && sampleRate >= 88200) return 'MAX · $bitDepth-bit';
+    if (isLossless) return 'FLAC · ${bitDepth}bit';
+    return bitrateLabel;
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'artist': artist,
+    'album': album,
+    'durationSeconds': durationSeconds,
+    'paletteStart': paletteStart,
+    'paletteEnd': paletteEnd,
+    'accentHex': accentHex,
+    'artworkUrl': artworkUrl,
+    'streamUrl': streamUrl,
+    'isrc': isrc,
+    'codec': codec,
+    'sampleRate': sampleRate,
+    'bitDepth': bitDepth,
+    'bitrateLabel': bitrateLabel,
+    'sourcePluginName': sourcePluginName,
+    'explicit': explicit,
+  };
+
+  factory MusicTrack.fromJson(Map<String, dynamic> json) => MusicTrack(
+    id: json['id']?.toString() ?? '',
+    title: json['title']?.toString() ?? '未知曲目',
+    artist: json['artist']?.toString() ?? '未知艺人',
+    album: json['album']?.toString() ?? '',
+    durationSeconds: (json['durationSeconds'] as num?)?.toInt() ?? 210,
+    paletteStart: (json['paletteStart'] as num?)?.toInt() ?? 0xFF1F2937,
+    paletteEnd: (json['paletteEnd'] as num?)?.toInt() ?? 0xFF0F172A,
+    accentHex: (json['accentHex'] as num?)?.toInt() ?? 0xFFFA243C,
+    artworkUrl: json['artworkUrl']?.toString(),
+    streamUrl: json['streamUrl']?.toString(),
+    isrc: json['isrc']?.toString(),
+    codec: json['codec']?.toString() ?? 'MP3',
+    sampleRate: (json['sampleRate'] as num?)?.toInt() ?? 44100,
+    bitDepth: (json['bitDepth'] as num?)?.toInt() ?? 16,
+    bitrateLabel: json['bitrateLabel']?.toString() ?? '320kbps',
+    sourcePluginName: json['sourcePluginName']?.toString() ?? '导入歌单',
+    explicit: json['explicit'] as bool? ?? false,
+  );
+}
+
+class MusicPlaylist {
+  const MusicPlaylist({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.creator,
+    required this.paletteStart,
+    required this.paletteEnd,
+    required this.tracks,
+    this.originPlatform,
+    this.importedAt,
+  });
+
+  final String id;
+  final String title;
+  final String subtitle;
+  final String creator;
+  final int paletteStart;
+  final int paletteEnd;
+  final List<MusicTrack> tracks;
+  final PlaylistImportPlatform? originPlatform;
+  final DateTime? importedAt;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'subtitle': subtitle,
+    'creator': creator,
+    'paletteStart': paletteStart,
+    'paletteEnd': paletteEnd,
+    'tracks': tracks.map((t) => t.toJson()).toList(),
+    'originPlatform': originPlatform?.name,
+    'importedAt': importedAt?.toIso8601String(),
+  };
+
+  factory MusicPlaylist.fromJson(Map<String, dynamic> json) => MusicPlaylist(
+    id: json['id']?.toString() ?? '',
+    title: json['title']?.toString() ?? '我的歌单',
+    subtitle: json['subtitle']?.toString() ?? '',
+    creator: json['creator']?.toString() ?? 'OmniVerse',
+    paletteStart: (json['paletteStart'] as num?)?.toInt() ?? 0xFF1D4ED8,
+    paletteEnd: (json['paletteEnd'] as num?)?.toInt() ?? 0xFF0F172A,
+    tracks:
+        (json['tracks'] as List?)
+            ?.whereType<Map<String, dynamic>>()
+            .map(MusicTrack.fromJson)
+            .toList() ??
+        const [],
+    originPlatform: json['originPlatform'] == null
+        ? null
+        : PlaylistImportPlatform.values.firstWhere(
+            (e) => e.name == json['originPlatform'],
+            orElse: () => PlaylistImportPlatform.fileText,
+          ),
+    importedAt: json['importedAt'] == null
+        ? null
+        : DateTime.tryParse(json['importedAt'].toString()),
+  );
+}
+
+class ImportedTrackCandidate {
+  const ImportedTrackCandidate({
+    required this.rawTitle,
+    required this.rawArtist,
+    this.album = '',
+    this.isrc,
+    this.matchedTrack,
+    this.confidence = 0.0,
+    this.selected = true,
+  });
+
+  final String rawTitle;
+  final String rawArtist;
+  final String album;
+  final String? isrc;
+  final MusicTrack? matchedTrack;
+  final double confidence;
+  final bool selected;
+
+  ImportedTrackCandidate copyWith({
+    MusicTrack? matchedTrack,
+    double? confidence,
+    bool? selected,
+  }) => ImportedTrackCandidate(
+    rawTitle: rawTitle,
+    rawArtist: rawArtist,
+    album: album,
+    isrc: isrc,
+    matchedTrack: matchedTrack ?? this.matchedTrack,
+    confidence: confidence ?? this.confidence,
+    selected: selected ?? this.selected,
+  );
+}
+
+// ============================================================================
+// Novel & Legado Book Source Models
+// ============================================================================
+
+class LegadoBookSource {
+  const LegadoBookSource({
+    required this.bookSourceName,
+    required this.bookSourceUrl,
+    this.bookSourceGroup = '综合',
+    this.bookSourceType = 0, // 0: text, 1: audio
+    this.enabled = true,
+    this.searchUrl = '',
+    this.header = '',
+    this.ruleSearch = const {},
+    this.ruleBookInfo = const {},
+    this.ruleToc = const {},
+    this.ruleContent = const {},
+    this.lastCheckMs,
+    this.rawJson = '',
+  });
+
+  final String bookSourceName;
+  final String bookSourceUrl;
+  final String bookSourceGroup;
+  final int bookSourceType;
+  final bool enabled;
+  final String searchUrl;
+  final String header;
+  final Map<String, dynamic> ruleSearch;
+  final Map<String, dynamic> ruleBookInfo;
+  final Map<String, dynamic> ruleToc;
+  final Map<String, dynamic> ruleContent;
+  final int? lastCheckMs;
+  final String rawJson;
+
+  LegadoBookSource copyWith({bool? enabled, int? lastCheckMs}) =>
+      LegadoBookSource(
+        bookSourceName: bookSourceName,
+        bookSourceUrl: bookSourceUrl,
+        bookSourceGroup: bookSourceGroup,
+        bookSourceType: bookSourceType,
+        enabled: enabled ?? this.enabled,
+        searchUrl: searchUrl,
+        header: header,
+        ruleSearch: ruleSearch,
+        ruleBookInfo: ruleBookInfo,
+        ruleToc: ruleToc,
+        ruleContent: ruleContent,
+        lastCheckMs: lastCheckMs ?? this.lastCheckMs,
+        rawJson: rawJson,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'bookSourceName': bookSourceName,
+    'bookSourceUrl': bookSourceUrl,
+    'bookSourceGroup': bookSourceGroup,
+    'bookSourceType': bookSourceType,
+    'enabled': enabled,
+    'searchUrl': searchUrl,
+    'header': header,
+    'ruleSearch': ruleSearch,
+    'ruleBookInfo': ruleBookInfo,
+    'ruleToc': ruleToc,
+    'ruleContent': ruleContent,
+    'lastCheckMs': lastCheckMs,
+  };
+
+  factory LegadoBookSource.fromJson(Map<String, dynamic> json) =>
+      LegadoBookSource(
+        bookSourceName:
+            json['bookSourceName']?.toString() ??
+            json['name']?.toString() ??
+            '未命名书源',
+        bookSourceUrl:
+            json['bookSourceUrl']?.toString() ??
+            json['url']?.toString() ??
+            '',
+        bookSourceGroup:
+            json['bookSourceGroup']?.toString() ?? '综合',
+        bookSourceType: (json['bookSourceType'] as num?)?.toInt() ?? 0,
+        enabled: json['enabled'] as bool? ?? true,
+        searchUrl: json['searchUrl']?.toString() ?? '',
+        header: json['header']?.toString() ?? '',
+        ruleSearch:
+            (json['ruleSearch'] as Map?)?.cast<String, dynamic>() ?? const {},
+        ruleBookInfo:
+            (json['ruleBookInfo'] as Map?)?.cast<String, dynamic>() ?? const {},
+        ruleToc:
+            (json['ruleToc'] as Map?)?.cast<String, dynamic>() ?? const {},
+    ruleContent:
+            (json['ruleContent'] as Map?)?.cast<String, dynamic>() ?? const {},
+        lastCheckMs: (json['lastCheckMs'] as num?)?.toInt(),
+        rawJson: jsonEncode(json),
+      );
+}
+
+class BookChapter {
+  const BookChapter({
+    required this.index,
+    required this.title,
+    required this.content,
+    this.url,
+  });
+
+  final int index;
+  final String title;
+  final String content;
+  final String? url;
+}
+
+class BookItem {
+  const BookItem({
+    required this.id,
+    required this.title,
+    required this.author,
+    required this.category,
+    required this.intro,
+    required this.sourceName,
+    required this.paletteStart,
+    required this.paletteEnd,
+    required this.chapters,
+    this.currentChapterIndex = 0,
+    this.currentCharOffset = 0,
+    this.wordCountLabel = '128 万字',
+    this.status = '连载中',
+    this.bookUrl,
+    this.coverUrl,
+    this.isFavorite = true,
+  });
+
+  final String id;
+  final String title;
+  final String author;
+  final String category;
+  final String intro;
+  final String sourceName;
+  final int paletteStart;
+  final int paletteEnd;
+  final List<BookChapter> chapters;
+  final int currentChapterIndex;
+  final int currentCharOffset;
+  final String wordCountLabel;
+  final String status;
+  final String? bookUrl;
+  final String? coverUrl;
+  final bool isFavorite;
+
+  double get readProgress =>
+      chapters.isEmpty ? 0 : (currentChapterIndex + 1) / chapters.length;
+
+  BookItem copyWith({
+    int? currentChapterIndex,
+    int? currentCharOffset,
+    List<BookChapter>? chapters,
+    bool? isFavorite,
+  }) => BookItem(
+    id: id,
+    title: title,
+    author: author,
+    category: category,
+    intro: intro,
+    sourceName: sourceName,
+    paletteStart: paletteStart,
+    paletteEnd: paletteEnd,
+    chapters: chapters ?? this.chapters,
+    currentChapterIndex: currentChapterIndex ?? this.currentChapterIndex,
+    currentCharOffset: currentCharOffset ?? this.currentCharOffset,
+    wordCountLabel: wordCountLabel,
+    status: status,
+    bookUrl: bookUrl,
+    coverUrl: coverUrl,
+    isFavorite: isFavorite ?? this.isFavorite,
+  );
+}
+
+class TtsConfig {
+  const TtsConfig({
+    this.rate = 0.52,
+    this.pitch = 1.0,
+    this.volume = 1.0,
+    this.voiceName = '系统默认中文声线',
+    this.language = 'zh-CN',
+    this.autoNextChapter = true,
+    this.useRemoteEdgeTts = false,
+    this.remoteEndpoint = '',
+    this.remoteApiKey = '',
+  });
+
+  final double rate;
+  final double pitch;
+  final double volume;
+  final String voiceName;
+  final String language;
+  final bool autoNextChapter;
+  final bool useRemoteEdgeTts;
+  final String remoteEndpoint;
+  final String remoteApiKey;
+
+  TtsConfig copyWith({
+    double? rate,
+    double? pitch,
+    double? volume,
+    String? voiceName,
+    String? language,
+    bool? autoNextChapter,
+    bool? useRemoteEdgeTts,
+    String? remoteEndpoint,
+    String? remoteApiKey,
+  }) => TtsConfig(
+    rate: rate ?? this.rate,
+    pitch: pitch ?? this.pitch,
+    volume: volume ?? this.volume,
+    voiceName: voiceName ?? this.voiceName,
+    language: language ?? this.language,
+    autoNextChapter: autoNextChapter ?? this.autoNextChapter,
+    useRemoteEdgeTts: useRemoteEdgeTts ?? this.useRemoteEdgeTts,
+    remoteEndpoint: remoteEndpoint ?? this.remoteEndpoint,
+    remoteApiKey: remoteApiKey ?? this.remoteApiKey,
+  );
+}
+
+// ============================================================================
+// IPTV & EPG Models
+// ============================================================================
+
+class IptvPlaylistSource {
+  const IptvPlaylistSource({
+    required this.id,
+    required this.name,
+    required this.url,
+    this.type = 'm3u', // m3u | xtream
+    this.epgUrl = '',
+    this.username = '',
+    this.password = '',
+    this.enabled = true,
+    this.channelCount = 0,
+  });
+
+  final String id;
+  final String name;
+  final String url;
+  final String type;
+  final String epgUrl;
+  final String username;
+  final String password;
+  final bool enabled;
+  final int channelCount;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'url': url,
+    'type': type,
+    'epgUrl': epgUrl,
+    'username': username,
+    'password': password,
+    'enabled': enabled,
+    'channelCount': channelCount,
+  };
+
+  factory IptvPlaylistSource.fromJson(Map<String, dynamic> json) =>
+      IptvPlaylistSource(
+        id: json['id']?.toString() ?? 'iptv_${json['name']}',
+        name: json['name']?.toString() ?? 'IPTV 订阅',
+        url: json['url']?.toString() ?? '',
+        type: json['type']?.toString() ?? 'm3u',
+        epgUrl: json['epgUrl']?.toString() ?? '',
+        username: json['username']?.toString() ?? '',
+        password: json['password']?.toString() ?? '',
+        enabled: json['enabled'] as bool? ?? true,
+        channelCount: (json['channelCount'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class EpgProgram {
+  const EpgProgram({
+    required this.title,
+    required this.start,
+    required this.end,
+    this.description = '',
+  });
+
+  final String title;
+  final DateTime start;
+  final DateTime end;
+  final String description;
+
+  double progressAt(DateTime now) {
+    final total = end.difference(start).inSeconds;
+    if (total <= 0) return 0;
+    final elapsed = now.difference(start).inSeconds;
+    return (elapsed / total).clamp(0.0, 1.0);
+  }
+}
+
+class IptvChannel {
+  const IptvChannel({
+    required this.id,
+    required this.name,
+    required this.group,
+    required this.streamUrl,
+    this.tvgId = '',
+    this.logoUrl,
+    this.resolution = '1080P',
+    this.fps = '50fps',
+    this.latencyMs = 46,
+    this.paletteStart = 0xFF1E293B,
+    this.paletteEnd = 0xFF0F172A,
+    this.accentHex = 0xFF38BDF8,
+    this.isFavorite = false,
+    this.userAgent,
+    this.referrer,
+    this.epg = const [],
+  });
+
+  final String id;
+  final String name;
+  final String group;
+  final String streamUrl;
+  final String tvgId;
+  final String? logoUrl;
+  final String resolution;
+  final String fps;
+  final int latencyMs;
+  final int paletteStart;
+  final int paletteEnd;
+  final int accentHex;
+  final bool isFavorite;
+  final String? userAgent;
+  final String? referrer;
+  final List<EpgProgram> epg;
+
+  EpgProgram? currentProgram(DateTime now) {
+    for (final p in epg) {
+      if (!now.isBefore(p.start) && now.isBefore(p.end)) return p;
+    }
+    return epg.isNotEmpty ? epg.first : null;
+  }
+
+  EpgProgram? nextProgram(DateTime now) {
+    for (final p in epg) {
+      if (p.start.isAfter(now)) return p;
+    }
+    return epg.length > 1 ? epg[1] : null;
+  }
+
+  IptvChannel copyWith({bool? isFavorite, int? latencyMs}) => IptvChannel(
+    id: id,
+    name: name,
+    group: group,
+    streamUrl: streamUrl,
+    tvgId: tvgId,
+    logoUrl: logoUrl,
+    resolution: resolution,
+    fps: fps,
+    latencyMs: latencyMs ?? this.latencyMs,
+    paletteStart: paletteStart,
+    paletteEnd: paletteEnd,
+    accentHex: accentHex,
+    isFavorite: isFavorite ?? this.isFavorite,
+    userAgent: userAgent,
+    referrer: referrer,
+    epg: epg,
+  );
+}
+
+// ============================================================================
+// Bonus / Cross-Media Models
+// ============================================================================
+
+class HistoryItem {
+  const HistoryItem({
+    required this.id,
+    required this.section,
+    required this.title,
+    required this.subtitle,
+    required this.progress,
+    required this.paletteStart,
+    required this.paletteEnd,
+    required this.updatedAt,
+  });
+
+  final String id;
+  final AppSection section;
+  final String title;
+  final String subtitle;
+  final double progress;
+  final int paletteStart;
+  final int paletteEnd;
+  final DateTime updatedAt;
+}
+
+class DownloadTask {
+  const DownloadTask({
+    required this.id,
+    required this.title,
+    required this.category,
+    required this.formatLabel,
+    required this.sizeLabel,
+    required this.progress,
+    this.status = 'completed', // downloading | paused | completed | queued
+  });
+
+  final String id;
+  final String title;
+  final String category;
+  final String formatLabel;
+  final String sizeLabel;
+  final double progress;
+  final String status;
+
+  DownloadTask copyWith({double? progress, String? status}) => DownloadTask(
+    id: id,
+    title: title,
+    category: category,
+    formatLabel: formatLabel,
+    sizeLabel: sizeLabel,
+    progress: progress ?? this.progress,
+    status: status ?? this.status,
+  );
+}
+
+class EqPreset {
+  const EqPreset(this.name, this.bands);
+  final String name;
+  final List<double> bands; // 10 bands, -6.0 .. +6.0 dB
+}

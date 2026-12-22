@@ -1,0 +1,664 @@
+import 'dart:ui';
+import 'package:material_ui/material_ui.dart';
+import '../core/models/media_models.dart';
+import '../core/services/app_state.dart';
+import '../core/theme/app_themes.dart';
+
+/// Procedural cinematic poster/cover artwork that always looks crisp offline & online.
+class ProceduralArtwork extends StatelessWidget {
+  const ProceduralArtwork({
+    super.key,
+    required this.title,
+    required this.paletteStart,
+    required this.paletteEnd,
+    this.subtitle,
+    this.icon = Icons.movie_filter_rounded,
+    this.imageUrl,
+    this.borderRadius = 12,
+    this.showTitle = true,
+    this.accentHex = 0xFFE50914,
+  });
+
+  final String title;
+  final String? subtitle;
+  final int paletteStart;
+  final int paletteEnd;
+  final int accentHex;
+  final IconData icon;
+  final String? imageUrl;
+  final double borderRadius;
+  final bool showTitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(borderRadius),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(paletteStart), Color(paletteEnd)],
+        ),
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned(
+            right: -24,
+            top: -24,
+            child: Container(
+              width: 110,
+              height: 110,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Color(accentHex).withValues(alpha: 0.28),
+              ),
+            ),
+          ),
+          Positioned(
+            left: -18,
+            bottom: -18,
+            child: Container(
+              width: 84,
+              height: 84,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withValues(alpha: 0.06),
+              ),
+            ),
+          ),
+          if (showTitle)
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Icon(icon, color: Colors.white.withValues(alpha: 0.78), size: 20),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          height: 1.2,
+                          shadows: [
+                            Shadow(color: Colors.black54, blurRadius: 8),
+                          ],
+                        ),
+                      ),
+                      if (subtitle != null && subtitle!.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.75),
+                            fontSize: 10.5,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            )
+          else
+            Center(
+              child: Icon(
+                icon,
+                color: Colors.white.withValues(alpha: 0.85),
+                size: 26,
+              ),
+            ),
+        ],
+      ),
+    );
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: (imageUrl != null && imageUrl!.startsWith('http'))
+          ? Image.network(
+              imageUrl!,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => fallback,
+            )
+          : fallback,
+    );
+  }
+}
+
+class QualityBadge extends StatelessWidget {
+  const QualityBadge({
+    super.key,
+    required this.label,
+    this.color = const Color(0xFFE50914),
+    this.filled = false,
+  });
+
+  final String label;
+  final Color color;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: filled ? color : color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(
+          color: filled ? color : color.withValues(alpha: 0.55),
+          width: 0.8,
+        ),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: filled ? Colors.black : color,
+          fontSize: 9.5,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.3,
+        ),
+      ),
+    );
+  }
+}
+
+class GlassPill extends StatelessWidget {
+  const GlassPill({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+    this.borderRadius = 999,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final double borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.11),
+            borderRadius: BorderRadius.circular(borderRadius),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Persistent floating mini-player bar supporting BOTH Music and TTS Audiobook.
+class GlobalMiniPlayer extends StatelessWidget {
+  const GlobalMiniPlayer({
+    super.key,
+    required this.state,
+    required this.onTapMusic,
+    required this.onTapBook,
+  });
+
+  final AppState state;
+  final VoidCallback onTapMusic;
+  final VoidCallback onTapBook;
+
+  @override
+  Widget build(BuildContext context) {
+    final isBook = state.isAudiobookPlaying ||
+        (state.activeListeningBook != null && !state.isMusicPlaying);
+    final tokens = AppPalette.forMusicStyle(state.musicUiStyle);
+
+    if (isBook && state.activeListeningBook != null) {
+      final book = state.activeListeningBook!;
+      final chapTitle = book.chapters.isNotEmpty &&
+              state.activeListeningChapterIndex < book.chapters.length
+          ? book.chapters[state.activeListeningChapterIndex].title
+          : '听书中';
+      return _buildBar(
+        context,
+        title: book.title,
+        subtitle: 'AI 听书 · $chapTitle',
+        paletteStart: book.paletteStart,
+        paletteEnd: book.paletteEnd,
+        accent: const Color(0xFFF59E0B),
+        isPlaying: state.isAudiobookPlaying,
+        progress: book.readProgress,
+        icon: Icons.headphones_rounded,
+        onTap: onTapBook,
+        onPlayPause: state.toggleAudiobookPlayPause,
+        onTrailing: state.stopAudiobook,
+        trailingIcon: Icons.close_rounded,
+      );
+    }
+
+    final track = state.activeTrack;
+    if (track == null) return const SizedBox.shrink();
+    final progress = state.musicDuration.inSeconds > 0
+        ? (state.musicPosition.inSeconds / state.musicDuration.inSeconds)
+              .clamp(0.0, 1.0)
+        : 0.0;
+
+    return _buildBar(
+      context,
+      title: track.title,
+      subtitle: '${track.artist} · ${track.qualityBadge}',
+      paletteStart: track.paletteStart,
+      paletteEnd: track.paletteEnd,
+      accent: tokens.accent,
+      isPlaying: state.isMusicPlaying,
+      progress: progress,
+      icon: Icons.music_note_rounded,
+      onTap: onTapMusic,
+      onPlayPause: state.toggleMusicPlayPause,
+      onTrailing: state.skipNextTrack,
+      trailingIcon: Icons.skip_next_rounded,
+    );
+  }
+
+  Widget _buildBar(
+    BuildContext context, {
+    required String title,
+    required String subtitle,
+    required int paletteStart,
+    required int paletteEnd,
+    required Color accent,
+    required bool isPlaying,
+    required double progress,
+    required IconData icon,
+    required VoidCallback onTap,
+    required VoidCallback onPlayPause,
+    required VoidCallback onTrailing,
+    required IconData trailingIcon,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+            child: Container(
+              height: 58,
+              decoration: BoxDecoration(
+                color: const Color(0xF015151C),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+              ),
+              child: Stack(
+                children: [
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 2.2,
+                      backgroundColor: Colors.white.withValues(alpha: 0.08),
+                      valueColor: AlwaysStoppedAnimation<Color>(accent),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 40,
+                          height: 40,
+                          child: ProceduralArtwork(
+                            title: title,
+                            paletteStart: paletteStart,
+                            paletteEnd: paletteEnd,
+                            icon: icon,
+                            borderRadius: 9,
+                            showTitle: false,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.65),
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (state.hasSleepTimer)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 4),
+                            child: Icon(
+                              Icons.bedtime_rounded,
+                              size: 16,
+                              color: accent,
+                            ),
+                          ),
+                        IconButton(
+                          onPressed: onPlayPause,
+                          icon: Icon(
+                            isPlaying
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                            color: Colors.white,
+                            size: 26,
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: onTrailing,
+                          icon: Icon(trailingIcon, color: Colors.white70, size: 24),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+void showSleepTimerSheet(BuildContext context, AppState state) {
+  const options = [0, 15, 30, 45, 60, 90];
+  showModalBottomSheet<void>(
+    context: context,
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.bedtime_rounded, color: Color(0xFFA78BFA)),
+                const SizedBox(width: 8),
+                const Text(
+                  '定时关闭（音乐 / 听书）',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                ),
+                const Spacer(),
+                if (state.hasSleepTimer)
+                  Text(
+                    '剩余 ${(state.sleepTimerRemainingSeconds / 60).ceil()} 分钟',
+                    style: const TextStyle(color: Color(0xFFA78BFA), fontSize: 12),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: options.map((min) {
+                final label = min == 0 ? '关闭定时' : '$min 分钟';
+                return ChoiceChip(
+                  label: Text(label),
+                  selected: min == 0 ? !state.hasSleepTimer : false,
+                  onSelected: (_) {
+                    state.setSleepTimerMinutes(min);
+                    Navigator.pop(ctx);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          min == 0 ? '已关闭睡眠定时' : '将在 $min 分钟后自动暂停播放',
+                        ),
+                      ),
+                    );
+                  },
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+void showGlobalSearchSheet(
+  BuildContext context,
+  AppState state, {
+  required void Function(MediaTitle) onOpenMovie,
+  required void Function(MusicTrack) onOpenTrack,
+  required void Function(BookItem) onOpenBook,
+  required void Function(IptvChannel) onOpenChannel,
+}) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (ctx) => _GlobalSearchSheet(
+      state: state,
+      onOpenMovie: onOpenMovie,
+      onOpenTrack: onOpenTrack,
+      onOpenBook: onOpenBook,
+      onOpenChannel: onOpenChannel,
+    ),
+  );
+}
+
+class _GlobalSearchSheet extends StatefulWidget {
+  const _GlobalSearchSheet({
+    required this.state,
+    required this.onOpenMovie,
+    required this.onOpenTrack,
+    required this.onOpenBook,
+    required this.onOpenChannel,
+  });
+
+  final AppState state;
+  final void Function(MediaTitle) onOpenMovie;
+  final void Function(MusicTrack) onOpenTrack;
+  final void Function(BookItem) onOpenBook;
+  final void Function(IptvChannel) onOpenChannel;
+
+  @override
+  State<_GlobalSearchSheet> createState() => _GlobalSearchSheetState();
+}
+
+class _GlobalSearchSheetState extends State<_GlobalSearchSheet> {
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _q.trim().toLowerCase();
+    final movies = widget.state.mediaCatalog.where(
+      (m) =>
+          q.isEmpty ||
+          m.title.toLowerCase().contains(q) ||
+          m.originalTitle.toLowerCase().contains(q) ||
+          m.genres.any((g) => g.toLowerCase().contains(q)),
+    );
+    final tracks = widget.state.tracks.where(
+      (t) =>
+          q.isEmpty ||
+          t.title.toLowerCase().contains(q) ||
+          t.artist.toLowerCase().contains(q),
+    );
+    final books = widget.state.books.where(
+      (b) =>
+          q.isEmpty ||
+          b.title.toLowerCase().contains(q) ||
+          b.author.toLowerCase().contains(q),
+    );
+    final channels = widget.state.iptvChannels.where(
+      (c) =>
+          q.isEmpty ||
+          c.name.toLowerCase().contains(q) ||
+          c.group.toLowerCase().contains(q),
+    );
+
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.84,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: TextField(
+              autofocus: true,
+              onChanged: (v) => setState(() => _q = v),
+              decoration: InputDecoration(
+                hintText: '全局搜索：影视 / 音乐 / 小说 / IPTV 频道…',
+                prefixIcon: const Icon(Icons.search_rounded),
+                filled: true,
+                fillColor: const Color(0xFF1F1F28),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              children: [
+                if (movies.isNotEmpty) ...[
+                  _sectionLabel('影视 (${movies.length})', AppPalette.netflixRed),
+                  ...movies.take(4).map(
+                    (m) => ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: ProceduralArtwork(
+                          title: m.title,
+                          paletteStart: m.paletteStart,
+                          paletteEnd: m.paletteEnd,
+                          showTitle: false,
+                          icon: Icons.movie_rounded,
+                        ),
+                      ),
+                      title: Text(m.title),
+                      subtitle: Text('${m.year} · ${m.genres.join(" / ")}'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        widget.onOpenMovie(m);
+                      },
+                    ),
+                  ),
+                ],
+                if (tracks.isNotEmpty) ...[
+                  _sectionLabel('音乐 (${tracks.length})', const Color(0xFF1DB954)),
+                  ...tracks.take(4).map(
+                    (t) => ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: ProceduralArtwork(
+                          title: t.title,
+                          paletteStart: t.paletteStart,
+                          paletteEnd: t.paletteEnd,
+                          showTitle: false,
+                          icon: Icons.music_note_rounded,
+                        ),
+                      ),
+                      title: Text(t.title),
+                      subtitle: Text('${t.artist} · ${t.qualityBadge}'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        widget.onOpenTrack(t);
+                      },
+                    ),
+                  ),
+                ],
+                if (books.isNotEmpty) ...[
+                  _sectionLabel('小说 (${books.length})', const Color(0xFFF59E0B)),
+                  ...books.take(3).map(
+                    (b) => ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: ProceduralArtwork(
+                          title: b.title,
+                          paletteStart: b.paletteStart,
+                          paletteEnd: b.paletteEnd,
+                          showTitle: false,
+                          icon: Icons.menu_book_rounded,
+                        ),
+                      ),
+                      title: Text(b.title),
+                      subtitle: Text('${b.author} · ${b.category}'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        widget.onOpenBook(b);
+                      },
+                    ),
+                  ),
+                ],
+                if (channels.isNotEmpty) ...[
+                  _sectionLabel('IPTV 直播 (${channels.length})', AppPalette.iptvAccent),
+                  ...channels.take(4).map(
+                    (c) => ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: ProceduralArtwork(
+                          title: c.name,
+                          paletteStart: c.paletteStart,
+                          paletteEnd: c.paletteEnd,
+                          showTitle: false,
+                          icon: Icons.live_tv_rounded,
+                        ),
+                      ),
+                      title: Text(c.name),
+                      subtitle: Text('${c.group} · ${c.resolution}'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        widget.onOpenChannel(c);
+                      },
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionLabel(String text, Color color) => Padding(
+    padding: const EdgeInsets.only(top: 12, bottom: 4),
+    child: Text(
+      text,
+      style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700),
+    ),
+  );
+}

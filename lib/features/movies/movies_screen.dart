@@ -1,0 +1,634 @@
+import 'package:material_ui/material_ui.dart';
+import '../../core/models/media_models.dart';
+import '../../core/services/app_state.dart';
+import '../../core/theme/app_themes.dart';
+import '../../widgets/shared_widgets.dart';
+import 'movie_detail_sheet.dart';
+import 'stremio_addons_sheet.dart';
+
+class MoviesScreen extends StatefulWidget {
+  const MoviesScreen({
+    super.key,
+    required this.state,
+    required this.onOpenSearch,
+  });
+
+  final AppState state;
+  final VoidCallback onOpenSearch;
+
+  @override
+  State<MoviesScreen> createState() => _MoviesScreenState();
+}
+
+class _MoviesScreenState extends State<MoviesScreen> {
+  String _selectedCategory = '全部';
+  final List<String> _categories = const ['全部', '电影', '剧集', '动画', '纪录'];
+
+  List<MediaTitle> get _filteredCatalog {
+    final all = widget.state.mediaCatalog;
+    if (_selectedCategory == '全部') return all;
+    return all.where((m) {
+      switch (_selectedCategory) {
+        case '电影':
+          return m.type == 'movie';
+        case '剧集':
+          return m.type == 'series';
+        case '动画':
+          return m.type == 'anime';
+        case '纪录':
+          return m.type == 'documentary';
+        default:
+          return true;
+      }
+    }).toList();
+  }
+
+  void _openDetail(MediaTitle item) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF141418),
+      builder: (_) => MovieDetailSheet(state: widget.state, media: item),
+    );
+  }
+
+  void _openAddons() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF141418),
+      builder: (_) => StremioAddonsSheet(state: widget.state),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _filteredCatalog;
+    final hero = items.isNotEmpty ? items.first : widget.state.mediaCatalog.first;
+    final continueWatching =
+        widget.state.mediaCatalog.where((m) => m.progress > 0).toList();
+    final enabledAddonsCount =
+        widget.state.stremioAddons.where((a) => a.enabled).length;
+
+    return Scaffold(
+      backgroundColor: AppPalette.cinemaBg,
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            pinned: true,
+            backgroundColor: AppPalette.cinemaBg.withValues(alpha: 0.92),
+            title: Row(
+              children: [
+                Container(
+                  width: 26,
+                  height: 26,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppPalette.netflixRed,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const Text(
+                    'O',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Text(
+                  '星幕影视',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(width: 8),
+                QualityBadge(
+                  label: '$enabledAddonsCount 个插件',
+                  color: AppPalette.netflixRed,
+                ),
+              ],
+            ),
+            actions: [
+              IconButton(
+                tooltip: 'Stremio 插件与字幕库',
+                onPressed: _openAddons,
+                icon: const Icon(Icons.extension_rounded),
+              ),
+              IconButton(
+                tooltip: '全局搜索',
+                onPressed: widget.onOpenSearch,
+                icon: const Icon(Icons.search_rounded),
+              ),
+            ],
+          ),
+          SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Category chips (Netflix style)
+                SizedBox(
+                  height: 38,
+                  child: ListView.separated(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _categories.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (_, idx) {
+                      final cat = _categories[idx];
+                      final selected = cat == _selectedCategory;
+                      return GestureDetector(
+                        onTap: () => setState(() => _selectedCategory = cat),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          padding: const EdgeInsets.symmetric(horizontal: 18),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? Colors.white
+                                : const Color(0xFF1D1D24),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: selected
+                                  ? Colors.white
+                                  : Colors.white.withValues(alpha: 0.16),
+                            ),
+                          ),
+                          child: Text(
+                            cat,
+                            style: TextStyle(
+                              color: selected ? Colors.black : Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 12),
+
+                // Hero Banner Card
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: _buildHeroCard(hero),
+                ),
+                const SizedBox(height: 22),
+
+                // Quick Stremio / Subtitle Action Banner
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: InkWell(
+                    onTap: _openAddons,
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF23131A), Color(0xFF141418)],
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: AppPalette.netflixRed.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: AppPalette.netflixRed.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(
+                              Icons.subtitles_rounded,
+                              color: AppPalette.netflixRed,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Stremio 插件中心 & 中文字幕库',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  '已接入 OpenSubtitles v3、射手网、SubDL、Zimuku、SubHD',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: Colors.white.withValues(alpha: 0.65),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right_rounded),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+
+                // Continue Watching
+                if (continueWatching.isNotEmpty) ...[
+                  _sectionHeader('继续观看', '同步进度与上次字幕'),
+                  SizedBox(
+                    height: 158,
+                    child: ListView.separated(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      scrollDirection: Axis.horizontal,
+                      itemCount: continueWatching.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 12),
+                      itemBuilder: (_, i) => _buildContinueCard(continueWatching[i]),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                ],
+
+                // Top 10 Row (Netflix Iconic Ranked Strip)
+                _sectionHeader('今日热播 Top 10', '基于 Stremio 聚合热度'),
+                SizedBox(
+                  height: 185,
+                  child: ListView.separated(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    scrollDirection: Axis.horizontal,
+                    itemCount: widget.state.mediaCatalog.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 10),
+                    itemBuilder: (_, i) {
+                      final m = widget.state.mediaCatalog[i];
+                      return _buildTopTenCard(m, i + 1);
+                    },
+                  ),
+                ),
+                const SizedBox(height: 24),
+
+                // Grid Rail
+                _sectionHeader('为你精选片库', '${items.length} 部影片 · 支持在线字幕搜索'),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: items.length,
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      mainAxisSpacing: 12,
+                      crossAxisSpacing: 10,
+                      childAspectRatio: 0.68,
+                    ),
+                    itemBuilder: (_, i) {
+                      final m = items[i];
+                      return GestureDetector(
+                        onTap: () => _openDetail(m),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ProceduralArtwork(
+                              title: m.title,
+                              subtitle: '${m.year} · ★ ${m.rating}',
+                              paletteStart: m.paletteStart,
+                              paletteEnd: m.paletteEnd,
+                              accentHex: m.accentHex,
+                              imageUrl: m.posterUrl,
+                            ),
+                            Positioned(
+                              top: 6,
+                              right: 6,
+                              child: QualityBadge(
+                                label: m.streams.isNotEmpty
+                                    ? m.streams.first.quality
+                                    : 'HD',
+                                color: AppPalette.netflixRed,
+                                filled: true,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 110),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeroCard(MediaTitle hero) {
+    final inList = widget.state.movieWatchlist.contains(hero.id);
+    return GestureDetector(
+      onTap: () => _openDetail(hero),
+      child: Container(
+        height: 410,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(hero.paletteStart), Color(hero.paletteEnd)],
+          ),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+          boxShadow: [
+            BoxShadow(
+              color: Color(hero.accentHex).withValues(alpha: 0.25),
+              blurRadius: 32,
+              offset: const Offset(0, 14),
+            ),
+          ],
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -40,
+              top: -30,
+              child: Container(
+                width: 240,
+                height: 240,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(hero.accentHex).withValues(alpha: 0.26),
+                ),
+              ),
+            ),
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      Color(0x66000000),
+                      Color(0xEE0A0A0C),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 20,
+              right: 20,
+              bottom: 22,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const QualityBadge(
+                        label: 'NETFLIX 风格严选',
+                        color: AppPalette.netflixRed,
+                        filled: true,
+                      ),
+                      const SizedBox(width: 8),
+                      QualityBadge(label: '★ ${hero.rating}', color: Colors.amber),
+                      const SizedBox(width: 8),
+                      QualityBadge(
+                        label: hero.maturityRating,
+                        color: Colors.white70,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    hero.title,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 27,
+                      fontWeight: FontWeight.w900,
+                      height: 1.15,
+                      letterSpacing: -0.4,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${hero.genres.join(" • ")} • ${hero.durationLabel}',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.8),
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    hero.description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.72),
+                      fontSize: 12.5,
+                      height: 1.35,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: Colors.black,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: () => _openDetail(hero),
+                          icon: const Icon(Icons.play_arrow_rounded, size: 22),
+                          label: const Text(
+                            '立即播放',
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            side: BorderSide(
+                              color: Colors.white.withValues(alpha: 0.35),
+                            ),
+                            backgroundColor: Colors.white.withValues(alpha: 0.1),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: () {
+                            widget.state.toggleWatchlist(hero.id);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  inList ? '已从片单移除' : '已加入我的片单',
+                                ),
+                              ),
+                            );
+                          },
+                          icon: Icon(
+                            inList ? Icons.check_rounded : Icons.add_rounded,
+                            size: 20,
+                          ),
+                          label: Text(
+                            inList ? '已在片单' : '我的片单',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildContinueCard(MediaTitle m) {
+    return GestureDetector(
+      onTap: () => _openDetail(m),
+      child: SizedBox(
+        width: 185,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ProceduralArtwork(
+                    title: m.title,
+                    paletteStart: m.paletteStart,
+                    paletteEnd: m.paletteEnd,
+                    accentHex: m.accentHex,
+                    imageUrl: m.posterUrl,
+                    showTitle: false,
+                  ),
+                  Center(
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white70, width: 1.5),
+                      ),
+                      child: const Icon(Icons.play_arrow_rounded, size: 28),
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: LinearProgressIndicator(
+                      value: m.progress,
+                      minHeight: 3.5,
+                      backgroundColor: Colors.white24,
+                      valueColor: const AlwaysStoppedAnimation<Color>(
+                        AppPalette.netflixRed,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              m.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+            ),
+            Text(
+              '已观看 ${(m.progress * 100).round()}% · 支持中文字幕',
+              style: TextStyle(
+                fontSize: 11,
+                color: Colors.white.withValues(alpha: 0.58),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTopTenCard(MediaTitle m, int rank) {
+    return GestureDetector(
+      onTap: () => _openDetail(m),
+      child: SizedBox(
+        width: 148,
+        child: Stack(
+          children: [
+            Positioned(
+              left: 0,
+              bottom: 0,
+              child: Text(
+                '$rank',
+                style: TextStyle(
+                  fontSize: 96,
+                  fontWeight: FontWeight.w900,
+                  height: 0.85,
+                  color: Colors.white.withValues(alpha: 0.14),
+                ),
+              ),
+            ),
+            Positioned(
+              right: 0,
+              top: 0,
+              bottom: 6,
+              width: 112,
+              child: ProceduralArtwork(
+                title: m.title,
+                subtitle: m.genres.first,
+                paletteStart: m.paletteStart,
+                paletteEnd: m.paletteEnd,
+                accentHex: m.accentHex,
+                imageUrl: m.posterUrl,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionHeader(String title, String subtitle) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11.5,
+              color: Colors.white.withValues(alpha: 0.55),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}

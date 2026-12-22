@@ -1,0 +1,521 @@
+import 'dart:async';
+import 'package:material_ui/material_ui.dart';
+import '../../core/models/media_models.dart';
+import '../../core/services/app_state.dart';
+import '../../widgets/shared_widgets.dart';
+
+class NovelReaderScreen extends StatefulWidget {
+  const NovelReaderScreen({
+    super.key,
+    required this.state,
+    required this.book,
+    this.autoStartTts = false,
+  });
+
+  final AppState state;
+  final BookItem book;
+  final bool autoStartTts;
+
+  @override
+  State<NovelReaderScreen> createState() => _NovelReaderScreenState();
+}
+
+class _NovelReaderScreenState extends State<NovelReaderScreen> {
+  final ScrollController _scrollCtrl = ScrollController();
+  late int _chapterIdx;
+  bool _showHud = true;
+  bool _showTtsDeck = false;
+  Timer? _autoScrollTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _chapterIdx = widget.book.currentChapterIndex
+        .clamp(0, widget.book.chapters.length - 1);
+    if (widget.autoStartTts) {
+      _showTtsDeck = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        widget.state.startAudiobook(widget.book, chapterIndex: _chapterIdx);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _autoScrollTimer?.cancel();
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  void _toggleAutoScroll() {
+    widget.state.toggleReaderAutoScroll();
+    _autoScrollTimer?.cancel();
+    if (widget.state.readerAutoScroll) {
+      _autoScrollTimer = Timer.periodic(const Duration(milliseconds: 50), (_) {
+        if (!_scrollCtrl.hasClients) return;
+        final next = _scrollCtrl.offset + 0.8;
+        if (next < _scrollCtrl.position.maxScrollExtent) {
+          _scrollCtrl.jumpTo(next);
+        }
+      });
+    }
+    setState(() {});
+  }
+
+  void _goChapter(int index) {
+    if (index < 0 || index >= widget.book.chapters.length) return;
+    setState(() => _chapterIdx = index);
+    widget.state.updateBookProgress(widget.book.id, index);
+    if (_scrollCtrl.hasClients) _scrollCtrl.jumpTo(0);
+    if (widget.state.isAudiobookPlaying) {
+      widget.state.startAudiobook(widget.book, chapterIndex: index);
+    }
+  }
+
+  void _showTocDrawer() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(context).size.height * 0.65,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  '${widget.book.title} · 目录 (${widget.book.chapters.length} 章)',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: widget.book.chapters.length,
+                  itemBuilder: (_, i) {
+                    final ch = widget.book.chapters[i];
+                    final cur = i == _chapterIdx;
+                    return ListTile(
+                      title: Text(
+                        ch.title,
+                        style: TextStyle(
+                          color: cur ? const Color(0xFFF59E0B) : Colors.white,
+                          fontWeight: cur ? FontWeight.w800 : FontWeight.w500,
+                        ),
+                      ),
+                      trailing: cur
+                          ? const Icon(Icons.bookmark_rounded, color: Color(0xFFF59E0B))
+                          : null,
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _goChapter(i);
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showAppearanceSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '阅读排版与护眼主题',
+                  style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: ReaderThemeMode.values.map((m) {
+                    final selected = widget.state.readerTheme == m;
+                    return ChoiceChip(
+                      label: Text(m.label),
+                      selected: selected,
+                      onSelected: (_) {
+                        widget.state.setReaderTheme(m);
+                        setState(() {});
+                        setSheetState(() {});
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    const Text('字号'),
+                    Expanded(
+                      child: Slider(
+                        min: 14,
+                        max: 26,
+                        value: widget.state.readerFontSize,
+                        onChanged: (v) {
+                          widget.state.setReaderFontSize(v);
+                          setState(() {});
+                          setSheetState(() {});
+                        },
+                      ),
+                    ),
+                    Text('${widget.state.readerFontSize.round()}'),
+                  ],
+                ),
+                Row(
+                  children: [
+                    const Text('行距'),
+                    Expanded(
+                      child: Slider(
+                        min: 1.35,
+                        max: 2.25,
+                        value: widget.state.readerLineHeight,
+                        onChanged: (v) {
+                          widget.state.setReaderLineHeight(v);
+                          setState(() {});
+                          setSheetState(() {});
+                        },
+                      ),
+                    ),
+                    Text(widget.state.readerLineHeight.toStringAsFixed(2)),
+                  ],
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('自动平滑滚屏阅读'),
+                  value: widget.state.readerAutoScroll,
+                  onChanged: (_) {
+                    _toggleAutoScroll();
+                    setSheetState(() {});
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.state,
+      builder: (context, _) {
+        final theme = widget.state.readerTheme;
+        final bg = Color(theme.backgroundHex);
+        final fg = Color(theme.textHex);
+        final surface = Color(theme.surfaceHex);
+        final chapter = widget.book.chapters[_chapterIdx];
+        final paragraphs = chapter.content
+            .split('\n')
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
+        final isListeningThis =
+            widget.state.activeListeningBook?.id == widget.book.id;
+
+        return Scaffold(
+          backgroundColor: bg,
+          body: Stack(
+            children: [
+              GestureDetector(
+                onTap: () => setState(() => _showHud = !_showHud),
+                child: SafeArea(
+                  child: ListView(
+                    controller: _scrollCtrl,
+                    padding: EdgeInsets.fromLTRB(
+                      22,
+                      _showHud ? 68 : 28,
+                      22,
+                      _showTtsDeck ? 210 : 110,
+                    ),
+                    children: [
+                      Text(
+                        chapter.title,
+                        style: TextStyle(
+                          color: fg,
+                          fontSize: widget.state.readerFontSize + 5,
+                          fontWeight: FontWeight.w800,
+                          height: 1.35,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      ...paragraphs.asMap().entries.map((entry) {
+                        final pIdx = entry.key;
+                        final highlighted = isListeningThis &&
+                            widget.state.isAudiobookPlaying &&
+                            widget.state.activeListeningChapterIndex == _chapterIdx &&
+                            widget.state.activeListeningParagraphIndex == pIdx;
+                        return GestureDetector(
+                          onLongPress: () {
+                            setState(() => _showTtsDeck = true);
+                            widget.state.startAudiobook(
+                              widget.book,
+                              chapterIndex: _chapterIdx,
+                              paragraphIndex: pIdx,
+                            );
+                          },
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 220),
+                            margin: const EdgeInsets.only(bottom: 16),
+                            padding: highlighted
+                                ? const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 8,
+                                  )
+                                : EdgeInsets.zero,
+                            decoration: BoxDecoration(
+                              color: highlighted
+                                  ? const Color(0xFFF59E0B).withValues(alpha: 0.16)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '　　${entry.value}',
+                              style: TextStyle(
+                                color: fg,
+                                fontSize: widget.state.readerFontSize,
+                                height: widget.state.readerLineHeight,
+                                letterSpacing: 0.3,
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: _chapterIdx > 0
+                                  ? () => _goChapter(_chapterIdx - 1)
+                                  : null,
+                              child: const Text('上一章'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xFFF59E0B),
+                                foregroundColor: Colors.black,
+                              ),
+                              onPressed: _chapterIdx < widget.book.chapters.length - 1
+                                  ? () => _goChapter(_chapterIdx + 1)
+                                  : null,
+                              child: const Text('下一章'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Top Reader Bar
+              if (_showHud)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(8, 36, 8, 8),
+                    color: surface.withValues(alpha: 0.94),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          color: fg,
+                          onPressed: () => Navigator.pop(context),
+                          icon: const Icon(Icons.arrow_back_ios_new_rounded),
+                        ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                widget.book.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: fg,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14,
+                                ),
+                              ),
+                              Text(
+                                '长按任意段落可直接从该句开始听书',
+                                style: TextStyle(
+                                  color: fg.withValues(alpha: 0.6),
+                                  fontSize: 10.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: '目录',
+                          color: fg,
+                          onPressed: _showTocDrawer,
+                          icon: const Icon(Icons.format_list_bulleted_rounded),
+                        ),
+                        IconButton(
+                          tooltip: '排版与主题',
+                          color: fg,
+                          onPressed: _showAppearanceSheet,
+                          icon: const Icon(Icons.text_fields_rounded),
+                        ),
+                        IconButton(
+                          tooltip: 'AI 听书面板',
+                          color: _showTtsDeck ? const Color(0xFFF59E0B) : fg,
+                          onPressed: () => setState(() => _showTtsDeck = !_showTtsDeck),
+                          icon: const Icon(Icons.headphones_rounded),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+              // Built-in TTS Audiobook Deck
+              if (_showTtsDeck)
+                Positioned(
+                  left: 12,
+                  right: 12,
+                  bottom: 18,
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xF016161D),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: const Color(0xFFF59E0B).withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.graphic_eq_rounded,
+                              color: Color(0xFFF59E0B),
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                widget.state.isAudiobookPlaying
+                                    ? '正在朗读：第 ${widget.state.activeListeningParagraphIndex + 1} 段 · ${widget.state.ttsConfig.voiceName}'
+                                    : '内置 TTS 听书引擎已就绪（iOS AVSpeech / Edge-TTS）',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () {
+                                widget.state.stopAudiobook();
+                                setState(() => _showTtsDeck = false);
+                              },
+                              icon: const Icon(
+                                Icons.close_rounded,
+                                color: Colors.white70,
+                                size: 18,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            TextButton(
+                              onPressed: () {
+                                const rates = [0.4, 0.52, 0.65, 0.8];
+                                const labels = ['0.8x', '1.0x', '1.25x', '1.5x'];
+                                final idx = rates.indexOf(widget.state.ttsConfig.rate);
+                                final nextIdx = (idx + 1) % rates.length;
+                                widget.state.updateTtsConfig(
+                                  widget.state.ttsConfig.copyWith(
+                                    rate: rates[nextIdx],
+                                  ),
+                                );
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('听书语速已切换为 ${labels[nextIdx]}'),
+                                  ),
+                                );
+                              },
+                              child: const Text(
+                                '语速',
+                                style: TextStyle(color: Color(0xFFF59E0B)),
+                              ),
+                            ),
+                            IconButton(
+                              color: Colors.white,
+                              onPressed: () => _goChapter(_chapterIdx - 1),
+                              icon: const Icon(Icons.skip_previous_rounded),
+                            ),
+                            IconButton.filled(
+                              style: IconButton.styleFrom(
+                                backgroundColor: const Color(0xFFF59E0B),
+                                foregroundColor: Colors.black,
+                              ),
+                              onPressed: () {
+                                if (!isListeningThis) {
+                                  widget.state.startAudiobook(
+                                    widget.book,
+                                    chapterIndex: _chapterIdx,
+                                  );
+                                } else {
+                                  widget.state.toggleAudiobookPlayPause();
+                                }
+                              },
+                              icon: Icon(
+                                widget.state.isAudiobookPlaying
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded,
+                              ),
+                            ),
+                            IconButton(
+                              color: Colors.white,
+                              onPressed: () => _goChapter(_chapterIdx + 1),
+                              icon: const Icon(Icons.skip_next_rounded),
+                            ),
+                            TextButton(
+                              onPressed: () =>
+                                  showSleepTimerSheet(context, widget.state),
+                              child: const Text(
+                                '定时',
+                                style: TextStyle(color: Colors.white70),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
