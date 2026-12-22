@@ -1,0 +1,378 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import '../models/media_models.dart';
+
+/// Builtin Kuwo + Netease music sources.
+/// Logic ported verbatim from the user's verified iMusic implementations
+/// (kuwo.js / netease.js): Kuwo search via search.kuwo.cn, stream via
+/// nmobi (params verbatim) with bitrate degrade then wapi playUrl;
+/// Netease search via cloudsearch/pc, stream via GDStudio then the
+/// official outer-url redirect as last resort.
+class BuiltinMusicService {
+  BuiltinMusicService({http.Client? client}) : _client = client ?? http.Client();
+
+  final http.Client _client;
+  static const Duration _timeout = Duration(seconds: 10);
+  static const String _ua =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
+  static const Map<String, String> kuwoHeaders = {
+    'User-Agent': _ua,
+    'Referer': 'https://www.kuwo.cn/',
+  };
+  static const Map<String, String> neteaseHeaders = {
+    'User-Agent': _ua,
+    'Referer': 'https://music.163.com/',
+  };
+
+  // ---------------------------------------------------------------- Kuwo
+  static String cleanRid(Object? raw) {
+    var s = (raw?.toString() ?? '').trim();
+    s = s.replaceFirst(RegExp(r'^MUSIC_', caseSensitive: false), '');
+    s = s.replaceFirst(RegExp(r'^music[-_]', caseSensitive: false), '');
+    return s.replaceAll(RegExp(r'\D'), '');
+  }
+
+  /// img1.kwcdn.kuwo.cn has no TLS: the 500 cover path must stay http://.
+  static String kuwoAlbumPic(Map<String, dynamic> it) {
+    final raw =
+        (it['web_albumpic_short'] ?? it['PICPATH'] ?? it['hts_MVPIC'] ?? '')
+            .toString();
+    if (raw.isEmpty) return '';
+    final low = raw.toLowerCase();
+    if (low.startsWith('http://') || low.startsWith('https://')) return raw;
+    final tail = raw.replaceFirst(RegExp(r'^\d+/'), '');
+    if (tail.isEmpty) return '';
+    if (tail.startsWith('wmvpic/')) return 'https://img1.kuwo.cn/$tail';
+    return 'http://img1.kwcdn.kuwo.cn/star/albumcover/500/$tail';
+  }
+
+  static List<MusicTrack> parseKuwoSearch(Map<String, dynamic> json) {
+    final list = (json['abslist'] as List?) ?? const [];
+    final tracks = <MusicTrack>[];
+    for (final entry in list.whereType<Map>()) {
+      final it = entry.cast<String, dynamic>();
+      final rid = cleanRid(it['MUSICRID'] ?? it['DC_TARGETID'] ?? it['musicrid']);
+      final title = (it['NAME'] ?? it['SONGNAME'] ?? '').toString().trim();
+      if (rid.isEmpty || title.isEmpty) continue;
+      final pic = kuwoAlbumPic(it);
+      tracks.add(
+        MusicTrack(
+          id: 'kuwo:$rid',
+          title: title,
+          artist: (it['ARTIST'] ?? '').toString().trim(),
+          album: (it['ALBUM'] ?? '').toString().trim(),
+          durationSeconds: int.tryParse('${it['DURATION'] ?? 0}') ?? 0,
+          paletteStart: 0xFF7C2D12,
+          paletteEnd: 0xFF0F172A,
+          accentHex: 0xFFF5C142,
+          artworkUrl: pic.isEmpty ? null : pic,
+          codec: 'MP3',
+          sampleRate: 44100,
+          bitDepth: 16,
+          bitrateLabel: '320kbps',
+          sourcePluginName: '酷我',
+          source: 'kuwo',
+        ),
+      );
+    }
+    return tracks;
+  }
+
+  Future<List<MusicTrack>> searchKuwo(String keyword) async {
+    final url =
+        'https://search.kuwo.cn/r.s?client=kt&pn=0&rn=20&all=${Uri.encodeComponent(keyword)}&vipver=1&ft=music&encoding=utf8&rformat=json&mobi=1';
+    final res = await _client
+        .get(Uri.parse(url), headers: {...kuwoHeaders, 'Accept': 'application/json, text/plain, */*'})
+        .timeout(_timeout);
+    if (res.statusCode != 200) {
+      throw Exception('酷我搜索失败：HTTP ${res.statusCode}');
+    }
+    final json = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+    return parseKuwoSearch(json);
+  }
+
+  Future<String?> _kuwoNmobi(String rid, int bitrate, String format) async {
+    // URL params verbatim from the verified implementation; do not tweak.
+    final url =
+        'https://nmobi.kuwo.cn/mobi.s?f=web&user=0&source=kwplayer_ar_4.4.2.7_B_nuoweida_vh.apk&type=convert_url_with_sign&rid=$rid&bitrate=$bitrate&format=$format&vip=1';
+    try {
+      final res = await _client.get(Uri.parse(url), headers: kuwoHeaders).timeout(_timeout);
+      if (res.statusCode != 200) return null;
+      final json = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+      final data = json['data'];
+      if (json['code'] == 200 && data is Map) {
+        final u = data['url']?.toString() ?? '';
+        if (u.isNotEmpty && u != 'None') return u;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<String?> _kuwoWapi(String rid) async {
+    final url =
+        'https://wapi.kuwo.cn/api/v1/www/music/playUrl?mid=$rid&type=music&httpsStatus=1&reqId=&plat=web_www&from=';
+    try {
+      final res = await _client.get(Uri.parse(url), headers: kuwoHeaders).timeout(_timeout);
+      if (res.statusCode != 200) return null;
+      final json = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+      final data = json['data'];
+      if (json['code'] == 200 && data is Map) {
+        final u = data['url']?.toString() ?? '';
+        if (u.isNotEmpty) return u;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// 320k -> degrade 128k -> wapi playUrl.
+  Future<String?> resolveKuwo(String rid) async {
+    return await _kuwoNmobi(rid, 320, 'mp3') ??
+        await _kuwoNmobi(rid, 128, 'mp3') ??
+        await _kuwoWapi(rid);
+  }
+
+  Future<List<MusicLyricLine>> lyricsKuwo(String rid) async {
+    final urls = [
+      'https://kuwo.cn/openapi/v1/www/lyric/getlyric?musicId=$rid',
+      'http://m.kuwo.cn/newh5/singles/songinfoandlrc?musicId=$rid',
+      'https://m.kuwo.cn/newh5/singles/songinfoandlrc?musicId=$rid',
+    ];
+    for (final url in urls) {
+      try {
+        final res = await _client.get(Uri.parse(url), headers: kuwoHeaders).timeout(_timeout);
+        if (res.statusCode != 200) continue;
+        final json = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        final data = json['data'];
+        final list = (data is Map ? data['lrclist'] as List? : null) ?? const [];
+        final lines = <MusicLyricLine>[];
+        for (final entry in list.whereType<Map>()) {
+          final text = (entry['lineLyric'] ?? entry['line'] ?? '').toString().trim();
+          if (text.isEmpty) continue;
+          if (text.contains('纯音乐') ||
+              text.contains('没有填词') ||
+              text.contains('请欣赏') ||
+              text.contains('此歌曲为')) {
+            continue;
+          }
+          final t = double.tryParse('${entry['time'] ?? 0}') ?? 0;
+          lines.add(
+            MusicLyricLine(
+              timestamp: Duration(milliseconds: (t * 1000).round()),
+              text: text,
+            ),
+          );
+        }
+        if (lines.isNotEmpty) {
+          lines.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+          return lines;
+        }
+      } catch (_) {}
+    }
+    return const [];
+  }
+
+  // ------------------------------------------------------------- Netease
+  static List<MusicTrack> parseNeteaseSearch(Map<String, dynamic> json) {
+    if (json['code'] != 200) return const [];
+    final result = json['result'];
+    final songs = (result is Map ? result['songs'] as List? : null) ?? const [];
+    final tracks = <MusicTrack>[];
+    for (final entry in songs.whereType<Map>()) {
+      final it = entry.cast<String, dynamic>();
+      final id = it['id']?.toString() ?? '';
+      final title = (it['name'] ?? '').toString().trim();
+      if (id.isEmpty || title.isEmpty) continue;
+      final artists = ((it['ar'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((a) => a['name']?.toString() ?? '')
+          .where((s) => s.isNotEmpty)
+          .join('/');
+      final al = it['al'] is Map ? (it['al'] as Map).cast<String, dynamic>() : const <String, dynamic>{};
+      final pic = (al['picUrl'] ?? '').toString();
+      tracks.add(
+        MusicTrack(
+          id: 'netease:$id',
+          title: title,
+          artist: artists,
+          album: (al['name'] ?? '').toString(),
+          durationSeconds: (((it['dt'] as num?) ?? 0) / 1000).round(),
+          paletteStart: 0xFF7F1D1D,
+          paletteEnd: 0xFF0F172A,
+          accentHex: 0xFFC20C0C,
+          artworkUrl: pic.isEmpty ? null : pic,
+          codec: 'MP3',
+          sampleRate: 44100,
+          bitDepth: 16,
+          bitrateLabel: '320kbps',
+          sourcePluginName: '网易云',
+          source: 'netease',
+        ),
+      );
+    }
+    return tracks;
+  }
+
+  Future<List<MusicTrack>> searchNetease(String keyword) async {
+    final url =
+        'https://music.163.com/api/cloudsearch/pc?s=${Uri.encodeComponent(keyword)}&type=1&offset=0&limit=20&total=true';
+    final res = await _client.get(Uri.parse(url), headers: neteaseHeaders).timeout(_timeout);
+    if (res.statusCode != 200) {
+      throw Exception('网易云搜索失败：HTTP ${res.statusCode}');
+    }
+    final json = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+    return parseNeteaseSearch(json);
+  }
+
+  /// GDStudio first; official outer-url redirect as last resort
+  /// (the player follows the 302 to the real audio).
+  Future<String> resolveNetease(String id) async {
+    try {
+      final url =
+          'https://music-api.gdstudio.xyz/api.php?types=url&source=netease&id=$id&br=320';
+      final res = await _client
+          .get(Uri.parse(url), headers: {'User-Agent': _ua})
+          .timeout(_timeout);
+      if (res.statusCode == 200) {
+        final json = jsonDecode(utf8.decode(res.bodyBytes));
+        if (json is Map && (json['url']?.toString().isNotEmpty ?? false)) {
+          return json['url'].toString();
+        }
+      }
+    } catch (_) {}
+    return 'https://music.163.com/song/media/outer/url?id=$id.mp3';
+  }
+
+  Future<List<MusicLyricLine>> lyricsNetease(String id) async {
+    try {
+      final url = 'https://music.163.com/api/song/lyric?id=$id&lv=-1&kv=-1&tv=-1';
+      final res = await _client.get(Uri.parse(url), headers: neteaseHeaders).timeout(_timeout);
+      if (res.statusCode != 200) return const [];
+      final json = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+      if (json['code'] != 200) return const [];
+      final lrc = (json['lrc'] is Map ? (json['lrc'] as Map)['lyric'] : null)?.toString() ?? '';
+      final tlyric =
+          (json['tlyric'] is Map ? (json['tlyric'] as Map)['lyric'] : null)?.toString() ?? '';
+      final lines = parseLrc(lrc);
+      if (tlyric.isEmpty) return lines;
+      final trans = {
+        for (final l in parseLrc(tlyric)) l.timestamp.inMilliseconds: l.text,
+      };
+      return lines
+          .map(
+            (l) => MusicLyricLine(
+              timestamp: l.timestamp,
+              text: l.text,
+              translation: trans[l.timestamp.inMilliseconds],
+            ),
+          )
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  // -------------------------------------------------------------- Shared
+  static List<MusicLyricLine> parseLrc(String raw) {
+    final lines = <MusicLyricLine>[];
+    final tag = RegExp(r'\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]');
+    for (final rawLine in raw.split('\n')) {
+      final matches = tag.allMatches(rawLine).toList();
+      if (matches.isEmpty) continue;
+      final text = rawLine.replaceAll(tag, '').trim();
+      if (text.isEmpty) continue;
+      for (final m in matches) {
+        final min = int.parse(m.group(1)!);
+        final sec = int.parse(m.group(2)!);
+        var ms = 0;
+        final frac = m.group(3);
+        if (frac != null) {
+          ms = int.parse(frac.padRight(3, '0').substring(0, 3));
+        }
+        lines.add(
+          MusicLyricLine(
+            timestamp: Duration(minutes: min, seconds: sec, milliseconds: ms),
+            text: text,
+          ),
+        );
+      }
+    }
+    lines.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+    return lines;
+  }
+
+  static String normalizeName(String s) {
+    var out = s.toLowerCase();
+    out = out.replaceAll(RegExp(r'\(.*?\)|（.*?）|\[.*?\]'), '');
+    out = out.replaceAll(RegExp(r'feat\.?.*$'), '');
+    out = out.replaceAll(RegExp(r'[\s\-_·・,，.。!！?？:：;；/\\|"\x27’‘“”]'), '');
+    return out;
+  }
+
+  /// Strict match for cross-source fallback: never just take result #1.
+  static MusicTrack? strictMatch(
+    List<MusicTrack> candidates,
+    String title,
+    String artist,
+  ) {
+    final nt = normalizeName(title);
+    final na = normalizeName(artist);
+    if (nt.isEmpty) return null;
+    MusicTrack? containsMatch;
+    for (final c in candidates) {
+      final ct = normalizeName(c.title);
+      final ca = normalizeName(c.artist);
+      final artistOk =
+          na.isEmpty ||
+          ca.isEmpty ||
+          ca.contains(na) ||
+          na.contains(ca) ||
+          na.split('/').any((a) => a.isNotEmpty && ca.contains(a));
+      if (!artistOk) continue;
+      if (ct == nt) return c;
+      if (containsMatch == null && (ct.contains(nt) || nt.contains(ct))) {
+        containsMatch = c;
+      }
+    }
+    return containsMatch;
+  }
+
+  /// Merged search across enabled builtin sources, interleaved,
+  /// each track labelled by source. Errors are collected, not hidden:
+  /// throws only when every enabled source failed.
+  Future<List<MusicTrack>> searchAll(
+    String keyword, {
+    required bool kuwoEnabled,
+    required bool neteaseEnabled,
+  }) async {
+    final results = <String, List<MusicTrack>>{};
+    final errors = <String>[];
+    final futures = <Future<void>>[];
+    if (kuwoEnabled) {
+      futures.add(
+        searchKuwo(keyword).then((v) => results['kuwo'] = v).catchError((Object e) {
+          errors.add('$e');
+        }),
+      );
+    }
+    if (neteaseEnabled) {
+      futures.add(
+        searchNetease(keyword).then((v) => results['netease'] = v).catchError((Object e) {
+          errors.add('$e');
+        }),
+      );
+    }
+    await Future.wait(futures);
+    if (results.isEmpty && errors.isNotEmpty) {
+      throw Exception(errors.join('；'));
+    }
+    final kuwo = results['kuwo'] ?? const <MusicTrack>[];
+    final netease = results['netease'] ?? const <MusicTrack>[];
+    final merged = <MusicTrack>[];
+    final maxLen = kuwo.length > netease.length ? kuwo.length : netease.length;
+    for (var i = 0; i < maxLen; i++) {
+      if (i < kuwo.length) merged.add(kuwo[i]);
+      if (i < netease.length) merged.add(netease[i]);
+    }
+    return merged;
+  }
+}

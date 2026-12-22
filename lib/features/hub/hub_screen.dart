@@ -18,10 +18,10 @@ class HubScreen extends StatelessWidget {
   final void Function(AppSection) onNavigate;
 
   void _showBackupSheet(BuildContext context) {
-    final jsonText = state.exportBackupJson();
     final importCtrl = TextEditingController();
     final davUrlCtrl = TextEditingController(text: state.webDavUrl);
     final davUserCtrl = TextEditingController(text: state.webDavUser);
+    final davPassCtrl = TextEditingController();
 
     showModalBottomSheet<void>(
       context: context,
@@ -37,7 +37,7 @@ class HubScreen extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              '打包导出/恢复所有 Stremio 插件、字幕库、Eclipse/SpotiFLAC 插件、导入歌单、Legado 书源与 IPTV 订阅',
+              '导出/恢复 Stremio 插件、字幕库、音乐插件与歌单、Legado 书源、书架与 IPTV 订阅。备份含你填的插件配置，请勿公开分享。',
               style: TextStyle(
                 fontSize: 12,
                 color: Colors.white.withValues(alpha: 0.65),
@@ -46,7 +46,7 @@ class HubScreen extends StatelessWidget {
             const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: () {
-                Clipboard.setData(ClipboardData(text: jsonText));
+                Clipboard.setData(ClipboardData(text: state.exportBackupJson()));
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('已复制完整 JSON 备份包到剪贴板')),
                 );
@@ -96,7 +96,7 @@ class HubScreen extends StatelessWidget {
               controller: davUrlCtrl,
               decoration: const InputDecoration(
                 labelText: 'WebDAV 地址',
-                hintText: 'https://dav.example.com/omniverse/',
+                hintText: '你的 WebDAV 目录地址',
               ),
             ),
             const SizedBox(height: 8),
@@ -104,16 +104,79 @@ class HubScreen extends StatelessWidget {
               controller: davUserCtrl,
               decoration: const InputDecoration(labelText: '账号'),
             ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: davPassCtrl,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: '密码（不保存，每次同步时填写）',
+              ),
+            ),
             const SizedBox(height: 10),
-            FilledButton.tonal(
-              onPressed: () {
-                state.updateWebDav(davUrlCtrl.text, davUserCtrl.text);
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('已保存 WebDAV 同步配置')),
-                );
-              },
-              child: const Text('保存 WebDAV 设置'),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.tonal(
+                    onPressed: () {
+                      state.updateWebDav(davUrlCtrl.text, davUserCtrl.text);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('已保存 WebDAV 地址与账号')),
+                      );
+                    },
+                    child: const Text('保存设置'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () async {
+                      state.updateWebDav(davUrlCtrl.text, davUserCtrl.text);
+                      try {
+                        await state.uploadBackupToWebDav(davPassCtrl.text);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('备份已上传到 WebDAV')),
+                          );
+                        }
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('$e')),
+                          );
+                        }
+                      }
+                    },
+                    icon: const Icon(Icons.cloud_upload_rounded, size: 17),
+                    label: const Text('上传备份'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      state.updateWebDav(davUrlCtrl.text, davUserCtrl.text);
+                      try {
+                        final n = await state.downloadBackupFromWebDav(
+                          davPassCtrl.text,
+                        );
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('已从 WebDAV 恢复 $n 项')),
+                          );
+                        }
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('$e')),
+                          );
+                        }
+                      }
+                    },
+                    icon: const Icon(Icons.cloud_download_rounded, size: 17),
+                    label: const Text('下载恢复'),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -153,7 +216,7 @@ class HubScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // 8SPINE-inspired Rewind Recap Card
+                  // Real accumulated stats card
                   Container(
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
@@ -195,7 +258,7 @@ class HubScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '灵感源自 8SPINE Rewind，实时聚合观影、听歌与阅读时长',
+                          '从 0 开始按真实使用累计：听歌、观影与阅读',
                           style: TextStyle(
                             fontSize: 12,
                             color: Colors.white.withValues(alpha: 0.72),
@@ -222,6 +285,12 @@ class HubScreen extends StatelessWidget {
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 10),
+                  if (state.history.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Text('还没有使用记录。看一部片、听一首歌或读一章后会出现在这里。',
+                          style: TextStyle(color: Colors.white60, height: 1.5)),
+                    ),
                   ...state.history.take(4).map(
                     (h) => Card(
                       color: const Color(0xFF171720),
@@ -305,11 +374,23 @@ class HubScreen extends StatelessWidget {
                         onTap: onOpenSearch,
                       ),
                       _toolCard(
-                        icon: Icons.comment_rounded,
+                        icon: Icons.restore_rounded,
                         color: AppPalette.netflixRed,
-                        title: '播放器弹幕开关',
-                        subtitle: state.danmakuEnabled ? '已开启' : '已关闭',
-                        onTap: state.toggleDanmaku,
+                        title: '恢复默认插件/音源',
+                        subtitle: 'Cinemeta/Torrentio/酷我/网易云',
+                        onTap: () {
+                          final a = state.restoreDefaultStremioAddons();
+                          final m = state.restoreDefaultMusicPlugins();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                (a + m) > 0
+                                    ? '已恢复 $a 个影视插件、$m 个音源'
+                                    : '默认插件与音源都在，无需恢复',
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ],
                   ),
@@ -319,7 +400,7 @@ class HubScreen extends StatelessWidget {
                   Row(
                     children: [
                       const Text(
-                        '离线缓存队列',
+                        '下载任务',
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w800,
@@ -333,6 +414,12 @@ class HubScreen extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 8),
+                  if (state.downloads.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 10),
+                      child: Text('暂无下载任务。',
+                          style: TextStyle(color: Colors.white60)),
+                    ),
                   ...state.downloads.map(
                     (d) => Card(
                       color: const Color(0xFF171720),
@@ -397,7 +484,7 @@ class HubScreen extends StatelessWidget {
                   const SizedBox(height: 16),
                   Center(
                     child: Text(
-                      'OmniVerse v1.0.0 · 含完整 iOS 工程与 GitHub Actions IPA 自动构建流',
+                      'OmniVerse v1.0.1',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 11,

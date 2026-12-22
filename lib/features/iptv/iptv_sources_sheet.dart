@@ -35,13 +35,38 @@ class _IptvSourcesSheetState extends State<IptvSourcesSheet> {
 
   Future<void> _importM3u() async {
     final raw = _m3uCtrl.text.trim();
-    if (raw.isEmpty) return;
+    if (raw.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请粘贴 M3U 订阅链接或频道列表文本')),
+      );
+      return;
+    }
     setState(() => _loading = true);
     try {
-      final channels = raw.startsWith('http://') || raw.startsWith('https://')
-          ? await widget.state.iptvService.fetchM3uPlaylist(raw)
-          : IptvService.parseM3u(raw);
+      var channels = <IptvChannel>[];
+      String? headerEpg;
+      if (raw.startsWith('#') || raw.contains('#EXTINF')) {
+        channels = IptvService.parseM3u(raw);
+        headerEpg = IptvService.epgUrlFromM3u(raw);
+      } else {
+        final fetched = await widget.state.iptvService.fetchM3uWithEpg(raw);
+        channels = fetched.$1;
+        headerEpg = fetched.$2;
+      }
       if (channels.isEmpty) throw Exception('未解析到有效频道条目');
+      final epgUrl = _epgCtrl.text.trim().isNotEmpty
+          ? _epgCtrl.text.trim()
+          : (headerEpg ?? '');
+      var epgNote = '';
+      if (epgUrl.isNotEmpty) {
+        try {
+          channels = await widget.state.iptvService.attachEpg(channels, epgUrl);
+          final withEpg = channels.where((c) => c.epg.isNotEmpty).length;
+          epgNote = '，EPG 已匹配 $withEpg 个频道';
+        } catch (e) {
+          epgNote = '，EPG 加载失败（频道已导入）：$e';
+        }
+      }
       final name = _nameCtrl.text.trim().isEmpty
           ? '自定义 M3U 订阅 (${channels.length})'
           : _nameCtrl.text.trim();
@@ -50,7 +75,7 @@ class _IptvSourcesSheetState extends State<IptvSourcesSheet> {
           id: 'iptv_${DateTime.now().millisecondsSinceEpoch}',
           name: name,
           url: raw.startsWith('http') ? raw : 'local://pasted-m3u',
-          epgUrl: _epgCtrl.text.trim(),
+          epgUrl: epgUrl,
           channelCount: channels.length,
         ),
         channels,
@@ -58,7 +83,7 @@ class _IptvSourcesSheetState extends State<IptvSourcesSheet> {
       if (!mounted) return;
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已导入「$name」，共 ${channels.length} 个频道')),
+        SnackBar(content: Text('已导入「$name」，共 ${channels.length} 个频道$epgNote')),
       );
     } catch (e) {
       if (!mounted) return;
@@ -74,7 +99,12 @@ class _IptvSourcesSheetState extends State<IptvSourcesSheet> {
     final server = _serverCtrl.text.trim();
     final user = _userCtrl.text.trim();
     final pass = _passCtrl.text.trim();
-    if (server.isEmpty || user.isEmpty) return;
+    if (server.isEmpty || user.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请填写 Xtream 服务器地址和用户名')),
+      );
+      return;
+    }
     setState(() => _loading = true);
     try {
       final channels = await widget.state.iptvService.fetchXtreamCodes(
@@ -198,7 +228,7 @@ class _IptvSourcesSheetState extends State<IptvSourcesSheet> {
                   TextField(
                     controller: _serverCtrl,
                     decoration: InputDecoration(
-                      labelText: '服务器地址（例如 http://iptv.example.com:8080）',
+                      labelText: '服务器地址（你的 Xtream 服务商地址，可带端口）',
                       filled: true,
                       fillColor: const Color(0xFF172033),
                       border: OutlineInputBorder(
@@ -256,15 +286,42 @@ class _IptvSourcesSheetState extends State<IptvSourcesSheet> {
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 8),
+                if (widget.state.iptvSources.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Text('还没有订阅，在上方添加 M3U 或 Xtream。',
+                        style: TextStyle(color: Colors.white60)),
+                  ),
                 ...widget.state.iptvSources.map(
                   (s) => Card(
                     color: const Color(0xFF151C2C),
                     child: ListTile(
                       title: Text(s.name),
-                      subtitle: Text('${s.type.toUpperCase()} · ${s.channelCount} 个频道'),
-                      trailing: const Icon(
-                        Icons.check_circle_rounded,
-                        color: Colors.greenAccent,
+                      subtitle: Text(
+                        '${s.type.toUpperCase()} · '
+                        '${widget.state.iptvChannels.where((c) => c.sourceId == s.id).length} 个频道'
+                        '${s.epgUrl.isNotEmpty ? ' · 带 EPG' : ''}',
+                      ),
+                      trailing: IconButton(
+                        tooltip: '删除订阅及其频道',
+                        icon: const Icon(Icons.delete_outline_rounded),
+                        onPressed: () async {
+                          final ok = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: Text('删除订阅「${s.name}」？'),
+                              content: const Text('该订阅的频道会一并删除，重启也不会回来。'),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+                                FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('删除')),
+                              ],
+                            ),
+                          );
+                          if (ok == true) {
+                            widget.state.removeIptvSource(s.id);
+                            if (mounted) setState(() {});
+                          }
+                        },
                       ),
                     ),
                   ),

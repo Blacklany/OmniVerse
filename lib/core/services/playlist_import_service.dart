@@ -1,15 +1,18 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/media_models.dart';
+import 'music_source_service.dart';
 
 /// Cross-platform playlist importer supporting:
 /// QQ音乐, 网易云音乐, Tidal, Spotify, 酷我, 酷狗, Apple Music,
 /// YouTube Music, 波点音乐, 汽水音乐, plus M3U/M3U8, CSV, JSON, and plain text.
 class PlaylistImportService {
-  PlaylistImportService({http.Client? client})
-    : _client = client ?? http.Client();
+  PlaylistImportService({http.Client? client, BuiltinMusicService? musicService})
+    : _client = client ?? http.Client(),
+      _musicService = musicService ?? BuiltinMusicService();
 
   final http.Client _client;
+  final BuiltinMusicService _musicService;
 
   PlaylistImportPlatform detectPlatform(String input) {
     final lower = input.toLowerCase();
@@ -112,9 +115,7 @@ class PlaylistImportService {
     }
 
     // 3. Plain lines ("Title - Artist" or CSV)
-    if (!input.startsWith('http://') &&
-        !input.startsWith('https://') &&
-        input.contains('\n')) {
+    if (!input.startsWith('http://') && !input.startsWith('https://')) {
       final items = <ImportedTrackCandidate>[];
       for (final line in input.split(RegExp(r'\r?\n'))) {
         final t = line.trim();
@@ -153,8 +154,11 @@ class PlaylistImportService {
         final pid = idMatch.group(1)!;
         try {
           final res = await _client
-              .get(Uri.parse('https://music.163.com/api/playlist/detail?id=$pid'))
-              .timeout(const Duration(seconds: 6));
+              .get(
+                Uri.parse('https://music.163.com/api/playlist/detail?id=$pid'),
+                headers: BuiltinMusicService.neteaseHeaders,
+              )
+              .timeout(const Duration(seconds: 10));
           if (res.statusCode == 200) {
             final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
             final result = data['result'] as Map<String, dynamic>?;
@@ -180,49 +184,64 @@ class PlaylistImportService {
               );
             }
           }
-        } catch (_) {}
+        } catch (e) {
+          throw FormatException('网易云歌单读取失败：$e。可改粘贴歌单文本导入。');
+        }
       }
+      throw const FormatException('没有识别出网易云歌单 ID，请确认链接完整，或改粘贴歌单文本导入。');
     }
 
-    // 5. Universal graceful preview candidates when remote endpoint is blocked by CORS / login wall
-    final demoByPlatform = <ImportedTrackCandidate>[
-      const ImportedTrackCandidate(
-        rawTitle: '星海漫游 (Neon Drift)',
-        rawArtist: '林屿',
-        album: '午夜电波 Vol.3',
-        isrc: 'CNOMV2600101',
-      ),
-      const ImportedTrackCandidate(
-        rawTitle: 'Velvet Horizon (空间音频)',
-        rawArtist: 'Aria Chen',
-        album: 'Glass Reflections',
-        isrc: 'USOMV2600202',
-      ),
-      const ImportedTrackCandidate(
-        rawTitle: '雨季来信',
-        rawArtist: '周夏',
-        album: '南风过境',
-        isrc: 'CNOMV2600303',
-      ),
-      const ImportedTrackCandidate(
-        rawTitle: '晚霞与公路 (Golden Hour)',
-        rawArtist: 'The Paper Boats',
-        album: '海岸线 109',
-        isrc: 'TWOMV2600505',
-      ),
-      const ImportedTrackCandidate(
-        rawTitle: '云端唱片行',
-        rawArtist: '沈墨',
-        album: '黑胶慢生活',
-        isrc: 'CNOMV2600606',
-      ),
-    ];
-
-    return (
-      platform,
-      '${platform.label} 导入歌单',
-      demoByPlatform,
+    // 5. Other platform links: no fabricated preview. Tell the user
+    // exactly what to paste instead.
+    if (input.startsWith('http://') || input.startsWith('https://')) {
+      throw FormatException(
+        '${platform.label} 歌单链接暂时无法直接解析（平台需要登录或未开放接口）。'
+        '请在原平台导出/复制歌单文本（每行「歌名 - 歌手」）、M3U、CSV 或 JSON 后粘贴导入，'
+        '导入后会自动用酷我/网易云匹配播放。网易云公开歌单链接可直接导入。',
+      );
+    }
+    throw const FormatException(
+      '没有识别出曲目。请粘贴每行「歌名 - 歌手」的文本，或 M3U / CSV / JSON 歌单内容。',
     );
+  }
+
+  /// Matches imported candidates online: Kuwo strict match first,
+  /// then Netease strict match. Unmatched stay unmatched (no fake track).
+  Future<List<ImportedTrackCandidate>> matchOnline(
+    List<ImportedTrackCandidate> candidates, {
+    bool kuwoEnabled = true,
+    bool neteaseEnabled = true,
+  }) async {
+    final out = <ImportedTrackCandidate>[];
+    for (final c in candidates.take(100)) {
+      MusicTrack? match;
+      final keyword = '${c.rawTitle} ${c.rawArtist}'.trim();
+      if (kuwoEnabled) {
+        try {
+          match = BuiltinMusicService.strictMatch(
+            await _musicService.searchKuwo(keyword),
+            c.rawTitle,
+            c.rawArtist,
+          );
+        } catch (_) {}
+      }
+      if (match == null && neteaseEnabled) {
+        try {
+          match = BuiltinMusicService.strictMatch(
+            await _musicService.searchNetease(keyword),
+            c.rawTitle,
+            c.rawArtist,
+          );
+        } catch (_) {}
+      }
+      out.add(
+        c.copyWith(
+          matchedTrack: match,
+          confidence: match == null ? 0 : 0.95,
+        ),
+      );
+    }
+    return out;
   }
 
   /// Cross-matches imported candidates against available library / plugin tracks.

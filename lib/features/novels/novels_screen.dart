@@ -51,26 +51,62 @@ class _NovelsScreenState extends State<NovelsScreen> {
     );
   }
 
+  String? _searchError;
+
   Future<void> _searchAcrossSources() async {
     final q = _searchCtrl.text.trim();
     if (q.isEmpty) return;
-    setState(() => _searching = true);
+    final enabled = widget.state.bookSources.where((s) => s.enabled).toList();
+    if (enabled.isEmpty) {
+      setState(() => _searchError = '还没有启用的书源。点右上角书源图标，导入 Legado 书源后再搜书。');
+      return;
+    }
+    setState(() { _searching = true; _searchError = null; });
     final found = <BookItem>[];
-    for (final src in widget.state.bookSources.where((s) => s.enabled)) {
+    final errors = <String>[];
+    await Future.wait(enabled.map((src) async {
       try {
         found.addAll(await widget.state.bookSourceService.searchBooks(src, q));
-      } catch (_) {}
-    }
+      } catch (e) {
+        errors.add('${src.bookSourceName}：$e');
+      }
+    }));
     if (!mounted) return;
     setState(() {
       _searching = false;
       _remoteResults = found;
+      _searchError = found.isEmpty
+          ? (errors.isEmpty
+              ? '已检索 ${enabled.length} 个书源，没有搜到「$q」。换个书名或导入更多书源试试。'
+              : '没有搜到结果。${errors.take(2).join('；')}')
+          : null;
     });
-    if (found.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已检索当前书源；可导入可用 Legado JSON 书源扩展书库')),
+  }
+
+  Future<void> _addAndOpen(BookItem book) async {
+    final source = widget.state.sourceForBook(book);
+    var toOpen = book;
+    if (source != null && book.chapters.isEmpty) {
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const Center(child: CircularProgressIndicator()),
       );
+      try {
+        toOpen = await widget.state.bookSourceService.fetchBookDetail(source, book);
+      } catch (e) {
+        if (mounted) Navigator.pop(context);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('目录加载失败：$e'), duration: const Duration(seconds: 5)),
+          );
+        }
+        return;
+      }
+      if (mounted) Navigator.pop(context);
     }
+    widget.state.addBookToShelf(toOpen);
+    if (mounted) _openReader(toOpen);
   }
 
   @override
@@ -198,7 +234,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
                                   ),
                                 ),
                                 Text(
-                                  '支持 URL 订阅、JSON 粘贴、CSS 规则解析、净化正则与 AI 听书',
+                                  '支持 URL 订阅、JSON 粘贴、CSS 规则与净化正则；听书用 iOS 系统语音。含 JS 规则的书源可能无法解析。',
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     color: Colors.white.withValues(alpha: 0.68),
@@ -213,6 +249,11 @@ class _NovelsScreenState extends State<NovelsScreen> {
                     ),
                   ),
 
+                  if (_searchError != null) ...[
+                    const SizedBox(height: 14),
+                    Text(_searchError!,
+                        style: const TextStyle(color: Colors.orangeAccent, height: 1.5, fontSize: 12.5)),
+                  ],
                   if (_remoteResults.isNotEmpty) ...[
                     const SizedBox(height: 18),
                     Text(
@@ -231,12 +272,10 @@ class _NovelsScreenState extends State<NovelsScreen> {
                           title: Text(b.title),
                           subtitle: Text('${b.author} · ${b.sourceName}'),
                           trailing: FilledButton.tonal(
-                            onPressed: () {
-                              widget.state.addBookToShelf(b);
-                              _openReader(b);
-                            },
+                            onPressed: () => _addAndOpen(b),
                             child: const Text('加书架'),
                           ),
+                          onTap: () => _addAndOpen(b),
                         ),
                       ),
                     ),
@@ -244,10 +283,18 @@ class _NovelsScreenState extends State<NovelsScreen> {
 
                   const SizedBox(height: 22),
                   const Text(
-                    '我的书架 & 精选听书',
+                    '我的书架',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 12),
+                  if (widget.state.books.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 24),
+                      child: Text(
+                        '书架还是空的。先导入书源，再在上方搜书，点「加书架」即可阅读和听书。',
+                        style: TextStyle(color: Colors.white60, height: 1.55),
+                      ),
+                    ),
                   ...widget.state.books.map(
                     (book) => Container(
                       margin: const EdgeInsets.only(bottom: 14),
@@ -275,6 +322,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
                                 accentHex: 0xFFF59E0B,
                                 icon: Icons.auto_stories_rounded,
                                 borderRadius: 10,
+                                imageUrl: book.coverUrl,
                               ),
                             ),
                           ),

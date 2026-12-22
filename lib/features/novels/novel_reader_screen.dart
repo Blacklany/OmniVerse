@@ -22,7 +22,11 @@ class NovelReaderScreen extends StatefulWidget {
 
 class _NovelReaderScreenState extends State<NovelReaderScreen> {
   final ScrollController _scrollCtrl = ScrollController();
+  late BookItem _bookState;
+  BookItem get _book => _bookState;
   late int _chapterIdx;
+  bool _loading = false;
+  String? _error;
   bool _showHud = true;
   bool _showTtsDeck = false;
   Timer? _autoScrollTimer;
@@ -30,14 +34,17 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
   @override
   void initState() {
     super.initState();
-    _chapterIdx = widget.book.currentChapterIndex
-        .clamp(0, widget.book.chapters.length - 1);
-    if (widget.autoStartTts) {
-      _showTtsDeck = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        widget.state.startAudiobook(widget.book, chapterIndex: _chapterIdx);
-      });
-    }
+    _bookState = widget.book;
+    _chapterIdx = _book.chapters.isEmpty
+        ? 0
+        : _book.currentChapterIndex.clamp(0, _book.chapters.length - 1);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _ensureLoaded();
+      if (widget.autoStartTts && mounted && _book.chapters.isNotEmpty) {
+        setState(() => _showTtsDeck = true);
+        await widget.state.startAudiobook(_book, chapterIndex: _chapterIdx);
+      }
+    });
   }
 
   @override
@@ -45,6 +52,64 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     _autoScrollTimer?.cancel();
     _scrollCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _ensureLoaded() async {
+    if (_book.chapters.isEmpty) {
+      final source = widget.state.sourceForBook(_book);
+      if (source == null) {
+        if (mounted) {
+          setState(() => _error = '这本书的书源已被删除或未导入，无法加载目录。请重新导入书源后搜索添加。');
+        }
+        return;
+      }
+      setState(() { _loading = true; _error = null; });
+      try {
+        final detailed = await widget.state.bookSourceService
+            .fetchBookDetail(source, _book);
+        if (!mounted) return;
+        setState(() {
+          _bookState = detailed.copyWith(
+            currentChapterIndex: _book.currentChapterIndex,
+          );
+          _chapterIdx = _book.currentChapterIndex
+              .clamp(0, _book.chapters.length - 1);
+        });
+        widget.state.updateBookInShelf(_book);
+      } catch (e) {
+        if (mounted) setState(() => _error = '目录加载失败：$e');
+      } finally {
+        if (mounted) setState(() => _loading = false);
+      }
+    }
+    await _ensureChapterContent();
+  }
+
+  Future<void> _ensureChapterContent() async {
+    if (_book.chapters.isEmpty || _chapterIdx >= _book.chapters.length) return;
+    final chapter = _book.chapters[_chapterIdx];
+    if (chapter.content.trim().isNotEmpty) return;
+    final source = widget.state.sourceForBook(_book);
+    if (source == null || (chapter.url?.isEmpty ?? true)) {
+      if (mounted) {
+        setState(() => _error = '本章没有正文链接，或书源已被删除。请换一个书源重新添加这本书。');
+      }
+      return;
+    }
+    setState(() { _loading = true; _error = null; });
+    try {
+      final content = await widget.state.bookSourceService
+          .fetchChapterContent(source, chapter);
+      if (!mounted) return;
+      final chapters = List<BookChapter>.of(_book.chapters);
+      chapters[_chapterIdx] = chapter.copyWith(content: content);
+      setState(() => _bookState = _book.copyWith(chapters: chapters));
+      widget.state.updateBookInShelf(_book);
+    } catch (e) {
+      if (mounted) setState(() => _error = '正文加载失败：$e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   void _toggleAutoScroll() {
@@ -63,13 +128,15 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
   }
 
   void _goChapter(int index) {
-    if (index < 0 || index >= widget.book.chapters.length) return;
-    setState(() => _chapterIdx = index);
-    widget.state.updateBookProgress(widget.book.id, index);
+    if (index < 0 || index >= _book.chapters.length) return;
+    setState(() { _chapterIdx = index; _error = null; });
+    widget.state.updateBookProgress(_book.id, index);
     if (_scrollCtrl.hasClients) _scrollCtrl.jumpTo(0);
-    if (widget.state.isAudiobookPlaying) {
-      widget.state.startAudiobook(widget.book, chapterIndex: index);
-    }
+    _ensureChapterContent().then((_) {
+      if (widget.state.isAudiobookPlaying && mounted) {
+        widget.state.startAudiobook(_book, chapterIndex: index);
+      }
+    });
   }
 
   void _showTocDrawer() {
@@ -83,7 +150,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(
-                  '${widget.book.title} · 目录 (${widget.book.chapters.length} 章)',
+                  '${_book.title} · 目录 (${_book.chapters.length} 章)',
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
@@ -92,9 +159,9 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
               ),
               Expanded(
                 child: ListView.builder(
-                  itemCount: widget.book.chapters.length,
+                  itemCount: _book.chapters.length,
                   itemBuilder: (_, i) {
-                    final ch = widget.book.chapters[i];
+                    final ch = _book.chapters[i];
                     final cur = i == _chapterIdx;
                     return ListTile(
                       title: Text(
@@ -217,14 +284,37 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
         final bg = Color(theme.backgroundHex);
         final fg = Color(theme.textHex);
         final surface = Color(theme.surfaceHex);
-        final chapter = widget.book.chapters[_chapterIdx];
+        if (_book.chapters.isEmpty) {
+          return Scaffold(
+            backgroundColor: bg,
+            appBar: AppBar(backgroundColor: surface, foregroundColor: fg, title: Text(_book.title)),
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: _loading
+                    ? const CircularProgressIndicator()
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(_error ?? '还没有目录，点重试从书源加载。',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: fg, height: 1.5)),
+                          const SizedBox(height: 16),
+                          FilledButton(onPressed: _ensureLoaded, child: const Text('重试加载目录')),
+                        ],
+                      ),
+              ),
+            ),
+          );
+        }
+        final chapter = _book.chapters[_chapterIdx.clamp(0, _book.chapters.length - 1)];
         final paragraphs = chapter.content
             .split('\n')
             .map((e) => e.trim())
             .where((e) => e.isNotEmpty)
             .toList();
         final isListeningThis =
-            widget.state.activeListeningBook?.id == widget.book.id;
+            widget.state.activeListeningBook?.id == _book.id;
 
         return Scaffold(
           backgroundColor: bg,
@@ -252,6 +342,23 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                         ),
                       ),
                       const SizedBox(height: 18),
+                      if (_loading)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 32),
+                          child: Center(child: CircularProgressIndicator()),
+                        )
+                      else if (paragraphs.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 24),
+                          child: Column(
+                            children: [
+                              Text(_error ?? '本章正文尚未加载。',
+                                  style: TextStyle(color: fg.withValues(alpha: 0.75), height: 1.5)),
+                              const SizedBox(height: 12),
+                              FilledButton(onPressed: _ensureChapterContent, child: const Text('加载正文')),
+                            ],
+                          ),
+                        ),
                       ...paragraphs.asMap().entries.map((entry) {
                         final pIdx = entry.key;
                         final highlighted = isListeningThis &&
@@ -262,7 +369,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                           onLongPress: () {
                             setState(() => _showTtsDeck = true);
                             widget.state.startAudiobook(
-                              widget.book,
+                              _book,
                               chapterIndex: _chapterIdx,
                               paragraphIndex: pIdx,
                             );
@@ -312,7 +419,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                                 backgroundColor: const Color(0xFFF59E0B),
                                 foregroundColor: Colors.black,
                               ),
-                              onPressed: _chapterIdx < widget.book.chapters.length - 1
+                              onPressed: _chapterIdx < _book.chapters.length - 1
                                   ? () => _goChapter(_chapterIdx + 1)
                                   : null,
                               child: const Text('下一章'),
@@ -346,7 +453,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                widget.book.title,
+                                _book.title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -378,7 +485,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                           icon: const Icon(Icons.text_fields_rounded),
                         ),
                         IconButton(
-                          tooltip: 'AI 听书面板',
+                          tooltip: '听书面板',
                           color: _showTtsDeck ? const Color(0xFFF59E0B) : fg,
                           onPressed: () => setState(() => _showTtsDeck = !_showTtsDeck),
                           icon: const Icon(Icons.headphones_rounded),
@@ -418,7 +525,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                               child: Text(
                                 widget.state.isAudiobookPlaying
                                     ? '正在朗读：第 ${widget.state.activeListeningParagraphIndex + 1} 段 · ${widget.state.ttsConfig.voiceName}'
-                                    : '内置 TTS 听书引擎已就绪（iOS AVSpeech / Edge-TTS）',
+                                    : '系统语音朗读（iOS AVSpeech）',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -480,7 +587,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                               onPressed: () {
                                 if (!isListeningThis) {
                                   widget.state.startAudiobook(
-                                    widget.book,
+                                    _book,
                                     chapterIndex: _chapterIdx,
                                   );
                                 } else {

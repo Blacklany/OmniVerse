@@ -2,73 +2,119 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/media_models.dart';
 
-/// Unified music plugin engine compatible with:
-/// 1) Eclipse Music Addon HTTP protocol (/manifest.json, /search, /stream/{id}, /resolve-isrc, /catalog/{id}, settings, notice)
-/// 2) SpotiFLAC extension registry JSON / .spotiflac-ext manifests
-/// 3) 8SPINE-style media servers (Subsonic/Navidrome, Jellyfin, Plex)
+/// Third-party music plugins: Eclipse Addon HTTP protocol
+/// (/manifest.json, /search, /stream/{id}) and SpotiFLAC registry import.
+/// Builtin Kuwo/Netease live in BuiltinMusicService, not here.
+/// All failures throw readable reasons — no fake health, no silent empty.
 class MusicPluginService {
   MusicPluginService({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
-  static const Duration _timeout = Duration(seconds: 6);
+  static const Duration _timeout = Duration(seconds: 12);
 
-  Future<MusicPlugin> installFromUrl(String rawUrl) async {
+  String _normalize(String rawUrl) {
     var url = rawUrl.trim();
+    if (url.isEmpty) throw const FormatException('请先粘贴插件链接');
     if (!url.startsWith('http://') && !url.startsWith('https://')) {
       url = 'https://$url';
     }
+    final host = Uri.parse(url).host.toLowerCase();
+    if (host.endsWith('.local') ||
+        host.endsWith('.invalid') ||
+        host == 'example.com' ||
+        host.endsWith('.example.com')) {
+      throw const FormatException('这个链接是占位/示例地址，无法添加，请粘贴真实的插件 manifest 链接');
+    }
+    return url;
+  }
 
-    // Detect SpotiFLAC registry JSON or .spotiflac-ext
-    if (url.contains('.spotiflac-ext') || url.toLowerCase().contains('registry.json')) {
+  Future<MusicPlugin> installFromUrl(String rawUrl) async {
+    final url = _normalize(rawUrl);
+
+    if (url.contains('.spotiflac-ext') ||
+        url.toLowerCase().contains('registry.json')) {
       final res = await _client.get(Uri.parse(url)).timeout(_timeout);
       if (res.statusCode < 200 || res.statusCode >= 300) {
-        throw Exception('HTTP ${res.statusCode}: 无法读取 SpotiFLAC 扩展清单');
+        throw Exception('HTTP ${res.statusCode}：无法读取 SpotiFLAC 扩展清单');
       }
       final decoded = jsonDecode(utf8.decode(res.bodyBytes));
-      final Map<String, dynamic> manifest = decoded is List && decoded.isNotEmpty
-          ? (decoded.first as Map<String, dynamic>)
-          : (decoded is Map<String, dynamic> ? decoded : {});
+      final entries = <Map<String, dynamic>>[];
+      if (decoded is List) {
+        entries.addAll(decoded.whereType<Map<String, dynamic>>());
+      } else if (decoded is Map<String, dynamic>) {
+        final inner = decoded['extensions'] ?? decoded['registry'] ?? decoded['items'];
+        if (inner is List) {
+          entries.addAll(inner.whereType<Map<String, dynamic>>());
+        } else {
+          entries.add(decoded);
+        }
+      }
+      final valid = entries
+          .where((e) => (e['id']?.toString().isNotEmpty ?? false) || (e['name']?.toString().isNotEmpty ?? false))
+          .toList();
+      if (valid.isEmpty) {
+        throw const FormatException('清单里没有可识别的 SpotiFLAC 扩展（缺少 id/name）');
+      }
+      final first = valid.first;
       return MusicPlugin(
-        id: manifest['id']?.toString() ?? 'spotiflac_${DateTime.now().millisecondsSinceEpoch}',
-        name: manifest['name']?.toString() ?? 'SpotiFLAC 扩展源',
-        version: manifest['version']?.toString() ?? '1.0.0',
+        id: first['id']?.toString() ?? 'spotiflac_${url.hashCode}',
+        name: valid.length > 1
+            ? 'SpotiFLAC 扩展库（${valid.length} 个扩展）'
+            : (first['name']?.toString() ?? 'SpotiFLAC 扩展源'),
+        version: first['version']?.toString() ?? '1.0.0',
         url: url,
         format: MusicPluginFormat.spotiflac,
-        description: manifest['description']?.toString() ?? '通过 SpotiFLAC 扩展仓库导入',
-        resources: const ['search', 'stream', 'metadata', 'download'],
+        description:
+            first['description']?.toString() ??
+            'SpotiFLAC 扩展清单已导入；扩展本体为脚本，App 内暂不支持直接执行搜索，播放请用内置酷我/网易云',
+        resources: const ['metadata'],
         healthy: true,
-        latencyMs: 55,
       );
     }
 
-    // Eclipse Addon Protocol: fetch /manifest.json
     final manifestUrl = url.endsWith('/manifest.json')
         ? url
         : (url.endsWith('/') ? '${url}manifest.json' : '$url/manifest.json');
     final sw = Stopwatch()..start();
-    final res = await _client.get(Uri.parse(manifestUrl)).timeout(_timeout);
+    final http.Response res;
+    try {
+      res = await _client.get(Uri.parse(manifestUrl)).timeout(_timeout);
+    } catch (e) {
+      throw Exception('无法连接插件服务器（$manifestUrl）：$e');
+    }
     sw.stop();
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw Exception('HTTP ${res.statusCode}: 无法读取 Eclipse 插件 manifest.json');
+      throw Exception(
+        'HTTP ${res.statusCode}：读不到 manifest.json，请确认链接是 Eclipse 插件地址（以 /manifest.json 结尾或插件根地址）',
+      );
     }
-    final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    } catch (_) {
+      throw const FormatException('插件返回的不是 JSON，不是有效的 Eclipse manifest');
+    }
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('manifest 应为 JSON 对象，不是有效的 Eclipse 插件');
+    }
+    final data = decoded;
+    final name = data['name']?.toString() ?? '';
+    if (name.isEmpty) {
+      throw const FormatException('manifest 缺少 name，不是有效的 Eclipse 插件');
+    }
     final schema =
         (data['settings'] as List?)
             ?.whereType<Map<String, dynamic>>()
             .map(MusicPluginSetting.fromJson)
             .toList() ??
-        const [];
-    final defaultValues = <String, dynamic>{
-      for (final s in schema) s.key: s.defaultValue,
-    };
-
+        const <MusicPluginSetting>[];
     return MusicPlugin(
-      id: data['id']?.toString() ?? 'eclipse_${DateTime.now().millisecondsSinceEpoch}',
-      name: data['name']?.toString() ?? 'Eclipse 音乐插件',
+      id: data['id']?.toString() ?? 'eclipse_${manifestUrl.hashCode}',
+      name: name,
       version: data['version']?.toString() ?? '1.0.0',
       url: manifestUrl,
       format: MusicPluginFormat.eclipse,
-      description: data['description']?.toString() ?? '兼容 Eclipse Addon HTTP 协议',
+      description: data['description']?.toString() ?? 'Eclipse Addon 插件',
       resources:
           (data['resources'] as List?)?.map((e) => e.toString()).toList() ??
           const ['search', 'stream'],
@@ -76,19 +122,17 @@ class MusicPluginService {
       healthy: true,
       latencyMs: sw.elapsedMilliseconds,
       settingsSchema: schema,
-      settingsValues: defaultValues,
+      settingsValues: {for (final s in schema) s.key: s.defaultValue},
     );
   }
 
   Future<(bool, int)> healthCheck(MusicPlugin plugin) async {
-    if (plugin.url.contains('.local') || plugin.url.startsWith('local://')) {
-      return (true, 28 + (plugin.priority * 12));
-    }
+    if (plugin.isBuiltin) return (true, 0);
     final sw = Stopwatch()..start();
     try {
-      final res = await _client.get(Uri.parse(plugin.url)).timeout(
-        const Duration(seconds: 5),
-      );
+      final res = await _client
+          .get(Uri.parse(plugin.url))
+          .timeout(const Duration(seconds: 8));
       sw.stop();
       return (res.statusCode >= 200 && res.statusCode < 400, sw.elapsedMilliseconds);
     } catch (_) {
@@ -96,12 +140,11 @@ class MusicPluginService {
     }
   }
 
-  /// Calls Eclipse GET /search?q={query} appending declared settings query params.
-  Future<List<MusicTrack>> searchTracks(
-    MusicPlugin plugin,
-    String query,
-  ) async {
-    if (!plugin.enabled || plugin.url.contains('.local')) return const [];
+  Future<List<MusicTrack>> searchTracks(MusicPlugin plugin, String query) async {
+    if (!plugin.enabled) return const [];
+    if (plugin.format != MusicPluginFormat.eclipse) {
+      throw Exception('${plugin.name} 暂不支持 App 内直接搜索');
+    }
     final params = <String, String>{
       'q': query,
       for (final entry in plugin.settingsValues.entries)
@@ -109,47 +152,81 @@ class MusicPluginService {
     };
     final uri = Uri.parse('${plugin.baseUrl}/search').replace(queryParameters: params);
     final res = await _client.get(uri).timeout(_timeout);
-    if (res.statusCode != 200) return const [];
-    final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-    final tracks =
-        (data['tracks'] as List?)?.whereType<Map<String, dynamic>>() ?? const [];
-    return tracks.map((t) {
+    if (res.statusCode != 200) {
+      throw Exception('搜索接口 HTTP ${res.statusCode}');
+    }
+    final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    final List<dynamic> rawTracks;
+    if (decoded is List) {
+      rawTracks = decoded;
+    } else if (decoded is Map<String, dynamic>) {
+      rawTracks =
+          (decoded['tracks'] as List?) ??
+          (decoded['results'] as List?) ??
+          (decoded['data'] as List?) ??
+          const [];
+    } else {
+      rawTracks = const [];
+    }
+    return rawTracks.whereType<Map<String, dynamic>>().map((t) {
       final format = (t['format']?.toString() ?? 'mp3').toUpperCase();
+      final artistRaw = t['artist'] ?? t['artists'];
+      final artist = artistRaw is List
+          ? artistRaw
+                .map((a) => a is Map ? a['name']?.toString() ?? '' : a.toString())
+                .where((s) => s.isNotEmpty)
+                .join('/')
+          : artistRaw?.toString() ?? '未知艺人';
       return MusicTrack(
         id: '${plugin.id}:${t['id']}',
-        title: t['title']?.toString() ?? '未知曲目',
-        artist: t['artist']?.toString() ?? '未知艺人',
+        title: (t['title'] ?? t['name'] ?? '未知曲目').toString(),
+        artist: artist,
         album: t['album']?.toString() ?? '',
-        durationSeconds: (t['duration'] as num?)?.toInt() ?? 210,
+        durationSeconds:
+            ((t['duration'] ?? t['durationSeconds']) as num?)?.toInt() ?? 0,
         paletteStart: 0xFF1E293B,
         paletteEnd: 0xFF09090B,
-        artworkUrl: t['artworkURL']?.toString(),
-        streamUrl: t['streamURL']?.toString(),
+        artworkUrl:
+            (t['artworkURL'] ?? t['artworkUrl'] ?? t['cover'] ?? t['picUrl'])
+                ?.toString(),
+        streamUrl: (t['streamURL'] ?? t['streamUrl'] ?? t['url'])?.toString(),
         isrc: t['isrc']?.toString(),
         codec: format,
-        sampleRate: format == 'FLAC' ? 96000 : 44100,
+        sampleRate: format == 'FLAC' ? 48000 : 44100,
         bitDepth: format == 'FLAC' ? 24 : 16,
-        bitrateLabel: format == 'FLAC' ? 'FLAC Lossless' : '$format 320kbps',
+        bitrateLabel: format == 'FLAC' ? 'FLAC' : '$format',
         sourcePluginName: plugin.name,
+        source: plugin.id,
       );
     }).toList();
   }
 
-  /// Calls Eclipse GET /stream/{id} to resolve direct stream URL & audio routing metadata.
   Future<String?> resolveStreamUrl(MusicPlugin plugin, String rawTrackId) async {
     final trackId = rawTrackId.contains(':')
-        ? rawTrackId.split(':').last
+        ? rawTrackId.substring(rawTrackId.indexOf(':') + 1)
         : rawTrackId;
-    if (plugin.url.contains('.local')) return null;
     final params = <String, String>{
       for (final entry in plugin.settingsValues.entries)
         entry.key: entry.value.toString(),
     };
-    final uri = Uri.parse('${plugin.baseUrl}/stream/$trackId')
-        .replace(queryParameters: params.isEmpty ? null : params);
+    final uri = Uri.parse(
+      '${plugin.baseUrl}/stream/${Uri.encodeComponent(trackId)}',
+    ).replace(queryParameters: params.isEmpty ? null : params);
     final res = await _client.get(uri).timeout(_timeout);
-    if (res.statusCode != 200) return null;
-    final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-    return data['url']?.toString();
+    if (res.statusCode != 200) {
+      throw Exception('${plugin.name} 取链失败：HTTP ${res.statusCode}');
+    }
+    final body = utf8.decode(res.bodyBytes).trim();
+    if (body.startsWith('http://') || body.startsWith('https://')) return body;
+    final decoded = jsonDecode(body);
+    if (decoded is Map<String, dynamic>) {
+      final direct = decoded['url']?.toString();
+      if (direct != null && direct.isNotEmpty) return direct;
+      final stream = decoded['stream'];
+      if (stream is Map && (stream['url']?.toString().isNotEmpty ?? false)) {
+        return stream['url'].toString();
+      }
+    }
+    return null;
   }
 }

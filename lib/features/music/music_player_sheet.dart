@@ -1,6 +1,6 @@
 import 'dart:ui';
 import 'package:material_ui/material_ui.dart';
-import '../../core/data/seed_data.dart';
+import '../../core/data/app_defaults.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
 import '../../core/theme/app_themes.dart';
@@ -39,7 +39,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                     Icon(Icons.equalizer_rounded, color: tokens.accent),
                     const SizedBox(width: 8),
                     const Text(
-                      '10 段 Hi-Fi 均衡器',
+                      '10 段均衡器预设',
                       style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
                     ),
                   ],
@@ -48,8 +48,8 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  children: List.generate(SeedData.eqPresets.length, (i) {
-                    final preset = SeedData.eqPresets[i];
+                  children: List.generate(AppDefaults.eqPresets.length, (i) {
+                    final preset = AppDefaults.eqPresets[i];
                     return ChoiceChip(
                       label: Text(preset.name),
                       selected: widget.state.selectedEqPresetIndex == i,
@@ -127,7 +127,14 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
     return ListenableBuilder(
       listenable: widget.state,
       builder: (context, _) {
-        final track = widget.state.activeTrack ?? widget.state.tracks.first;
+        final track = widget.state.activeTrack;
+        if (track == null) {
+          return Container(
+            height: MediaQuery.of(context).size.height * 0.5,
+            alignment: Alignment.center,
+            child: const Text('还没有播放的歌曲，先搜索一首歌播放。', style: TextStyle(color: Colors.white60)),
+          );
+        }
         final style = widget.state.musicUiStyle;
         final tokens = AppPalette.forMusicStyle(style);
         final liked = widget.state.likedTrackIds.contains(track.id);
@@ -218,6 +225,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                                     paletteEnd: track.paletteEnd,
                                     accentHex: tokens.accent.toARGB32(),
                                     icon: Icons.album_rounded,
+                                    imageUrl: track.artworkUrl,
                                     borderRadius: style == MusicUiStyle.tidal
                                         ? 6
                                         : 20,
@@ -278,7 +286,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            '${(track.sampleRate / 1000).toStringAsFixed(1)} kHz · ${track.codec}',
+                            '${track.codec} · ${track.bitrateLabel}',
                             style: TextStyle(
                               fontSize: 11,
                               color: Colors.white.withValues(alpha: 0.6),
@@ -297,6 +305,27 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                       ),
                       const SizedBox(height: 8),
 
+                      if (widget.state.isResolvingTrack)
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                              SizedBox(width: 8),
+                              Text('正在取播放链接…', style: TextStyle(color: Colors.white60, fontSize: 12)),
+                            ],
+                          ),
+                        )
+                      else if (widget.state.musicError != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            widget.state.musicError!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.orangeAccent, fontSize: 12, height: 1.4),
+                          ),
+                        ),
                       // Progress slider
                       Slider(
                         activeColor: tokens.accent,
@@ -401,26 +430,6 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                             ),
                             label: const Text('定时关闭', style: TextStyle(fontSize: 12)),
                           ),
-                          TextButton.icon(
-                            onPressed: () {
-                              widget.state.addDownloadTask(
-                                DownloadTask(
-                                  id: 'dl_${track.id}',
-                                  title: '${track.title} - ${track.artist}',
-                                  category: '音乐',
-                                  formatLabel: track.qualityBadge,
-                                  sizeLabel: '38.4 MB',
-                                  progress: 0.4,
-                                  status: 'downloading',
-                                ),
-                              );
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('已加入 SpotiFLAC 无损缓存队列')),
-                              );
-                            },
-                            icon: const Icon(Icons.download_rounded, size: 18),
-                            label: const Text('无损缓存', style: TextStyle(fontSize: 12)),
-                          ),
                         ],
                       ),
                     ],
@@ -435,17 +444,17 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
   }
 
   Widget _buildLyricsView(MusicTrack track, MusicThemeTokens tokens) {
-    final lines = track.lyrics;
+    final lines = widget.state.currentLyrics.isNotEmpty ? widget.state.currentLyrics : track.lyrics;
     if (lines.isEmpty) {
       return Center(
         child: Text(
-          '暂无同步歌词\n可在插件市场启用 SpotiFLAC 歌词扩展',
+          '暂无歌词\n酷我/网易云歌词会自动拉取，没有就是这首歌暂无歌词',
           textAlign: TextAlign.center,
           style: TextStyle(color: Colors.white.withValues(alpha: 0.6)),
         ),
       );
     }
-    final sec = widget.state.musicPosition.inSeconds % 28;
+    final sec = widget.state.musicPosition.inSeconds;
     var activeIdx = 0;
     for (var i = 0; i < lines.length; i++) {
       if (sec >= lines[i].timestamp.inSeconds) activeIdx = i;

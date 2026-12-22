@@ -4,26 +4,49 @@ import 'package:html/dom.dart' as dom;
 import 'package:http/http.dart' as http;
 import '../models/media_models.dart';
 
-/// Legado (阅读 3.0) compatible JSON book source parser and CSS/regex rule engine.
+/// Legado (阅读 3.0) book source engine: import, search, TOC, content.
+/// Supports the common rule subset: CSS selectors with @text/@html/@href/@src,
+/// `||` alternatives, class./id./tag. prefixes, ##replaceRegex## purification,
+/// searchUrl {{key}}/{{page}}, relative URLs, JSON headers, and the
+/// `url,{"method":"POST","body":"..."}` search form. JS rules are not
+/// executed; sources needing them will return empty with a clear error
+/// surfaced by callers.
 class BookSourceService {
   BookSourceService({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
-  static const Duration _timeout = Duration(seconds: 8);
+  static const Duration _timeout = Duration(seconds: 15);
+  static const Map<String, String> _defaultHeaders = {
+    'User-Agent':
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+  };
 
-  /// Imports single object or array of Legado JSON book sources from raw text.
   List<LegadoBookSource> parseLegadoJson(String raw) {
     final trimmed = raw.trim();
-    if (trimmed.isEmpty) return const [];
+    if (trimmed.isEmpty) {
+      throw const FormatException('内容为空，请粘贴 Legado 书源 JSON 或订阅链接');
+    }
     final decoded = jsonDecode(trimmed);
     final List<dynamic> list = decoded is List
         ? decoded
         : (decoded is Map<String, dynamic> ? [decoded] : const []);
-    return list
+    final sources = list
         .whereType<Map>()
         .map((m) => LegadoBookSource.fromJson(m.cast<String, dynamic>()))
-        .where((s) => s.bookSourceName.isNotEmpty)
+        .where(
+          (s) =>
+              s.bookSourceName.isNotEmpty &&
+              s.bookSourceName != '未命名书源' &&
+              (s.bookSourceUrl.startsWith('http://') ||
+                  s.bookSourceUrl.startsWith('https://')),
+        )
         .toList();
+    if (sources.isEmpty) {
+      throw const FormatException(
+        '没有识别出有效书源：每条需包含 bookSourceName 与 http(s) 的 bookSourceUrl',
+      );
+    }
+    return sources;
   }
 
   Future<List<LegadoBookSource>> importFromUrl(String rawUrl) async {
@@ -31,64 +54,117 @@ class BookSourceService {
     if (!url.startsWith('http://') && !url.startsWith('https://')) {
       url = 'https://$url';
     }
-    final res = await _client.get(Uri.parse(url)).timeout(_timeout);
+    final res = await _client
+        .get(Uri.parse(url), headers: _defaultHeaders)
+        .timeout(_timeout);
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw Exception('HTTP ${res.statusCode}: 无法拉取书源订阅');
+      throw Exception('HTTP ${res.statusCode}：无法拉取书源订阅');
     }
-    return parseLegadoJson(utf8.decode(res.bodyBytes));
+    return parseLegadoJson(utf8.decode(res.bodyBytes, allowMalformed: true));
   }
 
-  /// Searches a Legado source using its searchUrl template & ruleSearch CSS selectors.
+  Map<String, String> _headersFor(LegadoBookSource source) {
+    final headers = Map<String, String>.of(_defaultHeaders);
+    if (source.header.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(source.header);
+        if (decoded is Map) {
+          decoded.forEach((k, v) => headers[k.toString()] = v.toString());
+        }
+      } catch (_) {}
+    }
+    return headers;
+  }
+
+  Future<String> _fetch(
+    LegadoBookSource source,
+    String rawUrl, {
+    String? keyword,
+  }) async {
+    var url = rawUrl.trim();
+    Map<String, dynamic>? options;
+    final comma = url.indexOf(',{');
+    if (comma != -1) {
+      try {
+        options = jsonDecode(url.substring(comma + 1)) as Map<String, dynamic>;
+        url = url.substring(0, comma);
+      } catch (_) {}
+    }
+    if (keyword != null) {
+      url = url
+          .replaceAll('{{key}}', Uri.encodeComponent(keyword))
+          .replaceAll('{{page}}', '1')
+          .replaceAll('searchKey', Uri.encodeComponent(keyword));
+    }
+    final resolved = _resolveUrl(source.bookSourceUrl, url);
+    final headers = _headersFor(source);
+    final method = (options?['method']?.toString() ?? 'GET').toUpperCase();
+    final http.Response res;
+    if (method == 'POST') {
+      var body = options?['body']?.toString() ?? '';
+      if (keyword != null) {
+        body = body
+            .replaceAll('{{key}}', Uri.encodeComponent(keyword))
+            .replaceAll('{{page}}', '1');
+      }
+      headers.putIfAbsent(
+        'Content-Type',
+        () => 'application/x-www-form-urlencoded',
+      );
+      res = await _client
+          .post(Uri.parse(resolved), headers: headers, body: body)
+          .timeout(_timeout);
+    } else {
+      res = await _client
+          .get(Uri.parse(resolved), headers: headers)
+          .timeout(_timeout);
+    }
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('HTTP ${res.statusCode}');
+    }
+    return utf8.decode(res.bodyBytes, allowMalformed: true);
+  }
+
   Future<List<BookItem>> searchBooks(
     LegadoBookSource source,
     String query,
   ) async {
-    if (!source.enabled ||
-        source.searchUrl.isEmpty ||
-        source.bookSourceUrl.startsWith('local://') ||
-        source.bookSourceUrl.contains('.invalid')) {
-      return const [];
+    if (!source.enabled) return const [];
+    if (source.searchUrl.isEmpty) {
+      throw Exception('书源「${source.bookSourceName}」没有 searchUrl，无法搜索');
     }
-    final encoded = Uri.encodeComponent(query);
-    final targetUrl = source.searchUrl
-        .replaceAll('{{key}}', encoded)
-        .replaceAll('searchKey', encoded)
-        .split(',')
-        .first
-        .trim();
-    final res = await _client.get(Uri.parse(targetUrl)).timeout(_timeout);
-    if (res.statusCode != 200) return const [];
-
-    final doc = html_parser.parse(utf8.decode(res.bodyBytes, allowMalformed: true));
-    final listSelector = source.ruleSearch['bookList']?.toString() ?? '';
-    if (listSelector.isEmpty) return const [];
-    final nodes = doc.querySelectorAll(listSelector);
-
+    final html = await _fetch(source, source.searchUrl, keyword: query);
+    final doc = html_parser.parse(html);
+    final listRule = source.ruleSearch['bookList']?.toString() ?? '';
+    if (listRule.isEmpty) {
+      throw Exception('书源「${source.bookSourceName}」缺少 ruleSearch.bookList 规则');
+    }
+    final nodes = _queryAll(doc, listRule);
     final results = <BookItem>[];
-    for (var i = 0; i < nodes.length && i < 15; i++) {
+    for (var i = 0; i < nodes.length && i < 30; i++) {
       final node = nodes[i];
       final title = _extractRule(node, source.ruleSearch['name']?.toString());
+      if (title.isEmpty) continue;
       final author = _extractRule(node, source.ruleSearch['author']?.toString());
       final bookUrl = _extractRule(node, source.ruleSearch['bookUrl']?.toString());
-      if (title.isEmpty) continue;
+      final cover = _extractRule(node, source.ruleSearch['coverUrl']?.toString());
+      final intro = _extractRule(node, source.ruleSearch['intro']?.toString());
+      final resolvedBookUrl = _resolveUrl(source.bookSourceUrl, bookUrl);
       results.add(
         BookItem(
-          id: 'src_${source.bookSourceName.hashCode}_$i',
+          id: 'book_${resolvedBookUrl.hashCode}_$title',
           title: title,
           author: author.isEmpty ? '未知作者' : author,
           category: source.bookSourceGroup,
-          intro: '来自书源「${source.bookSourceName}」的在线检索结果',
+          intro: intro,
           sourceName: source.bookSourceName,
           paletteStart: 0xFF334155,
           paletteEnd: 0xFF0F172A,
-          bookUrl: _resolveUrl(source.bookSourceUrl, bookUrl),
-          chapters: const [
-            BookChapter(
-              index: 0,
-              title: '在线章节加载预览',
-              content: '该条目已成功通过 Legado 书源规则解析，在真机 iOS 环境下可继续按 ruleToc 与 ruleContent 抓取目录与正文并直接启用听书。',
-            ),
-          ],
+          bookUrl: resolvedBookUrl.isEmpty ? null : resolvedBookUrl,
+          coverUrl: cover.isEmpty
+              ? null
+              : _resolveUrl(source.bookSourceUrl, cover),
+          chapters: const [],
           isFavorite: false,
         ),
       );
@@ -96,19 +172,159 @@ class BookSourceService {
     return results;
   }
 
-  /// Minimal Legado selector evaluator supporting `@text`, `@html`, `@href`, `@src`, `@textNodes`.
-  String _extractRule(dom.Element root, String? rule) {
-    if (rule == null || rule.trim().isEmpty) return '';
-    final cleaned = rule.split('##').first.trim();
-    final parts = cleaned.split('@');
-    final selector = parts.first.trim();
-    final attr = parts.length > 1 ? parts.last.trim() : 'text';
+  /// Loads TOC (and book info when rules exist) for a searched book.
+  Future<BookItem> fetchBookDetail(
+    LegadoBookSource source,
+    BookItem book,
+  ) async {
+    final bookUrl = book.bookUrl ?? '';
+    if (bookUrl.isEmpty) {
+      throw Exception('这本书没有详情链接，无法加载目录');
+    }
+    var tocUrl = bookUrl;
+    var intro = book.intro;
+    var coverUrl = book.coverUrl;
+    final infoRule = source.ruleBookInfo;
+    if (infoRule.isNotEmpty) {
+      try {
+        final html = await _fetch(source, bookUrl);
+        final doc = html_parser.parse(html);
+        final toc = _extractRule(doc.body ?? doc.documentElement!, infoRule['tocUrl']?.toString());
+        if (toc.isNotEmpty) tocUrl = _resolveUrl(bookUrl, toc);
+        final parsedIntro = _extractRule(
+          doc.body ?? doc.documentElement!,
+          infoRule['intro']?.toString(),
+        );
+        if (parsedIntro.isNotEmpty) intro = parsedIntro;
+        final parsedCover = _extractRule(
+          doc.body ?? doc.documentElement!,
+          infoRule['coverUrl']?.toString(),
+        );
+        if (parsedCover.isNotEmpty) {
+          coverUrl = _resolveUrl(bookUrl, parsedCover);
+        }
+      } catch (_) {
+        // Fall through: many sources put the TOC on the book page itself.
+      }
+    }
+    final tocHtml = await _fetch(source, tocUrl);
+    final doc = html_parser.parse(tocHtml);
+    final listRule = source.ruleToc['chapterList']?.toString() ?? '';
+    if (listRule.isEmpty) {
+      throw Exception('书源「${source.bookSourceName}」缺少 ruleToc.chapterList 规则');
+    }
+    final nodes = _queryAll(doc, listRule);
+    final chapters = <BookChapter>[];
+    for (var i = 0; i < nodes.length; i++) {
+      final node = nodes[i];
+      var name = _extractRule(node, source.ruleToc['chapterName']?.toString());
+      if (name.isEmpty) name = node.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+      var url = _extractRule(node, source.ruleToc['chapterUrl']?.toString());
+      if (url.isEmpty) url = node.attributes['href'] ?? '';
+      if (name.isEmpty || url.isEmpty) continue;
+      chapters.add(
+        BookChapter(
+          index: chapters.length,
+          title: name,
+          content: '',
+          url: _resolveUrl(tocUrl, url),
+        ),
+      );
+    }
+    if (chapters.isEmpty) {
+      throw Exception('没有解析到章节目录，书源规则可能已失效');
+    }
+    return book.copyWith(
+      chapters: chapters,
+      intro: intro,
+      coverUrl: coverUrl,
+    );
+  }
 
+  Future<String> fetchChapterContent(
+    LegadoBookSource source,
+    BookChapter chapter,
+  ) async {
+    final url = chapter.url ?? '';
+    if (url.isEmpty) throw Exception('章节没有链接');
+    final html = await _fetch(source, url);
+    final doc = html_parser.parse(html);
+    final contentRule = source.ruleContent['content']?.toString() ?? '';
+    if (contentRule.isEmpty) {
+      throw Exception('书源「${source.bookSourceName}」缺少 ruleContent.content 规则');
+    }
+    var text = _extractRule(
+      doc.body ?? doc.documentElement!,
+      contentRule,
+      keepBreaks: true,
+    );
+    text = purifyContent(text, source.ruleContent['replaceRegex']?.toString());
+    text = text
+        .split('\n')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .join('\n');
+    if (text.isEmpty) throw Exception('正文解析为空，书源规则可能已失效');
+    return text;
+  }
+
+  List<dom.Element> _queryAll(dom.Document doc, String rule) {
+    for (final alt in rule.split('||')) {
+      final selector = _normalizeSelector(alt.split('##').first.trim());
+      if (selector.isEmpty) continue;
+      try {
+        final nodes = doc.querySelectorAll(selector);
+        if (nodes.isNotEmpty) return nodes;
+      } catch (_) {}
+    }
+    return const [];
+  }
+
+  String _normalizeSelector(String selector) {
+    var s = selector.trim();
+    // Legado shorthand: class.foo / id.foo / tag.foo (space = descendant)
+    s = s.split(' ').map((part) {
+      if (part.startsWith('class.')) return '.${part.substring(6)}';
+      if (part.startsWith('id.')) return '#${part.substring(3)}';
+      if (part.startsWith('tag.')) return part.substring(4);
+      return part;
+    }).join(' ');
+    // Legado index suffix like .item.0 / a!0 — strip trailing index marker.
+    s = s.replaceAll(RegExp(r'[.!]\d+$'), '');
+    return s;
+  }
+
+  String _extractRule(
+    dom.Element root,
+    String? rule, {
+    bool keepBreaks = false,
+  }) {
+    if (rule == null || rule.trim().isEmpty) return '';
+    for (final alt in rule.split('||')) {
+      final value = _extractSingle(root, alt.trim(), keepBreaks: keepBreaks);
+      if (value.isNotEmpty) return value;
+    }
+    return '';
+  }
+
+  String _extractSingle(
+    dom.Element root,
+    String rule, {
+    bool keepBreaks = false,
+  }) {
+    var cleaned = rule;
+    String? replaceRegex;
+    final hashIdx = cleaned.indexOf('##');
+    if (hashIdx != -1) {
+      replaceRegex = cleaned.substring(hashIdx);
+      cleaned = cleaned.substring(0, hashIdx).trim();
+    }
+    if (cleaned.startsWith('@js:') || cleaned.contains('java.')) return '';
+    final parts = cleaned.split('@');
+    final selector = _normalizeSelector(parts.first.trim());
+    final attr = parts.length > 1 ? parts.last.trim() : 'text';
     dom.Element? target;
-    if (selector.isEmpty ||
-        selector == 'text' ||
-        selector == 'href' ||
-        selector == 'html') {
+    if (selector.isEmpty || selector == 'text' || selector == 'href' || selector == 'html') {
       target = root;
     } else {
       try {
@@ -118,29 +334,50 @@ class BookSourceService {
       }
     }
     if (target == null) return '';
+    String value;
     switch (attr) {
       case 'href':
       case 'src':
-        return target.attributes[attr]?.trim() ?? '';
+        value = target.attributes[attr]?.trim() ?? '';
+        break;
       case 'html':
-        return target.innerHtml.trim();
+        value = keepBreaks
+            ? _htmlToText(target)
+            : target.innerHtml.trim();
+        break;
       case 'textNodes':
       case 'text':
       default:
-        return target.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+        value = keepBreaks
+            ? _htmlToText(target)
+            : target.text.replaceAll(RegExp(r'\s+'), ' ').trim();
     }
+    if (replaceRegex != null) value = purifyContent(value, replaceRegex);
+    return value.trim();
   }
 
-  /// Applies Legado `replaceRegex` purification rules (##pattern##replacement).
+  String _htmlToText(dom.Element el) {
+    var html = el.innerHtml;
+    html = html.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n');
+    html = html.replaceAll(RegExp(r'</p\s*>', caseSensitive: false), '\n');
+    final doc = html_parser.parse(html);
+    return doc.body?.text ?? el.text;
+  }
+
   static String purifyContent(String text, String? replaceRegex) {
     var output = text;
     if (replaceRegex != null && replaceRegex.contains('##')) {
       final parts = replaceRegex.split('##');
-      if (parts.length >= 2 && parts[1].isNotEmpty) {
+      // Format: ##pattern##replacement (parts[0] is empty prefix)
+      for (var i = 1; i < parts.length; i += 2) {
+        final pattern = parts[i];
+        if (pattern.isEmpty) continue;
+        final replacement = i + 1 < parts.length ? parts[i + 1] : '';
         try {
-          final pattern = RegExp(parts[1], multiLine: true);
-          final replacement = parts.length >= 3 ? parts[2] : '';
-          output = output.replaceAll(pattern, replacement);
+          output = output.replaceAll(
+            RegExp(pattern, multiLine: true),
+            replacement,
+          );
         } catch (_) {}
       }
     }

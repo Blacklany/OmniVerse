@@ -23,9 +23,32 @@ class _StremioAddonsSheetState extends State<StremioAddonsSheet> {
     super.dispose();
   }
 
+  Future<void> _confirmDelete(StremioAddon addon) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('删除插件「${addon.name}」？'),
+        content: const Text('删除后立即生效，重启也不会回来。默认插件可通过「恢复默认插件」加回。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('删除')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      widget.state.removeStremioAddon(addon.id);
+      if (mounted) setState(() {});
+    }
+  }
+
   Future<void> _installAddon() async {
     final raw = _urlCtrl.text.trim();
-    if (raw.isEmpty) return;
+    if (raw.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请先粘贴插件 manifest 链接')),
+      );
+      return;
+    }
     setState(() => _installing = true);
     try {
       final addon = await widget.state.stremioService.fetchManifest(raw);
@@ -157,7 +180,32 @@ class _StremioAddonsSheetState extends State<StremioAddonsSheet> {
             ),
           ],
         ),
+        const SizedBox(height: 10),
+        const Text(
+          'Cinemeta 提供片库与详情，OpenSubtitles 提供字幕，Torrentio 提供种子流。Torrentio 未配 debrid 时是 infoHash 种子流（可复制 magnet）；在 torrentio.strem.fun/configure 配好 RealDebrid/TorBox 等后，把生成的 manifest 链接粘贴到这里安装，带直链的流就能直接播放。所有插件都可删除，默认插件可一键恢复。',
+          style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.45),
+        ),
         const SizedBox(height: 16),
+        if (widget.state.stremioAddons.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 24),
+            child: Text('还没有插件，粘贴 manifest 链接安装，或恢复默认插件。', style: TextStyle(color: Colors.white60)),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: () {
+              final n = widget.state.restoreDefaultStremioAddons();
+              setState(() {});
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(n > 0 ? '已恢复 $n 个默认插件' : '默认插件都在，无需恢复')),
+              );
+            },
+            icon: const Icon(Icons.restore_rounded, size: 17),
+            label: const Text('恢复默认插件'),
+          ),
+        ),
+        const SizedBox(height: 12),
         ...widget.state.stremioAddons.map(
           (addon) => Card(
             color: const Color(0xFF1D1D24),
@@ -189,6 +237,11 @@ class _StremioAddonsSheetState extends State<StremioAddonsSheet> {
                           widget.state.toggleStremioAddon(addon.id);
                           setState(() {});
                         },
+                      ),
+                      IconButton(
+                        tooltip: '删除插件',
+                        icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                        onPressed: () => _confirmDelete(addon),
                       ),
                     ],
                   ),

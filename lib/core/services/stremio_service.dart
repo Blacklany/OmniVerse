@@ -2,14 +2,14 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/media_models.dart';
 
-/// Client for Stremio Addon Protocol v3
-/// Supports /manifest.json, /catalog/{type}/{id}.json, /meta/{type}/{id}.json,
-/// /stream/{type}/{id}.json, and /subtitles/{type}/{id}.json.
+/// Stremio Addon Protocol v3 client: manifest / catalog / meta / stream.
+/// Failures throw readable errors instead of silently returning empty,
+/// except per-addon stream lookup where one dead addon must not hide others.
 class StremioService {
   StremioService({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
-  static const Duration _timeout = Duration(seconds: 7);
+  static const Duration _timeout = Duration(seconds: 12);
 
   String normalizeManifestUrl(String raw) {
     var url = raw.trim();
@@ -19,86 +19,173 @@ class StremioService {
     if (!url.startsWith('http://') && !url.startsWith('https://')) {
       url = 'https://$url';
     }
-    if (!url.endsWith('/manifest.json')) {
-      url = url.endsWith('/') ? '${url}manifest.json' : '$url/manifest.json';
-    }
-    return url;
+    final uri = Uri.parse(url);
+    if (uri.path.endsWith('/manifest.json')) return url;
+    final path = uri.path.endsWith('/')
+        ? '${uri.path}manifest.json'
+        : '${uri.path}/manifest.json';
+    return uri.replace(path: path).toString();
   }
 
   Future<StremioAddon> fetchManifest(String rawUrl) async {
     final manifestUrl = normalizeManifestUrl(rawUrl);
     final res = await _client.get(Uri.parse(manifestUrl)).timeout(_timeout);
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw Exception('HTTP ${res.statusCode}: 无法读取插件 manifest.json');
+      throw Exception('HTTP ${res.statusCode}：无法读取插件 manifest.json');
     }
-    final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-    final rawResources = (data['resources'] as List?) ?? const [];
-    final resources = rawResources.map((item) {
-      if (item is Map) return item['name']?.toString() ?? '';
-      return item.toString();
-    }).where((e) => e.isNotEmpty).toList();
-
+    final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('不是有效的 Stremio manifest（应为 JSON 对象）');
+    }
+    final data = decoded;
+    final id = data['id']?.toString() ?? '';
+    final name = data['name']?.toString() ?? '';
+    if (id.isEmpty || name.isEmpty) {
+      throw const FormatException('manifest 缺少 id/name，不是有效的 Stremio 插件');
+    }
+    final resources = ((data['resources'] as List?) ?? const [])
+        .map((item) => item is Map ? item['name']?.toString() ?? '' : item.toString())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (resources.isEmpty) {
+      throw const FormatException('manifest 没有声明 resources，无法使用');
+    }
     final types =
         (data['types'] as List?)?.map((e) => e.toString()).toList() ??
         const ['movie', 'series'];
-
+    final catalogs = ((data['catalogs'] as List?) ?? const [])
+        .whereType<Map>()
+        .map(
+          (m) => {
+            'type': m['type']?.toString() ?? 'movie',
+            'id': m['id']?.toString() ?? 'top',
+            'name': m['name']?.toString() ?? '',
+          },
+        )
+        .toList();
     return StremioAddon(
-      id: data['id']?.toString() ?? 'stremio_${DateTime.now().millisecondsSinceEpoch}',
-      name: data['name']?.toString() ?? '未命名 Stremio 插件',
+      id: id,
+      name: name,
       version: data['version']?.toString() ?? '1.0.0',
       manifestUrl: manifestUrl,
-      description: data['description']?.toString() ?? '通过 Stremio 协议加载的远程插件',
-      resources: resources.isEmpty ? const ['catalog', 'stream'] : resources,
+      description: data['description']?.toString() ?? '',
+      resources: resources,
       types: types,
+      catalogs: catalogs,
     );
+  }
+
+  String _catalogIdFor(StremioAddon addon, String type, String? explicit) {
+    if (explicit != null) return explicit;
+    for (final c in addon.catalogs) {
+      if (c['type'] == type) return c['id'] ?? 'top';
+    }
+    return 'top';
   }
 
   Future<List<MediaTitle>> fetchCatalog(
     StremioAddon addon, {
     String type = 'movie',
-    String catalogId = 'top',
+    String? catalogId,
     String? search,
   }) async {
+    final id = _catalogIdFor(addon, type, catalogId);
     final path = (search != null && search.trim().isNotEmpty)
-        ? '/catalog/$type/$catalogId/search=${Uri.encodeComponent(search.trim())}.json'
-        : '/catalog/$type/$catalogId.json';
-    final uri = Uri.parse('${addon.baseUrl}$path');
-    final res = await _client.get(uri).timeout(_timeout);
-    if (res.statusCode < 200 || res.statusCode >= 300) return const [];
-
+        ? '/catalog/$type/$id/search=${Uri.encodeComponent(search.trim())}.json'
+        : '/catalog/$type/$id.json';
+    final res = await _client
+        .get(Uri.parse('${addon.baseUrl}$path'))
+        .timeout(_timeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('${addon.name} 片库请求失败：HTTP ${res.statusCode}');
+    }
     final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-    final metas = (data['metas'] as List?)?.whereType<Map<String, dynamic>>() ??
-        const [];
+    final metas =
+        (data['metas'] as List?)?.whereType<Map<String, dynamic>>() ?? const [];
+    return metas.take(60).map((m) => _metaToTitle(m, type, addon.name)).toList();
+  }
 
-    return metas.take(18).toList().asMap().entries.map((entry) {
-      final m = entry.value;
-      final yearRaw = m['year']?.toString() ?? m['releaseInfo']?.toString() ?? '2025';
-      final yearMatch = RegExp(r'\d{4}').firstMatch(yearRaw);
-      final parsedYear = int.tryParse(yearMatch?.group(0) ?? '') ?? 2025;
-      final imdbRating = double.tryParse(m['imdbRating']?.toString() ?? '') ?? 7.8;
-      final genres =
-          (m['genres'] as List?)?.map((e) => e.toString()).toList() ??
-          const ['精选'];
+  MediaTitle _metaToTitle(Map<String, dynamic> m, String type, String addonName) {
+    final yearRaw = m['year']?.toString() ?? m['releaseInfo']?.toString() ?? '';
+    final yearMatch = RegExp(r'\d{4}').firstMatch(yearRaw);
+    final itemType = m['type']?.toString() ?? type;
+    return MediaTitle(
+      id: m['id']?.toString() ?? '',
+      title: m['name']?.toString() ?? '未命名影片',
+      originalTitle: m['name']?.toString() ?? '',
+      type: itemType,
+      year: int.tryParse(yearMatch?.group(0) ?? '') ?? 0,
+      rating: double.tryParse(m['imdbRating']?.toString() ?? '') ?? 0,
+      durationLabel: m['runtime']?.toString() ?? '',
+      genres: (m['genres'] as List?)?.map((e) => e.toString()).toList() ?? const [],
+      description: m['description']?.toString() ?? '',
+      paletteStart: 0xFF1F2937,
+      paletteEnd: 0xFF09090B,
+      accentHex: 0xFFE50914,
+      posterUrl: m['poster']?.toString(),
+      backdropUrl: m['background']?.toString(),
+      isSeries: itemType == 'series',
+      sourceAddon: addonName,
+    );
+  }
 
-      return MediaTitle(
-        id: m['id']?.toString() ?? 'meta_${entry.key}',
-        title: m['name']?.toString() ?? '未命名影片',
-        originalTitle: m['name']?.toString() ?? '',
-        type: m['type']?.toString() ?? type,
-        year: parsedYear,
-        rating: imdbRating,
-        durationLabel: m['runtime']?.toString() ?? 'HD',
-        genres: genres,
-        description: m['description']?.toString() ?? '来自 ${addon.name} 的影片条目',
-        paletteStart: entry.key.isEven ? 0xFF1F2937 : 0xFF31102F,
-        paletteEnd: 0xFF09090B,
-        accentHex: 0xFFE50914,
-        posterUrl: m['poster']?.toString(),
-        backdropUrl: m['background']?.toString(),
-        isSeries: (m['type']?.toString() ?? type) == 'series',
-        sourceAddon: addon.name,
-      );
-    }).toList();
+  /// Full meta (description/cast/episodes) from a meta-capable addon.
+  Future<MediaTitle?> fetchMeta(
+    List<StremioAddon> addons,
+    MediaTitle base,
+  ) async {
+    for (final addon in addons.where(
+      (a) => a.enabled && a.resources.contains('meta'),
+    )) {
+      try {
+        final uri = Uri.parse(
+          '${addon.baseUrl}/meta/${base.type}/${Uri.encodeComponent(base.id)}.json',
+        );
+        final res = await _client.get(uri).timeout(_timeout);
+        if (res.statusCode != 200) continue;
+        final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        final meta = data['meta'];
+        if (meta is! Map<String, dynamic>) continue;
+        final videos = (meta['videos'] as List?)?.whereType<Map>() ?? const [];
+        final episodes = <StremioEpisode>[];
+        for (final v in videos) {
+          final season = (v['season'] as num?)?.toInt() ?? 0;
+          final episode = (v['episode'] as num?)?.toInt() ?? 0;
+          if (season == 0 && episode == 0) continue;
+          episodes.add(
+            StremioEpisode(
+              id: v['id']?.toString() ?? '${base.id}:$season:$episode',
+              season: season,
+              episode: episode,
+              title: v['title']?.toString() ?? v['name']?.toString() ?? '第 $episode 集',
+              overview: v['overview']?.toString() ?? '',
+            ),
+          );
+        }
+        episodes.sort((a, b) {
+          final s = a.season.compareTo(b.season);
+          return s != 0 ? s : a.episode.compareTo(b.episode);
+        });
+        return base.copyWith(
+          description: meta['description']?.toString() ?? base.description,
+          genres:
+              (meta['genres'] as List?)?.map((e) => e.toString()).toList() ??
+              base.genres,
+          cast:
+              (meta['cast'] as List?)?.map((e) => e.toString()).toList() ??
+              base.cast,
+          director: (meta['director'] as List?)?.join(' / ') ?? base.director,
+          rating: double.tryParse(meta['imdbRating']?.toString() ?? '') ?? base.rating,
+          durationLabel: meta['runtime']?.toString() ?? base.durationLabel,
+          posterUrl: meta['poster']?.toString(),
+          backdropUrl: meta['background']?.toString(),
+          episodes: episodes,
+        );
+      } catch (_) {
+        continue;
+      }
+    }
+    return null;
   }
 
   Future<List<StremioStream>> fetchStreams(
@@ -109,28 +196,36 @@ class StremioService {
     final results = <StremioStream>[];
     for (final addon in addons) {
       if (!addon.enabled || !addon.resources.contains('stream')) continue;
-      if (addon.manifestUrl.contains('.local')) continue;
       try {
-        final uri = Uri.parse('${addon.baseUrl}/stream/$type/$id.json');
+        final uri = Uri.parse(
+          '${addon.baseUrl}/stream/$type/${Uri.encodeComponent(id)}.json',
+        );
         final res = await _client.get(uri).timeout(_timeout);
         if (res.statusCode != 200) continue;
-        final data =
-            jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
         final streams =
-            (data['streams'] as List?)
-                ?.whereType<Map<String, dynamic>>()
-                .toList() ??
+            (data['streams'] as List?)?.whereType<Map<String, dynamic>>().toList() ??
             const <Map<String, dynamic>>[];
         for (var i = 0; i < streams.length; i++) {
           final s = streams[i];
-          final title = s['title']?.toString() ?? s['description']?.toString() ?? '播放流';
+          final title =
+              s['title']?.toString() ?? s['description']?.toString() ?? '播放流';
           final name = s['name']?.toString() ?? addon.name;
           final directUrl = s['url']?.toString();
-          final quality = RegExp(r'(4K|2160p|1080p|720p)', caseSensitive: false)
+          final quality =
+              RegExp(r'(4K|2160p|1080p|720p)', caseSensitive: false)
                   .firstMatch('$name $title')
                   ?.group(1)
                   ?.toUpperCase() ??
               'HD';
+          final infoHash = s['infoHash']?.toString();
+          final sizeMatch = RegExp(
+            r'(\d+(?:\.\d+)?\s*(?:GB|MB))',
+            caseSensitive: false,
+          ).firstMatch(title);
+          final seedMatch = RegExp(r'👤\s*(\d+)').firstMatch(title) ??
+              RegExp(r'(\d+)\s*(?:seeders|做种)', caseSensitive: false)
+                  .firstMatch(title);
           results.add(
             StremioStream(
               id: '${addon.id}_$i',
@@ -141,17 +236,28 @@ class StremioService {
               codec: title.contains('HEVC') || title.contains('265')
                   ? 'HEVC'
                   : 'H.264',
-              isHdr: title.toUpperCase().contains('HDR') ||
+              isHdr:
+                  title.toUpperCase().contains('HDR') ||
                   title.toUpperCase().contains('DV'),
               addonName: addon.name,
               isDirect: directUrl != null && directUrl.startsWith('http'),
+              sizeLabel: sizeMatch?.group(1)?.toUpperCase() ?? '',
+              infoHash: (infoHash == null || infoHash.isEmpty) ? null : infoHash,
+              fileIdx: (s['fileIdx'] as num?)?.toInt(),
+              sources: (s['sources'] as List?)
+                      ?.map((e) => e.toString())
+                      .toList() ??
+                  const [],
+              seeders: int.tryParse(seedMatch?.group(1) ?? ''),
             ),
           );
         }
       } catch (_) {
-        // Ignore unreachable addon and keep resolving remaining ones.
+        continue;
       }
     }
+    // Direct-playable streams first.
+    results.sort((a, b) => (b.isDirect ? 1 : 0).compareTo(a.isDirect ? 1 : 0));
     return results;
   }
 }

@@ -27,21 +27,35 @@ class _PlaylistImportSheetState extends State<PlaylistImportSheet> {
 
   Future<void> _parseAndMatch() async {
     final text = _inputCtrl.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请先粘贴歌单链接或歌单文本')),
+      );
+      return;
+    }
     setState(() => _parsing = true);
-    final (platform, name, rawItems) =
-        await widget.state.playlistImportService.parseInput(text);
-    final matched = widget.state.playlistImportService.matchTracks(
-      rawItems,
-      widget.state.tracks,
-    );
-    if (!mounted) return;
-    setState(() {
-      _parsing = false;
-      _detectedPlatform = platform;
-      _playlistName = name;
-      _candidates = matched;
-    });
+    try {
+      final (platform, name, rawItems) =
+          await widget.state.playlistImportService.parseInput(text);
+      final matched = await widget.state.playlistImportService.matchOnline(
+        rawItems,
+        kuwoEnabled: widget.state.kuwoEnabled,
+        neteaseEnabled: widget.state.neteaseEnabled,
+      );
+      if (!mounted) return;
+      setState(() {
+        _parsing = false;
+        _detectedPlatform = platform;
+        _playlistName = name;
+        _candidates = matched;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _parsing = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$e'), duration: const Duration(seconds: 6)),
+      );
+    }
   }
 
   void _confirmImport() {
@@ -55,12 +69,12 @@ class _PlaylistImportSheetState extends State<PlaylistImportSheet> {
         title: c.rawTitle,
         artist: c.rawArtist,
         album: c.album.isEmpty ? _playlistName : c.album,
-        durationSeconds: 215,
+        durationSeconds: 0,
         paletteStart: _detectedPlatform?.colorHex ?? 0xFF334155,
         paletteEnd: 0xFF0F172A,
-        sourcePluginName: '跨平台匹配导入',
-        codec: 'FLAC',
-        bitrateLabel: '待插件解析无损',
+        sourcePluginName: '导入歌单',
+        codec: 'MP3',
+        bitrateLabel: '播放时匹配酷我/网易云',
       );
     }).toList();
 
@@ -70,7 +84,7 @@ class _PlaylistImportSheetState extends State<PlaylistImportSheet> {
         id: 'pl_imp_${DateTime.now().millisecondsSinceEpoch}',
         title: _playlistName,
         subtitle:
-            '来自 ${platform.label} · 匹配 ${importedTracks.length} 首',
+            '来自 ${platform.label} · ${importedTracks.length} 首',
         creator: '跨平台导入',
         paletteStart: platform.colorHex,
         paletteEnd: 0xFF0F172A,
@@ -119,7 +133,7 @@ class _PlaylistImportSheetState extends State<PlaylistImportSheet> {
                     style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
                   ),
                   Text(
-                    '支持分享链接、口令文本、M3U8、CSV、JSON 一键解析并自动匹配无损源',
+                    '网易云公开歌单链接可直接导入；其他平台请粘贴歌单文本/M3U/CSV/JSON，导入后自动匹配酷我/网易云播放',
                     style: TextStyle(fontSize: 11.5, color: Colors.white60),
                   ),
                 ],
@@ -151,10 +165,7 @@ class _PlaylistImportSheetState extends State<PlaylistImportSheet> {
                       side: BorderSide(
                         color: Color(p.colorHex).withValues(alpha: 0.55),
                       ),
-                      onPressed: () {
-                        _inputCtrl.text = 'https://${p.domainHint}/playlist/demo-2026';
-                        setState(() => _detectedPlatform = p);
-                      },
+                      onPressed: () => setState(() => _detectedPlatform = p),
                     );
                   }).toList(),
                 ),
@@ -164,7 +175,7 @@ class _PlaylistImportSheetState extends State<PlaylistImportSheet> {
                   maxLines: 4,
                   decoration: InputDecoration(
                     hintText:
-                        '粘贴 QQ音乐 / 网易云 / Tidal / Spotify / 酷我 / 酷狗 / Apple Music / YouTube Music / 波点 / 汽水音乐 歌单链接，或每行粘贴 "歌名 - 歌手"…',
+                        '粘贴网易云公开歌单链接，或每行「歌名 - 歌手」的歌单文本 / M3U / CSV / JSON…',
                     filled: true,
                     fillColor: const Color(0xFF1F1F28),
                     border: OutlineInputBorder(
@@ -192,18 +203,10 @@ class _PlaylistImportSheetState extends State<PlaylistImportSheet> {
                               )
                             : const Icon(Icons.auto_fix_high_rounded),
                         label: const Text(
-                          '智能识别并匹配无损曲源',
+                          '解析并匹配酷我/网易云',
                           style: TextStyle(fontWeight: FontWeight.w800),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton(
-                      onPressed: () {
-                        _inputCtrl.text =
-                            '星海漫游 (Neon Drift) - 林屿\nVelvet Horizon - Aria Chen\n雨季来信 - 周夏';
-                      },
-                      child: const Text('示例文本'),
                     ),
                   ],
                 ),
@@ -234,7 +237,6 @@ class _PlaylistImportSheetState extends State<PlaylistImportSheet> {
                   ..._candidates.asMap().entries.map((entry) {
                     final i = entry.key;
                     final c = entry.value;
-                    final pct = (c.confidence * 100).round();
                     return CheckboxListTile(
                       value: c.selected,
                       activeColor: tokens.accent,
@@ -248,8 +250,8 @@ class _PlaylistImportSheetState extends State<PlaylistImportSheet> {
                       ),
                       subtitle: Text(
                         c.matchedTrack != null
-                            ? '${c.rawArtist}  →  匹配 ${c.matchedTrack!.sourcePluginName} ($pct%)'
-                            : '${c.rawArtist}  ·  导入后通过插件实时检索',
+                            ? '${c.rawArtist}  →  已匹配${c.matchedTrack!.sourcePluginName}'
+                            : '${c.rawArtist}  ·  未匹配到，播放时会再试酷我/网易云',
                         style: TextStyle(
                           fontSize: 11.5,
                           color: c.matchedTrack != null

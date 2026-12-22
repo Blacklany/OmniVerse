@@ -1,34 +1,193 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../data/seed_data.dart';
+import '../data/app_defaults.dart';
 import '../models/media_models.dart';
 import 'book_source_service.dart';
 import 'iptv_service.dart';
 import 'music_plugin_service.dart';
+import 'music_source_service.dart';
 import 'playlist_import_service.dart';
 import 'stremio_service.dart';
 import 'subtitle_service.dart';
 import 'tts_service.dart';
 
+/// Seed/demo identifiers shipped in v1.0.0; migration strips them from
+/// persisted data while keeping anything the user added themselves.
+class SeedMigration {
+  static const seedAddonIds = {'com.omniverse.publicdomain'};
+  static const seedPluginIds = {
+    'com.eclipse.hifi.demo',
+    'org.spotiflac.ext.registry',
+    'com.8spine.navidrome',
+  };
+  static const seedPlaylistIds = {'pl_daily', 'pl_apple', 'pl_tidal', 'pl_cn'};
+  static const seedTrackIds = {'trk_1', 'trk_2', 'trk_3', 'trk_4', 'trk_5', 'trk_6'};
+  static const seedSubtitleIds = {'zimuku', 'subhd'};
+  static bool isFakeUrl(String url) =>
+      url.contains('.local') ||
+      url.contains('.invalid') ||
+      url.contains('example.com') ||
+      url.contains('example.local') ||
+      url.startsWith('builtin://omniverse');
+
+  /// [restoreDefaults] is true only for first install / v1 migration.
+  /// After that, a default addon the user deleted must stay deleted
+  /// across restarts; the UI offers an explicit restore action instead.
+  static List<StremioAddon> cleanAddons(
+    List<StremioAddon> input, {
+    bool restoreDefaults = true,
+  }) {
+    final kept = input
+        .where((a) => !seedAddonIds.contains(a.id) && !isFakeUrl(a.manifestUrl))
+        .toList();
+    if (restoreDefaults) {
+      for (final d in AppDefaults.defaultStremioAddons()) {
+        if (!kept.any((a) => a.id == d.id)) kept.add(d);
+      }
+    }
+    return kept;
+  }
+
+  static List<MusicPlugin> cleanPlugins(
+    List<MusicPlugin> input, {
+    bool restoreDefaults = true,
+  }) {
+    final kept = input
+        .where(
+          (p) =>
+              !seedPluginIds.contains(p.id) &&
+              !(isFakeUrl(p.url) && !p.url.startsWith('builtin://')),
+        )
+        .toList();
+    for (final d in AppDefaults.defaultMusicPlugins()) {
+      final i = kept.indexWhere((p) => p.id == d.id);
+      if (i == -1) {
+        if (restoreDefaults) kept.add(d);
+      } else {
+        // Refresh builtin definition, keep the user's on/off choice.
+        kept[i] = d.copyWith(enabled: kept[i].enabled);
+      }
+    }
+    kept.sort((a, b) => a.priority.compareTo(b.priority));
+    return kept;
+  }
+
+  static List<MusicPlaylist> cleanPlaylists(List<MusicPlaylist> input) {
+    return input
+        .where((p) => !seedPlaylistIds.contains(p.id))
+        .map(
+          (p) => MusicPlaylist(
+            id: p.id,
+            title: p.title,
+            subtitle: p.subtitle,
+            creator: p.creator,
+            paletteStart: p.paletteStart,
+            paletteEnd: p.paletteEnd,
+            tracks: p.tracks
+                .where((t) => !seedTrackIds.contains(t.id))
+                .toList(),
+            originPlatform: p.originPlatform,
+            importedAt: p.importedAt,
+          ),
+        )
+        .toList();
+  }
+
+  static List<SubtitleProvider> cleanSubtitleProviders(
+    List<SubtitleProvider> input,
+  ) {
+    final kept = input.where((p) => !seedSubtitleIds.contains(p.id)).toList();
+    for (final d in AppDefaults.defaultSubtitleProviders()) {
+      final i = kept.indexWhere((p) => p.id == d.id);
+      if (i == -1) {
+        kept.add(d);
+      } else {
+        kept[i] = SubtitleProvider(
+          id: d.id,
+          name: d.name,
+          type: d.type,
+          endpoint: d.endpoint,
+          description: d.description,
+          languages: d.languages,
+          enabled: kept[i].enabled,
+          requiresKey: d.requiresKey,
+          apiKey: kept[i].apiKey,
+          priority: d.priority,
+        );
+      }
+    }
+    kept.sort((a, b) => a.priority.compareTo(b.priority));
+    return kept;
+  }
+
+  static List<LegadoBookSource> cleanBookSources(List<LegadoBookSource> input) =>
+      input
+          .where(
+            (s) =>
+                !isFakeUrl(s.bookSourceUrl) &&
+                !s.bookSourceUrl.startsWith('local://'),
+          )
+          .toList();
+
+  static List<BookItem> cleanBooks(List<BookItem> input) =>
+      input.where((b) => !{'bk_1', 'bk_2', 'bk_3'}.contains(b.id)).toList();
+
+  static List<IptvChannel> cleanChannels(List<IptvChannel> input) => input
+      .where((c) => !c.id.startsWith('ch_') && !isFakeUrl(c.streamUrl))
+      .toList();
+
+  static List<IptvPlaylistSource> cleanIptvSources(
+    List<IptvPlaylistSource> input,
+  ) => input.where((s) => s.id != 'iptv_demo_builtin' && !isFakeUrl(s.url)).toList();
+
+  static List<HistoryItem> cleanHistory(List<HistoryItem> input) => input
+      .where(
+        (h) => !{
+          'tt2285752',
+          'trk_1',
+          'bk_1',
+          'ch_4k_demo',
+        }.contains(h.id),
+      )
+      .toList();
+}
+
 class AppState extends ChangeNotifier {
-  AppState() {
+  AppState({
+    BuiltinMusicService? musicService,
+    MusicPluginService? pluginService,
+    StremioService? stremio,
+    http.Client? httpClient,
+  }) : musicSourceService = musicService ?? BuiltinMusicService(),
+       musicPluginService = pluginService ?? MusicPluginService(),
+       stremioService = stremio ?? StremioService(),
+       _http = httpClient ?? http.Client() {
     _initDefaults();
   }
 
-  final StremioService stremioService = StremioService();
+  final StremioService stremioService;
   final SubtitleService subtitleService = SubtitleService();
-  final MusicPluginService musicPluginService = MusicPluginService();
+  final MusicPluginService musicPluginService;
+  final BuiltinMusicService musicSourceService;
   final PlaylistImportService playlistImportService = PlaylistImportService();
   final BookSourceService bookSourceService = BookSourceService();
   final TtsService ttsService = TtsService();
   final IptvService iptvService = IptvService();
+  final http.Client _http;
 
   AudioPlayer? _audioPlayer;
-  Timer? _audioSimTimer;
+  StreamSubscription<Duration>? _posSub;
+  StreamSubscription<Duration?>? _durSub;
+  StreamSubscription<PlayerState>? _stateSub;
   Timer? _sleepTimer;
+  int _playGeneration = 0;
+  bool _fallbackTried = false;
+  int _musicSecondsAccum = 0;
+  int _videoSecondsAccum = 0;
 
   // Navigation & global theme
   AppSection currentSection = AppSection.movies;
@@ -37,40 +196,44 @@ class AppState extends ChangeNotifier {
   double readerFontSize = 18.0;
   double readerLineHeight = 1.75;
   bool readerAutoScroll = false;
-  bool danmakuEnabled = true;
 
-  // Data collections
+  // Data collections (empty until the user adds / catalog loads)
   late List<StremioAddon> stremioAddons;
   late List<SubtitleProvider> subtitleProviders;
   SubtitleStyleConfig subtitleStyle = const SubtitleStyleConfig();
-  late List<MediaTitle> mediaCatalog;
-  final Set<String> movieWatchlist = {'tt2285752', 'tt1727587'};
+  List<MediaTitle> mediaCatalog = [];
+  bool isLoadingCatalog = false;
+  String? catalogError;
+  final Set<String> movieWatchlist = {};
 
   late List<MusicPlugin> musicPlugins;
-  late List<MusicTrack> tracks;
+  List<MusicTrack> tracks = []; // current queue
   late List<MusicPlaylist> playlists;
-  final Set<String> likedTrackIds = {'trk_1', 'trk_2'};
+  final Set<String> likedTrackIds = {};
 
-  late List<LegadoBookSource> bookSources;
-  late List<BookItem> books;
+  List<LegadoBookSource> bookSources = [];
+  List<BookItem> books = [];
   TtsConfig ttsConfig = const TtsConfig();
 
-  late List<IptvPlaylistSource> iptvSources;
-  late List<IptvChannel> iptvChannels;
+  List<IptvPlaylistSource> iptvSources = [];
+  List<IptvChannel> iptvChannels = [];
 
-  late List<HistoryItem> history;
-  late List<DownloadTask> downloads;
+  List<HistoryItem> history = [];
+  List<DownloadTask> downloads = [];
 
   // Audio playback state
   MusicTrack? activeTrack;
   bool isMusicPlaying = false;
+  bool isResolvingTrack = false;
+  String? musicError;
   Duration musicPosition = Duration.zero;
-  Duration musicDuration = const Duration(seconds: 226);
+  Duration musicDuration = Duration.zero;
   bool musicShuffle = false;
   bool musicRepeat = false;
   double musicSpeed = 1.0;
   int selectedEqPresetIndex = 0;
-  List<double> eqBands = List<double>.from(SeedData.eqPresets.first.bands);
+  List<double> eqBands = List<double>.from(AppDefaults.eqPresets.first.bands);
+  List<MusicLyricLine> currentLyrics = const [];
 
   // Audiobook / TTS state
   BookItem? activeListeningBook;
@@ -79,74 +242,42 @@ class AppState extends ChangeNotifier {
   bool isAudiobookPlaying = false;
   List<String> availableVoices = const [];
 
-  // Sleep Timer
   int sleepTimerRemainingSeconds = 0;
   bool get hasSleepTimer => sleepTimerRemainingSeconds > 0;
 
-  // Stats (8SPINE Rewind inspired)
-  int totalMusicMinutes = 1842;
-  int totalVideoHours = 64;
-  int totalChaptersRead = 128;
+  // Real accumulated stats, start at zero.
+  int totalMusicMinutes = 0;
+  int totalVideoHours = 0;
+  int totalChaptersRead = 0;
 
-  // WebDAV config
   String webDavUrl = '';
   String webDavUser = '';
 
+  bool get kuwoEnabled => musicPlugins.any(
+    (p) => p.id == AppDefaults.kuwoPluginId && p.enabled,
+  );
+  bool get neteaseEnabled => musicPlugins.any(
+    (p) => p.id == AppDefaults.neteasePluginId && p.enabled,
+  );
+
   void _initDefaults() {
-    stremioAddons = List.of(SeedData.defaultStremioAddons());
-    subtitleProviders = List.of(SeedData.defaultSubtitleProviders());
-    mediaCatalog = List.of(SeedData.defaultMediaCatalog());
-    musicPlugins = List.of(SeedData.defaultMusicPlugins());
-    tracks = List.of(SeedData.defaultTracks());
-    playlists = List.of(SeedData.defaultPlaylists());
-    bookSources = List.of(SeedData.defaultBookSources());
-    books = List.of(SeedData.defaultBooks());
-    iptvSources = List.of(SeedData.defaultIptvSources());
-    iptvChannels = List.of(SeedData.defaultIptvChannels());
-    downloads = List.of(SeedData.defaultDownloads());
-    activeTrack = tracks.first;
-    history = [
-      HistoryItem(
-        id: 'tt2285752',
-        section: AppSection.movies,
-        title: '钢铁之泪 · Tears of Steel',
-        subtitle: '继续观看 · 34% · 4K HDR',
-        progress: 0.34,
-        paletteStart: 0xFF1F2937,
-        paletteEnd: 0xFF7F1D1D,
-        updatedAt: DateTime.now().subtract(const Duration(hours: 2)),
-      ),
-      HistoryItem(
-        id: 'trk_1',
-        section: AppSection.music,
-        title: '星海漫游 (Neon Drift)',
-        subtitle: '林屿 · 24-bit/96kHz FLAC',
-        progress: 0.58,
-        paletteStart: 0xFF0F766E,
-        paletteEnd: 0xFF0F172A,
-        updatedAt: DateTime.now().subtract(const Duration(minutes: 45)),
-      ),
-      HistoryItem(
-        id: 'bk_1',
-        section: AppSection.novels,
-        title: '星海灯塔守望者',
-        subtitle: '第一章 · 雾霭中的蓝灯',
-        progress: 0.33,
-        paletteStart: 0xFF1E3A8A,
-        paletteEnd: 0xFF0F172A,
-        updatedAt: DateTime.now().subtract(const Duration(hours: 5)),
-      ),
-      HistoryItem(
-        id: 'ch_4k_demo',
-        section: AppSection.iptv,
-        title: '4K HDR 超清演示台',
-        subtitle: 'LIVE · 32ms 低延迟',
-        progress: 1.0,
-        paletteStart: 0xFF0284C7,
-        paletteEnd: 0xFF0F172A,
-        updatedAt: DateTime.now().subtract(const Duration(days: 1)),
-      ),
-    ];
+    stremioAddons = AppDefaults.defaultStremioAddons();
+    subtitleProviders = AppDefaults.defaultSubtitleProviders();
+    musicPlugins = AppDefaults.defaultMusicPlugins();
+    playlists = [];
+  }
+
+  List<T> _decodeList<T>(
+    String? raw,
+    T Function(Map<String, dynamic>) fromJson,
+  ) {
+    if (raw == null) return [];
+    try {
+      final list = jsonDecode(raw) as List;
+      return list.whereType<Map<String, dynamic>>().map(fromJson).toList();
+    } catch (_) {
+      return [];
+    }
   }
 
   Future<void> hydrate() async {
@@ -160,54 +291,67 @@ class AppState extends ChangeNotifier {
         readerTheme = ReaderThemeMode.values[readerIdx];
       }
       readerFontSize = prefs.getDouble('reader_font_size') ?? 18.0;
-      danmakuEnabled = prefs.getBool('danmaku_enabled') ?? true;
+      readerLineHeight = prefs.getDouble('reader_line_height') ?? 1.75;
       webDavUrl = prefs.getString('webdav_url') ?? '';
       webDavUser = prefs.getString('webdav_user') ?? '';
+      await prefs.remove('danmaku_enabled');
 
-      final savedStremio = prefs.getString('stremio_addons');
-      if (savedStremio != null) {
-        final list = jsonDecode(savedStremio) as List;
-        stremioAddons = list
-            .whereType<Map<String, dynamic>>()
-            .map(StremioAddon.fromJson)
-            .toList();
-      }
-      final savedPlugins = prefs.getString('music_plugins');
-      if (savedPlugins != null) {
-        final list = jsonDecode(savedPlugins) as List;
-        musicPlugins = list
-            .whereType<Map<String, dynamic>>()
-            .map(MusicPlugin.fromJson)
-            .toList();
-      }
-      final savedPlaylists = prefs.getString('music_playlists');
-      if (savedPlaylists != null) {
-        final list = jsonDecode(savedPlaylists) as List;
-        playlists = list
-            .whereType<Map<String, dynamic>>()
-            .map(MusicPlaylist.fromJson)
-            .toList();
-      }
-      final savedSources = prefs.getString('book_sources');
-      if (savedSources != null) {
-        final list = jsonDecode(savedSources) as List;
-        bookSources = list
-            .whereType<Map<String, dynamic>>()
-            .map(LegadoBookSource.fromJson)
-            .toList();
-      }
-      final savedSubs = prefs.getString('subtitle_providers');
-      if (savedSubs != null) {
-        final list = jsonDecode(savedSubs) as List;
-        subtitleProviders = list
-            .whereType<Map<String, dynamic>>()
-            .map(SubtitleProvider.fromJson)
-            .toList();
-      }
+      // data_version < 2 means v1.0.0 seed data may be present: clean it
+      // and (re)add real defaults once. From v2 on, deletions of default
+      // plugins/sources are user choices and must survive restarts.
+      final isMigration = (prefs.getInt('data_version') ?? 0) < 2;
+      stremioAddons = SeedMigration.cleanAddons(
+        _decodeList(prefs.getString('stremio_addons'), StremioAddon.fromJson),
+        restoreDefaults: isMigration,
+      );
+      musicPlugins = SeedMigration.cleanPlugins(
+        _decodeList(prefs.getString('music_plugins'), MusicPlugin.fromJson),
+        restoreDefaults: isMigration,
+      );
+      playlists = SeedMigration.cleanPlaylists(
+        _decodeList(prefs.getString('music_playlists'), MusicPlaylist.fromJson),
+      );
+      bookSources = SeedMigration.cleanBookSources(
+        _decodeList(prefs.getString('book_sources'), LegadoBookSource.fromJson),
+      );
+      books = SeedMigration.cleanBooks(
+        _decodeList(prefs.getString('books'), BookItem.fromJson),
+      );
+      subtitleProviders = SeedMigration.cleanSubtitleProviders(
+        _decodeList(
+          prefs.getString('subtitle_providers'),
+          SubtitleProvider.fromJson,
+        ),
+      );
+      iptvSources = SeedMigration.cleanIptvSources(
+        _decodeList(prefs.getString('iptv_sources'), IptvPlaylistSource.fromJson),
+      );
+      iptvChannels = SeedMigration.cleanChannels(
+        _decodeList(prefs.getString('iptv_channels'), IptvChannel.fromJson),
+      );
+      history = SeedMigration.cleanHistory(
+        _decodeList(prefs.getString('history'), HistoryItem.fromJson),
+      );
+      likedTrackIds
+        ..clear()
+        ..addAll(
+          (prefs.getStringList('liked_tracks') ?? const []).where(
+            (id) => !SeedMigration.seedTrackIds.contains(id),
+          ),
+        );
+      movieWatchlist
+        ..clear()
+        ..addAll(prefs.getStringList('movie_watchlist') ?? const []);
+      totalMusicMinutes = prefs.getInt('stat_music_minutes') ?? 0;
+      totalVideoHours = prefs.getInt('stat_video_hours') ?? 0;
+      totalChaptersRead = prefs.getInt('stat_chapters') ?? 0;
+      await prefs.setInt('data_version', 2);
+      await _persist();
     } catch (_) {}
 
     availableVoices = await ttsService.fetchVoices();
     notifyListeners();
+    unawaited(loadMovieCatalog());
   }
 
   Future<void> _persist() async {
@@ -216,7 +360,7 @@ class AppState extends ChangeNotifier {
       await prefs.setString('music_ui_style', musicUiStyle.id);
       await prefs.setInt('reader_theme', readerTheme.index);
       await prefs.setDouble('reader_font_size', readerFontSize);
-      await prefs.setBool('danmaku_enabled', danmakuEnabled);
+      await prefs.setDouble('reader_line_height', readerLineHeight);
       await prefs.setString('webdav_url', webDavUrl);
       await prefs.setString('webdav_user', webDavUser);
       await prefs.setString(
@@ -236,9 +380,30 @@ class AppState extends ChangeNotifier {
         jsonEncode(bookSources.map((e) => e.toJson()).toList()),
       );
       await prefs.setString(
+        'books',
+        jsonEncode(books.map((e) => e.toJson()).toList()),
+      );
+      await prefs.setString(
         'subtitle_providers',
         jsonEncode(subtitleProviders.map((e) => e.toJson()).toList()),
       );
+      await prefs.setString(
+        'iptv_sources',
+        jsonEncode(iptvSources.map((e) => e.toJson()).toList()),
+      );
+      await prefs.setString(
+        'iptv_channels',
+        jsonEncode(iptvChannels.map((e) => e.toJson()).toList()),
+      );
+      await prefs.setString(
+        'history',
+        jsonEncode(history.map((e) => e.toJson()).toList()),
+      );
+      await prefs.setStringList('liked_tracks', likedTrackIds.toList());
+      await prefs.setStringList('movie_watchlist', movieWatchlist.toList());
+      await prefs.setInt('stat_music_minutes', totalMusicMinutes);
+      await prefs.setInt('stat_video_hours', totalVideoHours);
+      await prefs.setInt('stat_chapters', totalChaptersRead);
     } catch (_) {}
   }
 
@@ -269,6 +434,7 @@ class AppState extends ChangeNotifier {
 
   void setReaderLineHeight(double height) {
     readerLineHeight = height.clamp(1.3, 2.3);
+    _persist();
     notifyListeners();
   }
 
@@ -277,25 +443,89 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void toggleDanmaku() {
-    danmakuEnabled = !danmakuEnabled;
-    _persist();
+  // Movies & Stremio
+  Future<void> loadMovieCatalog({bool force = false}) async {
+    if (isLoadingCatalog) return;
+    if (mediaCatalog.isNotEmpty && !force) return;
+    isLoadingCatalog = true;
+    catalogError = null;
     notifyListeners();
+    try {
+      final catalogAddons = stremioAddons
+          .where((a) => a.enabled && a.resources.contains('catalog'))
+          .toList();
+      if (catalogAddons.isEmpty) {
+        catalogError = '没有启用的片库插件，请在插件中心添加 Stremio 插件';
+        mediaCatalog = [];
+        return;
+      }
+      final merged = <String, MediaTitle>{};
+      Object? lastError;
+      for (final addon in catalogAddons) {
+        for (final type in const ['movie', 'series']) {
+          if (!addon.types.contains(type)) continue;
+          try {
+            final items = await stremioService.fetchCatalog(addon, type: type);
+            for (final m in items) {
+              merged.putIfAbsent('${m.type}:${m.id}', () => m);
+            }
+          } catch (e) {
+            lastError = e;
+          }
+        }
+      }
+      mediaCatalog = merged.values.toList();
+      if (mediaCatalog.isEmpty && lastError != null) {
+        catalogError = '片库加载失败：$lastError';
+      }
+    } finally {
+      isLoadingCatalog = false;
+      notifyListeners();
+    }
   }
 
-  // Movies & Stremio
-  void toggleWatchlist(String mediaId) {
-    if (!movieWatchlist.add(mediaId)) {
-      movieWatchlist.remove(mediaId);
+  Future<List<MediaTitle>> searchMovies(String query) async {
+    final q = query.trim();
+    if (q.isEmpty) return const [];
+    final merged = <String, MediaTitle>{};
+    Object? lastError;
+    for (final addon in stremioAddons.where(
+      (a) => a.enabled && a.resources.contains('catalog'),
+    )) {
+      for (final type in const ['movie', 'series']) {
+        if (!addon.types.contains(type)) continue;
+        try {
+          final items = await stremioService.fetchCatalog(
+            addon,
+            type: type,
+            search: q,
+          );
+          for (final m in items) {
+            merged.putIfAbsent('${m.type}:${m.id}', () => m);
+          }
+        } catch (e) {
+          lastError = e;
+        }
+      }
     }
+    if (merged.isEmpty && lastError != null) throw Exception('$lastError');
+    return merged.values.toList();
+  }
+
+  void toggleWatchlist(String mediaId) {
+    if (!movieWatchlist.add(mediaId)) movieWatchlist.remove(mediaId);
+    _persist();
     notifyListeners();
   }
 
   void addStremioAddon(StremioAddon addon) {
-    stremioAddons.removeWhere((a) => a.id == addon.id);
+    stremioAddons.removeWhere(
+      (a) => a.id == addon.id || a.manifestUrl == addon.manifestUrl,
+    );
     stremioAddons.insert(0, addon);
     _persist();
     notifyListeners();
+    unawaited(loadMovieCatalog(force: true));
   }
 
   void toggleStremioAddon(String id) {
@@ -304,12 +534,33 @@ class AppState extends ChangeNotifier {
         .toList();
     _persist();
     notifyListeners();
+    unawaited(loadMovieCatalog(force: true));
   }
 
+  /// Every addon can be deleted, including defaults. Deleted defaults
+  /// stay deleted across restarts; [restoreDefaultStremioAddons] adds
+  /// back whichever defaults are missing.
   void removeStremioAddon(String id) {
     stremioAddons.removeWhere((a) => a.id == id);
     _persist();
     notifyListeners();
+    unawaited(loadMovieCatalog(force: true));
+  }
+
+  int restoreDefaultStremioAddons() {
+    var added = 0;
+    for (final d in AppDefaults.defaultStremioAddons()) {
+      if (!stremioAddons.any((a) => a.id == d.id)) {
+        stremioAddons.add(d);
+        added++;
+      }
+    }
+    if (added > 0) {
+      _persist();
+      notifyListeners();
+      unawaited(loadMovieCatalog(force: true));
+    }
+    return added;
   }
 
   void updateSubtitleProvider(String id, {bool? enabled, String? apiKey}) {
@@ -332,23 +583,57 @@ class AppState extends ChangeNotifier {
   void recordHistory(HistoryItem item) {
     history.removeWhere((h) => h.id == item.id && h.section == item.section);
     history.insert(0, item);
-    if (history.length > 20) history = history.take(20).toList();
+    if (history.length > 30) history = history.take(30).toList();
+    _persist();
     notifyListeners();
+  }
+
+  void addVideoWatchSeconds(int seconds) {
+    if (seconds <= 0) return;
+    _videoSecondsAccum += seconds;
+    while (_videoSecondsAccum >= 3600) {
+      _videoSecondsAccum -= 3600;
+      totalVideoHours += 1;
+    }
+    _persist();
   }
 
   // Music & Plugins
   void toggleLikeTrack(String id) {
-    if (!likedTrackIds.add(id)) {
-      likedTrackIds.remove(id);
-    }
+    if (!likedTrackIds.add(id)) likedTrackIds.remove(id);
+    _persist();
     notifyListeners();
   }
 
   void addMusicPlugin(MusicPlugin plugin) {
-    musicPlugins.removeWhere((p) => p.id == plugin.id);
+    musicPlugins.removeWhere((p) => p.id == plugin.id || p.url == plugin.url);
     musicPlugins.add(plugin);
     _persist();
     notifyListeners();
+  }
+
+  /// Builtin sources can be deleted too; [restoreDefaultMusicPlugins]
+  /// brings back whichever builtin sources are missing.
+  void removeMusicPlugin(String id) {
+    musicPlugins.removeWhere((p) => p.id == id);
+    _persist();
+    notifyListeners();
+  }
+
+  int restoreDefaultMusicPlugins() {
+    var added = 0;
+    for (final d in AppDefaults.defaultMusicPlugins()) {
+      if (!musicPlugins.any((p) => p.id == d.id)) {
+        musicPlugins.add(d);
+        added++;
+      }
+    }
+    if (added > 0) {
+      musicPlugins.sort((a, b) => a.priority.compareTo(b.priority));
+      _persist();
+      notifyListeners();
+    }
+    return added;
   }
 
   void toggleMusicPlugin(String id) {
@@ -392,9 +677,15 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void removePlaylist(String id) {
+    playlists.removeWhere((p) => p.id == id);
+    _persist();
+    notifyListeners();
+  }
+
   void applyEqPreset(int index) {
     selectedEqPresetIndex = index;
-    eqBands = List<double>.from(SeedData.eqPresets[index].bands);
+    eqBands = List<double>.from(AppDefaults.eqPresets[index].bands);
     notifyListeners();
   }
 
@@ -403,91 +694,268 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Real Audio Playback with safe fallback progression timer
-  Future<void> playTrack(MusicTrack track) async {
-    await stopAudiobook();
-    activeTrack = track;
-    musicPosition = Duration.zero;
-    musicDuration = Duration(seconds: track.durationSeconds);
-    isMusicPlaying = true;
-    totalMusicMinutes += 1;
-    recordHistory(
-      HistoryItem(
-        id: track.id,
-        section: AppSection.music,
-        title: track.title,
-        subtitle: '${track.artist} · ${track.qualityBadge}',
-        progress: 0.1,
-        paletteStart: track.paletteStart,
-        paletteEnd: track.paletteEnd,
-        updatedAt: DateTime.now(),
-      ),
-    );
-    notifyListeners();
-
-    _startSimTicker();
-    try {
-      _audioPlayer ??= AudioPlayer();
-      if (track.streamUrl != null && track.streamUrl!.startsWith('http')) {
-        await _audioPlayer!.setUrl(track.streamUrl!);
-        await _audioPlayer!.setSpeed(musicSpeed);
-        await _audioPlayer!.play();
+  /// Online search: builtin Kuwo/Netease (if enabled) merged with any
+  /// enabled Eclipse plugins. Throws with a readable reason when every
+  /// enabled source failed; returns [] when sources answered with nothing.
+  Future<List<MusicTrack>> searchMusic(String query) async {
+    final q = query.trim();
+    if (q.isEmpty) return const [];
+    final merged = <MusicTrack>[];
+    final errors = <String>[];
+    var anySource = false;
+    if (kuwoEnabled || neteaseEnabled) {
+      anySource = true;
+      try {
+        merged.addAll(
+          await musicSourceService.searchAll(
+            q,
+            kuwoEnabled: kuwoEnabled,
+            neteaseEnabled: neteaseEnabled,
+          ),
+        );
+      } catch (e) {
+        errors.add('$e');
       }
-    } catch (_) {
-      // Keep UI responsive with simulation timer if CORS/offline prevents direct stream.
+    }
+    for (final plugin in musicPlugins.where(
+      (p) => p.enabled && p.format == MusicPluginFormat.eclipse,
+    )) {
+      anySource = true;
+      try {
+        merged.addAll(await musicPluginService.searchTracks(plugin, q));
+      } catch (e) {
+        errors.add('${plugin.name}：$e');
+      }
+    }
+    if (!anySource) {
+      throw Exception('没有启用的音源，请在插件管理里打开酷我/网易云或添加插件');
+    }
+    if (merged.isEmpty && errors.isNotEmpty) {
+      throw Exception(errors.join('；'));
+    }
+    return merged;
+  }
+
+  Future<String?> _resolveTrackUrl(MusicTrack track) async {
+    switch (track.source) {
+      case 'kuwo':
+        return musicSourceService.resolveKuwo(track.sourceTrackId);
+      case 'netease':
+        return musicSourceService.resolveNetease(track.sourceTrackId);
+      default:
+        if (track.streamUrl != null && track.streamUrl!.startsWith('http')) {
+          return track.streamUrl;
+        }
+        final plugin = musicPlugins.where((p) => p.id == track.source).firstOrNull;
+        if (plugin != null) {
+          return musicPluginService.resolveStreamUrl(plugin, track.id);
+        }
+        // Imported track without a source: strict-match on Kuwo first.
+        if (kuwoEnabled) {
+          final found = await musicSourceService.searchKuwo(
+            '${track.title} ${track.artist}',
+          );
+          final match = BuiltinMusicService.strictMatch(
+            found,
+            track.title,
+            track.artist,
+          );
+          if (match != null) {
+            return musicSourceService.resolveKuwo(match.sourceTrackId);
+          }
+        }
+        return null;
     }
   }
 
-  void _startSimTicker() {
-    _audioSimTimer?.cancel();
-    _audioSimTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!isMusicPlaying) return;
-      final realPos = _audioPlayer?.position;
-      if (realPos != null && realPos > Duration.zero && realPos < musicDuration) {
-        musicPosition = realPos;
-      } else {
-        musicPosition += const Duration(seconds: 1);
+  Future<MusicTrack?> _neteaseFallbackTrack(MusicTrack track) async {
+    if (!neteaseEnabled || track.source == 'netease') return null;
+    try {
+      final found = await musicSourceService.searchNetease(
+        '${track.title} ${track.artist}',
+      );
+      return BuiltinMusicService.strictMatch(found, track.title, track.artist);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _ensurePlayer() {
+    if (_audioPlayer != null) return;
+    final player = AudioPlayer();
+    _audioPlayer = player;
+    _posSub = player.positionStream.listen((pos) {
+      musicPosition = pos;
+      notifyListeners();
+    });
+    _durSub = player.durationStream.listen((dur) {
+      if (dur != null && dur > Duration.zero) {
+        musicDuration = dur;
+        notifyListeners();
       }
-      if (musicPosition >= musicDuration) {
+    });
+    _stateSub = player.playerStateStream.listen((state) {
+      isMusicPlaying = state.playing;
+      if (state.processingState == ProcessingState.completed) {
         if (musicRepeat && activeTrack != null) {
-          musicPosition = Duration.zero;
+          unawaited(playTrack(activeTrack!, queue: tracks));
         } else {
           skipNextTrack();
         }
       }
       notifyListeners();
     });
+    // Accumulate real listening time once a minute of actual playback.
+    Timer.periodic(const Duration(seconds: 10), (_) {
+      if (isMusicPlaying) {
+        _musicSecondsAccum += 10;
+        if (_musicSecondsAccum >= 60) {
+          _musicSecondsAccum -= 60;
+          totalMusicMinutes += 1;
+          _persist();
+          notifyListeners();
+        }
+      }
+    });
+  }
+
+  /// Real playback via just_audio. Kuwo first; on resolve/play failure
+  /// falls back to a strict-matched Netease track. Returns success.
+  Future<bool> playTrack(MusicTrack track, {List<MusicTrack>? queue}) async {
+    await stopAudiobook();
+    final generation = ++_playGeneration;
+    _fallbackTried = false;
+    if (queue != null && queue.isNotEmpty) tracks = List.of(queue);
+    if (!tracks.any((t) => t.id == track.id)) tracks = [track, ...tracks];
+    activeTrack = track;
+    musicPosition = Duration.zero;
+    musicDuration = Duration(seconds: track.durationSeconds);
+    musicError = null;
+    isResolvingTrack = true;
+    currentLyrics = track.lyrics;
+    recordHistory(
+      HistoryItem(
+        id: track.id,
+        section: AppSection.music,
+        title: track.title,
+        subtitle: '${track.artist} · ${track.sourcePluginName}',
+        progress: 0,
+        paletteStart: track.paletteStart,
+        paletteEnd: track.paletteEnd,
+        updatedAt: DateTime.now(),
+      ),
+    );
+    notifyListeners();
+    unawaited(_loadLyrics(track, generation));
+
+    final ok = await _playResolved(track, generation);
+    if (generation == _playGeneration) {
+      isResolvingTrack = false;
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  Future<void> _loadLyrics(MusicTrack track, int generation) async {
+    List<MusicLyricLine> lyrics = const [];
+    try {
+      if (track.source == 'kuwo') {
+        lyrics = await musicSourceService.lyricsKuwo(track.sourceTrackId);
+      } else if (track.source == 'netease') {
+        lyrics = await musicSourceService.lyricsNetease(track.sourceTrackId);
+      }
+    } catch (_) {}
+    if (generation == _playGeneration && activeTrack?.id == track.id) {
+      currentLyrics = lyrics;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> _playResolved(MusicTrack track, int generation) async {
+    _ensurePlayer();
+    String? url;
+    try {
+      url = await _resolveTrackUrl(track);
+    } catch (e) {
+      musicError = '取链失败：$e';
+    }
+    if (generation != _playGeneration) return false;
+    if (url == null || url.isEmpty) {
+      return _tryFallback(track, generation, '当前音源没有可用播放链接');
+    }
+    try {
+      final headers = track.source == 'kuwo'
+          ? BuiltinMusicService.kuwoHeaders
+          : track.source == 'netease'
+          ? BuiltinMusicService.neteaseHeaders
+          : null;
+      await _audioPlayer!.setAudioSource(
+        AudioSource.uri(Uri.parse(url), headers: headers),
+      );
+      await _audioPlayer!.setSpeed(musicSpeed);
+      if (generation != _playGeneration) return false;
+      activeTrack = track.copyWith(streamUrl: url);
+      isMusicPlaying = true;
+      notifyListeners();
+      await _audioPlayer!.play();
+      return true;
+    } catch (e) {
+      if (generation != _playGeneration) return false;
+      return _tryFallback(track, generation, '播放失败：$e');
+    }
+  }
+
+  Future<bool> _tryFallback(
+    MusicTrack track,
+    int generation,
+    String reason,
+  ) async {
+    if (!_fallbackTried) {
+      _fallbackTried = true;
+      final fallback = await _neteaseFallbackTrack(track);
+      if (fallback != null && generation == _playGeneration) {
+        activeTrack = fallback;
+        musicDuration = Duration(seconds: fallback.durationSeconds);
+        notifyListeners();
+        unawaited(_loadLyrics(fallback, generation));
+        final ok = await _playResolved(fallback, generation);
+        if (ok) return true;
+      }
+    }
+    if (generation == _playGeneration) {
+      isMusicPlaying = false;
+      musicError = '$reason（已尝试网易云兜底）';
+      notifyListeners();
+    }
+    return false;
   }
 
   Future<void> toggleMusicPlayPause() async {
     if (activeTrack == null) {
-      await playTrack(tracks.first);
+      if (tracks.isNotEmpty) await playTrack(tracks.first);
       return;
     }
-    isMusicPlaying = !isMusicPlaying;
     try {
       if (isMusicPlaying) {
-        await _audioPlayer?.play();
-      } else {
         await _audioPlayer?.pause();
+      } else {
+        await _audioPlayer?.play();
       }
-    } catch (_) {}
-    notifyListeners();
+    } catch (e) {
+      musicError = '播放失败：$e';
+      notifyListeners();
+    }
   }
 
   void seekMusic(Duration target) {
     musicPosition = target;
-    try {
-      _audioPlayer?.seek(target);
-    } catch (_) {}
+    _audioPlayer?.seek(target).catchError((_) {});
     notifyListeners();
   }
 
   void setMusicSpeed(double speed) {
     musicSpeed = speed;
-    try {
-      _audioPlayer?.setSpeed(speed);
-    } catch (_) {}
+    _audioPlayer?.setSpeed(speed).catchError((_) {});
     notifyListeners();
   }
 
@@ -504,12 +972,12 @@ class AppState extends ChangeNotifier {
   void skipNextTrack() {
     if (tracks.isEmpty) return;
     final idx = activeTrack == null
-        ? 0
+        ? -1
         : tracks.indexWhere((t) => t.id == activeTrack!.id);
-    final nextIdx = musicShuffle
+    final nextIdx = musicShuffle && tracks.length > 1
         ? (idx + 2) % tracks.length
         : (idx + 1) % tracks.length;
-    playTrack(tracks[nextIdx]);
+    unawaited(playTrack(tracks[nextIdx], queue: tracks));
   }
 
   void skipPreviousTrack() {
@@ -518,54 +986,94 @@ class AppState extends ChangeNotifier {
         ? 0
         : tracks.indexWhere((t) => t.id == activeTrack!.id);
     final prevIdx = (idx - 1 + tracks.length) % tracks.length;
-    playTrack(tracks[prevIdx]);
+    unawaited(playTrack(tracks[prevIdx], queue: tracks));
   }
 
   // Novels & Legado Book Sources
   void addBookSources(List<LegadoBookSource> incoming) {
     for (final src in incoming) {
-      bookSources.removeWhere((s) => s.bookSourceName == src.bookSourceName);
+      bookSources.removeWhere(
+        (s) =>
+            s.bookSourceName == src.bookSourceName &&
+            s.bookSourceUrl == src.bookSourceUrl,
+      );
       bookSources.insert(0, src);
     }
     _persist();
     notifyListeners();
   }
 
-  void toggleBookSource(String name) {
+  void toggleBookSource(String name, String url) {
     bookSources = bookSources
-        .map((s) => s.bookSourceName == name ? s.copyWith(enabled: !s.enabled) : s)
+        .map(
+          (s) => s.bookSourceName == name && s.bookSourceUrl == url
+              ? s.copyWith(enabled: !s.enabled)
+              : s,
+        )
         .toList();
     _persist();
     notifyListeners();
   }
 
-  void removeBookSource(String name) {
-    bookSources.removeWhere((s) => s.bookSourceName == name);
+  void removeBookSource(String name, String url) {
+    bookSources.removeWhere(
+      (s) => s.bookSourceName == name && s.bookSourceUrl == url,
+    );
     _persist();
     notifyListeners();
   }
 
+  LegadoBookSource? sourceForBook(BookItem book) {
+    for (final s in bookSources) {
+      if (s.bookSourceName == book.sourceName) return s;
+    }
+    return null;
+  }
+
   void addBookToShelf(BookItem book) {
-    if (!books.any((b) => b.id == book.id)) {
+    final i = books.indexWhere((b) => b.id == book.id);
+    if (i == -1) {
       books.insert(0, book.copyWith(isFavorite: true));
+    } else {
+      books[i] = book.copyWith(
+        isFavorite: true,
+        currentChapterIndex: books[i].currentChapterIndex,
+      );
+    }
+    _persist();
+    notifyListeners();
+  }
+
+  void removeBookFromShelf(String bookId) {
+    books.removeWhere((b) => b.id == bookId);
+    _persist();
+    notifyListeners();
+  }
+
+  void updateBookInShelf(BookItem book) {
+    final i = books.indexWhere((b) => b.id == book.id);
+    if (i != -1) {
+      books[i] = book;
+      _persist();
       notifyListeners();
     }
   }
 
   void updateBookProgress(String bookId, int chapterIndex) {
-    books = books.map((b) {
-      if (b.id != bookId) return b;
-      return b.copyWith(currentChapterIndex: chapterIndex);
-    }).toList();
-    final updated = books.firstWhere((b) => b.id == bookId);
-    totalChaptersRead += 1;
+    final i = books.indexWhere((b) => b.id == bookId);
+    if (i == -1) return;
+    final prev = books[i].currentChapterIndex;
+    books[i] = books[i].copyWith(currentChapterIndex: chapterIndex);
+    if (chapterIndex > prev) totalChaptersRead += chapterIndex - prev;
+    final updated = books[i];
     recordHistory(
       HistoryItem(
         id: updated.id,
         section: AppSection.novels,
         title: updated.title,
         subtitle:
-            updated.chapters.isNotEmpty && chapterIndex < updated.chapters.length
+            updated.chapters.isNotEmpty &&
+                chapterIndex < updated.chapters.length
             ? updated.chapters[chapterIndex].title
             : '正在阅读',
         progress: updated.readProgress,
@@ -574,6 +1082,7 @@ class AppState extends ChangeNotifier {
         updatedAt: DateTime.now(),
       ),
     );
+    _persist();
     notifyListeners();
   }
 
@@ -593,13 +1102,11 @@ class AppState extends ChangeNotifier {
     try {
       await _audioPlayer?.pause();
     } catch (_) {}
-
     activeListeningBook = book;
     activeListeningChapterIndex = chapterIndex;
     activeListeningParagraphIndex = paragraphIndex;
     isAudiobookPlaying = true;
     notifyListeners();
-
     await _speakCurrentParagraph();
   }
 
@@ -610,7 +1117,26 @@ class AppState extends ChangeNotifier {
       await stopAudiobook();
       return;
     }
-    final chapter = book.chapters[activeListeningChapterIndex];
+    var chapter = book.chapters[activeListeningChapterIndex];
+    if (chapter.content.trim().isEmpty) {
+      final source = sourceForBook(book);
+      if (source != null && (chapter.url?.isNotEmpty ?? false)) {
+        try {
+          final content = await bookSourceService.fetchChapterContent(
+            source,
+            chapter,
+          );
+          chapter = chapter.copyWith(content: content);
+          final chapters = List<BookChapter>.of(book.chapters);
+          chapters[activeListeningChapterIndex] = chapter;
+          activeListeningBook = book.copyWith(chapters: chapters);
+          updateBookInShelf(activeListeningBook!);
+        } catch (_) {
+          await stopAudiobook();
+          return;
+        }
+      }
+    }
     final paragraphs = chapter.content
         .split('\n')
         .map((e) => e.trim())
@@ -629,7 +1155,6 @@ class AppState extends ChangeNotifier {
       }
       return;
     }
-
     await ttsService.speakParagraph(
       paragraphs[activeListeningParagraphIndex],
       config: ttsConfig,
@@ -638,6 +1163,10 @@ class AppState extends ChangeNotifier {
         activeListeningParagraphIndex += 1;
         notifyListeners();
         _speakCurrentParagraph();
+      },
+      onError: () {
+        isAudiobookPlaying = false;
+        notifyListeners();
       },
     );
   }
@@ -655,6 +1184,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> stopAudiobook() async {
+    if (!isAudiobookPlaying && activeListeningBook == null) return;
     isAudiobookPlaying = false;
     await ttsService.stop();
     notifyListeners();
@@ -665,12 +1195,37 @@ class AppState extends ChangeNotifier {
     iptvChannels = iptvChannels
         .map((c) => c.id == channelId ? c.copyWith(isFavorite: !c.isFavorite) : c)
         .toList();
+    _persist();
     notifyListeners();
   }
 
   void addIptvSource(IptvPlaylistSource source, List<IptvChannel> channels) {
+    iptvSources.removeWhere((s) => s.id == source.id || s.url == source.url);
     iptvSources.insert(0, source);
-    iptvChannels = [...channels, ...iptvChannels];
+    // Re-adding a source replaces its old channels instead of duplicating.
+    final kept = iptvChannels.where((c) => c.sourceId != source.id).toList();
+    final existingUrls = kept.map((c) => c.streamUrl).toSet();
+    iptvChannels = [
+      ...channels
+          .where((c) => !existingUrls.contains(c.streamUrl))
+          .map((c) => c.copyWith(sourceId: source.id)),
+      ...kept,
+    ];
+    _persist();
+    notifyListeners();
+  }
+
+  /// Deleting a source also deletes the channels that came from it.
+  void removeIptvSource(String sourceId) {
+    iptvSources.removeWhere((s) => s.id == sourceId);
+    iptvChannels.removeWhere((c) => c.sourceId == sourceId);
+    _persist();
+    notifyListeners();
+  }
+
+  void setIptvChannels(List<IptvChannel> channels) {
+    iptvChannels = channels;
+    _persist();
     notifyListeners();
   }
 
@@ -681,7 +1236,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Downloads Queue
+  // Downloads Queue (real tasks only; nothing is auto-created)
   void addDownloadTask(DownloadTask task) {
     downloads.removeWhere((d) => d.id == task.id);
     downloads.insert(0, task);
@@ -716,7 +1271,7 @@ class AppState extends ChangeNotifier {
     });
   }
 
-  // Backup / Restore JSON Bundle
+  // Backup / Restore / WebDAV
   void updateWebDav(String url, String user) {
     webDavUrl = url.trim();
     webDavUser = user.trim();
@@ -726,7 +1281,7 @@ class AppState extends ChangeNotifier {
 
   String exportBackupJson() => const JsonEncoder.withIndent('  ').convert({
     'app': 'OmniVerse',
-    'version': '1.0.0',
+    'version': '1.0.1',
     'exportedAt': DateTime.now().toIso8601String(),
     'musicUiStyle': musicUiStyle.id,
     'stremioAddons': stremioAddons.map((e) => e.toJson()).toList(),
@@ -734,44 +1289,145 @@ class AppState extends ChangeNotifier {
     'musicPlugins': musicPlugins.map((e) => e.toJson()).toList(),
     'playlists': playlists.map((e) => e.toJson()).toList(),
     'bookSources': bookSources.map((e) => e.toJson()).toList(),
+    'books': books.map((e) => e.toJson()).toList(),
     'iptvSources': iptvSources.map((e) => e.toJson()).toList(),
+    'iptvChannels': iptvChannels.map((e) => e.toJson()).toList(),
+    'likedTrackIds': likedTrackIds.toList(),
+    'movieWatchlist': movieWatchlist.toList(),
+    'stats': {
+      'musicMinutes': totalMusicMinutes,
+      'videoHours': totalVideoHours,
+      'chapters': totalChaptersRead,
+    },
   });
 
   int importBackupJson(String raw) {
-    final map = jsonDecode(raw) as Map<String, dynamic>;
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('备份文件不是有效的 JSON 对象');
+    }
+    final map = decoded;
     var count = 0;
-    if (map['stremioAddons'] is List) {
-      stremioAddons = (map['stremioAddons'] as List)
-          .whereType<Map<String, dynamic>>()
-          .map(StremioAddon.fromJson)
-          .toList();
+    List<T> listOf<T>(String key, T Function(Map<String, dynamic>) f) =>
+        (map[key] as List?)
+            ?.whereType<Map<String, dynamic>>()
+            .map(f)
+            .toList() ??
+        [];
+    if (map.containsKey('stremioAddons')) {
+      stremioAddons = SeedMigration.cleanAddons(
+        listOf('stremioAddons', StremioAddon.fromJson),
+        restoreDefaults: false,
+      );
       count += stremioAddons.length;
     }
-    if (map['musicPlugins'] is List) {
-      musicPlugins = (map['musicPlugins'] as List)
-          .whereType<Map<String, dynamic>>()
-          .map(MusicPlugin.fromJson)
-          .toList();
+    if (map.containsKey('musicPlugins')) {
+      musicPlugins = SeedMigration.cleanPlugins(
+        listOf('musicPlugins', MusicPlugin.fromJson),
+        restoreDefaults: false,
+      );
       count += musicPlugins.length;
     }
-    if (map['bookSources'] is List) {
-      bookSources = (map['bookSources'] as List)
-          .whereType<Map<String, dynamic>>()
-          .map(LegadoBookSource.fromJson)
-          .toList();
+    if (map.containsKey('subtitleProviders')) {
+      subtitleProviders = SeedMigration.cleanSubtitleProviders(
+        listOf('subtitleProviders', SubtitleProvider.fromJson),
+      );
+      count += subtitleProviders.length;
+    }
+    if (map.containsKey('playlists')) {
+      playlists = SeedMigration.cleanPlaylists(
+        listOf('playlists', MusicPlaylist.fromJson),
+      );
+      count += playlists.length;
+    }
+    if (map.containsKey('bookSources')) {
+      bookSources = SeedMigration.cleanBookSources(
+        listOf('bookSources', LegadoBookSource.fromJson),
+      );
       count += bookSources.length;
+    }
+    if (map.containsKey('books')) {
+      books = SeedMigration.cleanBooks(listOf('books', BookItem.fromJson));
+      count += books.length;
+    }
+    if (map.containsKey('iptvSources')) {
+      iptvSources = SeedMigration.cleanIptvSources(
+        listOf('iptvSources', IptvPlaylistSource.fromJson),
+      );
+      count += iptvSources.length;
+    }
+    if (map.containsKey('iptvChannels')) {
+      iptvChannels = SeedMigration.cleanChannels(
+        listOf('iptvChannels', IptvChannel.fromJson),
+      );
+      count += iptvChannels.length;
+    }
+    if (map['likedTrackIds'] is List) {
+      likedTrackIds
+        ..clear()
+        ..addAll((map['likedTrackIds'] as List).map((e) => e.toString()));
+    }
+    if (map['movieWatchlist'] is List) {
+      movieWatchlist
+        ..clear()
+        ..addAll((map['movieWatchlist'] as List).map((e) => e.toString()));
+    }
+    if (count == 0) {
+      throw const FormatException('备份里没有可恢复的数据');
     }
     _persist();
     notifyListeners();
+    unawaited(loadMovieCatalog(force: true));
     return count;
+  }
+
+  String _webDavFileUrl() {
+    final base = webDavUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    if (base.isEmpty) throw Exception('请先填写 WebDAV 地址');
+    return base.endsWith('.json') ? base : '$base/omniverse-backup.json';
+  }
+
+  Map<String, String> _webDavHeaders(String password) => {
+    'Authorization':
+        'Basic ${base64Encode(utf8.encode('$webDavUser:$password'))}',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+
+  Future<void> uploadBackupToWebDav(String password) async {
+    final res = await _http
+        .put(
+          Uri.parse(_webDavFileUrl()),
+          headers: _webDavHeaders(password),
+          body: exportBackupJson(),
+        )
+        .timeout(const Duration(seconds: 20));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('WebDAV 上传失败：HTTP ${res.statusCode}');
+    }
+  }
+
+  Future<int> downloadBackupFromWebDav(String password) async {
+    final res = await _http
+        .get(Uri.parse(_webDavFileUrl()), headers: _webDavHeaders(password))
+        .timeout(const Duration(seconds: 20));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('WebDAV 下载失败：HTTP ${res.statusCode}');
+    }
+    return importBackupJson(utf8.decode(res.bodyBytes));
   }
 
   @override
   void dispose() {
-    _audioSimTimer?.cancel();
     _sleepTimer?.cancel();
+    _posSub?.cancel();
+    _durSub?.cancel();
+    _stateSub?.cancel();
     _audioPlayer?.dispose();
     ttsService.stop();
     super.dispose();
   }
+}
+
+extension<T> on Iterable<T> {
+  T? get firstOrNull => isEmpty ? null : first;
 }

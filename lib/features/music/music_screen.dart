@@ -23,6 +23,37 @@ class MusicScreen extends StatefulWidget {
 
 class _MusicScreenState extends State<MusicScreen> {
   String _searchText = '';
+  List<MusicTrack>? _searchResults;
+  bool _searching = false;
+  String? _searchError;
+
+  Future<void> _runSearch(String q) async {
+    final query = q.trim();
+    if (query.isEmpty) {
+      setState(() { _searchResults = null; _searchError = null; });
+      return;
+    }
+    setState(() { _searching = true; _searchError = null; });
+    try {
+      final results = await widget.state.searchMusic(query);
+      if (!mounted) return;
+      setState(() { _searchResults = results; _searching = false; });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { _searchResults = const []; _searchError = '$e'; _searching = false; });
+    }
+  }
+
+  Future<void> _play(MusicTrack t, {List<MusicTrack>? queue}) async {
+    final ok = await widget.state.playTrack(t, queue: queue);
+    if (!mounted) return;
+    if (!ok && widget.state.musicError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(widget.state.musicError!)),
+      );
+    }
+    _openNowPlaying();
+  }
 
   void _openPlugins() {
     showModalBottomSheet<void>(
@@ -57,14 +88,7 @@ class _MusicScreenState extends State<MusicScreen> {
     final tokens = AppPalette.forMusicStyle(style);
     final enabledPlugins =
         widget.state.musicPlugins.where((p) => p.enabled).length;
-    final q = _searchText.trim().toLowerCase();
-    final filteredTracks = widget.state.tracks.where(
-      (t) =>
-          q.isEmpty ||
-          t.title.toLowerCase().contains(q) ||
-          t.artist.toLowerCase().contains(q) ||
-          t.album.toLowerCase().contains(q),
-    ).toList();
+    final filteredTracks = _searchResults ?? widget.state.tracks;
 
     return Scaffold(
       backgroundColor: tokens.background,
@@ -100,7 +124,7 @@ class _MusicScreenState extends State<MusicScreen> {
                 icon: const Icon(Icons.playlist_add_rounded),
               ),
               IconButton(
-                tooltip: 'Eclipse / SpotiFLAC 插件管理',
+                tooltip: '音源与插件管理',
                 onPressed: _openPlugins,
                 icon: const Icon(Icons.extension_rounded),
               ),
@@ -165,10 +189,21 @@ class _MusicScreenState extends State<MusicScreen> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: TextField(
-                    onChanged: (v) => setState(() => _searchText = v),
+                    onChanged: (v) => _searchText = v,
+                    onSubmitted: _runSearch,
+                    textInputAction: TextInputAction.search,
                     decoration: InputDecoration(
-                      hintText: '搜索曲目、艺人、ISRC 或通过已安装插件解析…',
+                      hintText: '搜索歌曲 / 歌手（酷我 + 网易云，回车搜索）',
                       prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                      suffixIcon: _searching
+                          ? const Padding(
+                              padding: EdgeInsets.all(12),
+                              child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                            )
+                          : IconButton(
+                              icon: const Icon(Icons.arrow_forward_rounded),
+                              onPressed: () => _runSearch(_searchText),
+                            ),
                       isDense: true,
                       filled: true,
                       fillColor: tokens.surface,
@@ -203,7 +238,7 @@ class _MusicScreenState extends State<MusicScreen> {
                           tokens,
                           icon: Icons.hub_rounded,
                           title: '音乐插件生态',
-                          subtitle: 'Eclipse / SpotiFLAC / 8SPINE',
+                          subtitle: '内置酷我/网易云 · 可添加 Eclipse',
                           onTap: _openPlugins,
                         ),
                       ),
@@ -212,8 +247,22 @@ class _MusicScreenState extends State<MusicScreen> {
                 ),
                 const SizedBox(height: 22),
 
-                // Style-distinct Top Showcase Layout
-                if (style == MusicUiStyle.spotify)
+                if (widget.state.tracks.isEmpty && widget.state.playlists.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: tokens.surface,
+                        borderRadius: BorderRadius.circular(tokens.cardRadius),
+                      ),
+                      child: const Text(
+                        '内置酷我 + 网易云已就绪，在上方搜索框输入歌名或歌手即可在线搜索播放；也可以导入歌单，或在插件管理里添加 Eclipse 插件。',
+                        style: TextStyle(height: 1.5, color: Colors.white70),
+                      ),
+                    ),
+                  )
+                else if (style == MusicUiStyle.spotify)
                   _buildSpotifyQuickGrid(tokens)
                 else if (style == MusicUiStyle.appleMusic)
                   _buildAppleEditorialCarousel(tokens)
@@ -246,6 +295,15 @@ class _MusicScreenState extends State<MusicScreen> {
                     ],
                   ),
                 ),
+                if (widget.state.playlists.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: Text(
+                      '还没有歌单。点「导入歌单」粘贴歌单文本或网易云歌单链接导入，导入后自动匹配酷我/网易云播放。',
+                      style: TextStyle(color: Colors.white54, height: 1.45),
+                    ),
+                  )
+                else
                 SizedBox(
                   height: 176,
                   child: ListView.separated(
@@ -258,8 +316,7 @@ class _MusicScreenState extends State<MusicScreen> {
                       return GestureDetector(
                         onTap: () {
                           if (pl.tracks.isNotEmpty) {
-                            widget.state.playTrack(pl.tracks.first);
-                            _openNowPlaying();
+                            _play(pl.tracks.first, queue: pl.tracks);
                           }
                         },
                         child: SizedBox(
@@ -325,15 +382,30 @@ class _MusicScreenState extends State<MusicScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                   child: Text(
-                    style == MusicUiStyle.tidal
-                        ? '母带无损流媒体列表 · MASTER / FLAC'
-                        : '精选无损曲库',
+                    _searchResults != null
+                        ? '搜索结果（${filteredTracks.length}）'
+                        : '播放队列',
                     style: const TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
+                if (_searchError != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: Text(_searchError!, style: const TextStyle(color: Colors.orangeAccent, height: 1.45)),
+                  )
+                else if (_searchResults != null && filteredTracks.isEmpty && !_searching)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: Text('没有搜到相关歌曲，换个关键词试试。', style: TextStyle(color: Colors.white54)),
+                  )
+                else if (_searchResults == null && filteredTracks.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: Text('队列为空，搜索一首歌开始播放。', style: TextStyle(color: Colors.white54)),
+                  ),
                 ...filteredTracks.map((t) {
                   final active = widget.state.activeTrack?.id == t.id;
                   final liked = widget.state.likedTrackIds.contains(t.id);
@@ -342,10 +414,7 @@ class _MusicScreenState extends State<MusicScreen> {
                       horizontal: 16,
                       vertical: 2,
                     ),
-                    onTap: () {
-                      widget.state.playTrack(t);
-                      _openNowPlaying();
-                    },
+                    onTap: () => _play(t, queue: filteredTracks),
                     leading: SizedBox(
                       width: 48,
                       height: 48,
@@ -358,6 +427,7 @@ class _MusicScreenState extends State<MusicScreen> {
                             : Icons.music_note_rounded,
                         borderRadius: tokens.cardRadius * 0.65,
                         showTitle: false,
+                        imageUrl: t.artworkUrl,
                       ),
                     ),
                     title: Text(
@@ -372,15 +442,11 @@ class _MusicScreenState extends State<MusicScreen> {
                     ),
                     subtitle: Row(
                       children: [
-                        if (t.isLossless) ...[
-                          QualityBadge(
-                            label: style == MusicUiStyle.tidal
-                                ? 'MAX ${t.bitDepth}B'
-                                : 'LOSSLESS',
-                            color: tokens.accent,
-                          ),
-                          const SizedBox(width: 6),
-                        ],
+                        QualityBadge(
+                          label: t.sourcePluginName,
+                          color: tokens.accent,
+                        ),
+                        const SizedBox(width: 6),
                         Expanded(
                           child: Text(
                             '${t.artist} · ${t.sourcePluginName}',
@@ -551,7 +617,7 @@ class _MusicScreenState extends State<MusicScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '空间音频 · 编辑严选',
+                    '我的歌单',
                     style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w700,
@@ -580,7 +646,7 @@ class _MusicScreenState extends State<MusicScreen> {
                       const Icon(Icons.play_circle_fill_rounded, size: 32),
                       const SizedBox(width: 8),
                       Text(
-                        '立即试听 (${pl.tracks.length} 首)',
+                        '播放歌单 (${pl.tracks.length} 首)',
                         style: const TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
@@ -599,7 +665,9 @@ class _MusicScreenState extends State<MusicScreen> {
 
   // Layout 3: Tidal audiophile pure-black technical banner
   Widget _buildTidalMasterHero(MusicThemeTokens tokens) {
-    final t = widget.state.activeTrack ?? widget.state.tracks.first;
+    final t = widget.state.activeTrack ??
+        (widget.state.tracks.isNotEmpty ? widget.state.tracks.first : null);
+    if (t == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Container(
@@ -631,13 +699,13 @@ class _MusicScreenState extends State<MusicScreen> {
                   Row(
                     children: [
                       QualityBadge(
-                        label: 'MAX · FLAC',
+                        label: t.sourcePluginName,
                         color: tokens.accent,
                         filled: true,
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        '${t.bitDepth}-BIT / ${(t.sampleRate / 1000).toStringAsFixed(1)}KHZ',
+                        t.bitrateLabel,
                         style: TextStyle(
                           color: tokens.accent,
                           fontSize: 10.5,
@@ -656,12 +724,12 @@ class _MusicScreenState extends State<MusicScreen> {
                     ),
                   ),
                   Text(
-                    '${t.artist} · ISRC ${t.isrc ?? "N/A"}',
+                    t.artist,
                     style: TextStyle(fontSize: 11.5, color: tokens.textSecondary),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '直通插件引擎：${t.sourcePluginName}',
+                    '来源：${t.sourcePluginName}',
                     style: TextStyle(
                       fontSize: 10.5,
                       color: Colors.white.withValues(alpha: 0.55),

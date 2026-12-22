@@ -1,5 +1,5 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import '../../core/data/seed_data.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
 import '../../core/theme/app_themes.dart';
@@ -21,24 +21,41 @@ class MovieDetailSheet extends StatefulWidget {
 }
 
 class _MovieDetailSheetState extends State<MovieDetailSheet> {
+  late MediaTitle _media;
   List<StremioStream> _streams = [];
   List<SubtitleItem> _subtitles = [];
   bool _loadingStreams = false;
   bool _loadingSubs = false;
+  bool _searchedSubs = false;
+  String? _streamHint;
+  StremioEpisode? _selectedEpisode;
   SubtitleItem? _selectedSub;
   final TextEditingController _subQueryCtrl = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    _streams = List.of(widget.media.streams);
-    _subtitles = SeedData.defaultSubtitlesFor(widget.media.title);
-    _selectedSub = _subtitles.first;
+    _media = widget.media;
     _subQueryCtrl.text = widget.media.originalTitle.isNotEmpty
         ? widget.media.originalTitle
         : widget.media.title;
+    _loadMeta();
     _refreshStreams();
+    _searchSubtitles();
   }
+
+  Future<void> _loadMeta() async {
+    final meta = await widget.state.stremioService.fetchMeta(
+      widget.state.stremioAddons,
+      _media,
+    );
+    if (!mounted || meta == null) return;
+    setState(() => _media = meta);
+  }
+
+  bool get _hasStreamAddon => widget.state.stremioAddons.any(
+    (a) => a.enabled && a.resources.contains('stream'),
+  );
 
   @override
   void dispose() {
@@ -46,53 +63,100 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
     super.dispose();
   }
 
-  Future<void> _refreshStreams() async {
-    setState(() => _loadingStreams = true);
+  Future<void> _refreshStreams({StremioEpisode? episode}) async {
+    setState(() {
+      _loadingStreams = true;
+      _streamHint = null;
+      if (episode != null) _selectedEpisode = episode;
+    });
+    final targetId = episode?.id ?? _media.id;
     final remote = await widget.state.stremioService.fetchStreams(
       widget.state.stremioAddons,
-      type: widget.media.isSeries ? 'series' : 'movie',
-      id: widget.media.id,
+      type: _media.type,
+      id: targetId,
     );
     if (!mounted) return;
     setState(() {
       _loadingStreams = false;
-      if (remote.isNotEmpty) {
-        _streams = [...widget.media.streams, ...remote];
+      _streams = remote;
+      if (remote.isEmpty) {
+        _streamHint = _hasStreamAddon
+            ? '已安装的插件没有返回这部影片的播放流，换个插件或稍后再试。'
+            : '还没有带播放流的插件。默认带 Torrentio（种子流）；配 debrid 后添加其 manifest 链接可直链播放，也可添加其他带 stream 资源的 Stremio 插件。';
       }
     });
   }
 
   Future<void> _searchSubtitles() async {
     setState(() => _loadingSubs = true);
+    final mediaId = _selectedEpisode?.id ?? _media.id;
     final results = await widget.state.subtitleService.searchSubtitles(
       query: _subQueryCtrl.text.trim().isEmpty
-          ? widget.media.title
+          ? _media.title
           : _subQueryCtrl.text.trim(),
-      mediaId: widget.media.id,
-      mediaType: widget.media.isSeries ? 'series' : 'movie',
+      mediaId: mediaId,
+      mediaType: _media.type,
       providers: widget.state.subtitleProviders,
       preferChinese: widget.state.subtitleStyle.preferChinese,
     );
     if (!mounted) return;
     setState(() {
       _loadingSubs = false;
+      _searchedSubs = true;
       _subtitles = results;
-      if (results.isNotEmpty) _selectedSub = results.first;
+      _selectedSub = results.isNotEmpty ? results.first : null;
     });
   }
 
-  void _play(StremioStream stream, {StremioEpisode? episode}) {
+  Future<void> _play(StremioStream stream, {StremioEpisode? episode}) async {
+    if (!stream.isDirect) {
+      if (stream.isTorrent && stream.magnetUrl != null) {
+        final copy = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('这是种子流（infoHash）'),
+            content: Text(
+              'Torrentio 未配 debrid 时返回的是种子流，App 内不能直接播放。\n\n'
+              '两种用法：\n1. 复制 magnet 链接到下载器下载；\n'
+              '2. 在 torrentio.strem.fun/configure 配 RealDebrid/TorBox 等 debrid，把生成的 manifest 链接添加到插件中心，之后带直链的流可直接播放。'
+              '${stream.seeders != null ? '\n\n做种数：${stream.seeders}' : ''}'
+              '${stream.sizeLabel.isNotEmpty ? ' · 大小：${stream.sizeLabel}' : ''}',
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('知道了')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('复制 magnet')),
+            ],
+          ),
+        );
+        if (copy == true) {
+          await Clipboard.setData(ClipboardData(text: stream.magnetUrl!));
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('magnet 链接已复制')),
+            );
+          }
+        }
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('这条线路不是直连流，App 内无法直接播放，请选带直连地址的线路'),
+          ),
+        );
+      }
+      return;
+    }
+    final ep = episode ?? _selectedEpisode;
     widget.state.recordHistory(
       HistoryItem(
-        id: widget.media.id,
+        id: _media.id,
         section: AppSection.movies,
-        title: widget.media.title,
-        subtitle: episode != null
-            ? '${episode.title} · ${stream.quality}'
+        title: _media.title,
+        subtitle: ep != null
+            ? 'S${ep.season}E${ep.episode} ${ep.title} · ${stream.quality}'
             : '${stream.name} · ${stream.quality}',
-        progress: widget.media.progress > 0 ? widget.media.progress : 0.08,
-        paletteStart: widget.media.paletteStart,
-        paletteEnd: widget.media.paletteEnd,
+        progress: 0,
+        paletteStart: _media.paletteStart,
+        paletteEnd: _media.paletteEnd,
         updatedAt: DateTime.now(),
       ),
     );
@@ -100,14 +164,14 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
       MaterialPageRoute<void>(
         builder: (_) => VideoPlayerScreen(
           state: widget.state,
-          title: episode != null
-              ? '${widget.media.title} · ${episode.title}'
-              : widget.media.title,
+          title: ep != null
+              ? '${_media.title} · S${ep.season}E${ep.episode} ${ep.title}'
+              : _media.title,
           stream: stream,
-          availableStreams: _streams,
+          availableStreams: _streams.where((s) => s.isDirect).toList(),
           subtitle: _selectedSub,
           availableSubtitles: _subtitles,
-          accentHex: widget.media.accentHex,
+          accentHex: _media.accentHex,
         ),
       ),
     );
@@ -115,7 +179,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final m = widget.media;
+    final m = _media;
     return DraggableScrollableSheet(
       initialChildSize: 0.9,
       minChildSize: 0.5,
@@ -146,8 +210,17 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                 colors: [Color(m.paletteStart), Color(m.paletteEnd)],
               ),
             ),
+            clipBehavior: Clip.antiAlias,
             child: Stack(
               children: [
+                if (m.backdropUrl != null || m.posterUrl != null)
+                  Positioned.fill(
+                    child: Image.network(
+                      m.backdropUrl ?? m.posterUrl!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
+                  ),
                 Positioned(
                   right: 16,
                   top: 14,
@@ -208,39 +281,39 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                       borderRadius: BorderRadius.circular(10),
                     ),
                   ),
-                  onPressed: _streams.isNotEmpty
+                  onPressed: _streams.any((s) => s.isDirect)
                       ? () => _play(
-                          _streams.first,
-                          episode: m.episodes.isNotEmpty ? m.episodes.first : null,
+                          _streams.firstWhere((s) => s.isDirect),
                         )
                       : null,
                   icon: const Icon(Icons.play_arrow_rounded),
                   label: const Text(
-                    '立即播放（挂载选中中文字幕）',
+                    '立即播放',
                     style: TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ),
               ),
               const SizedBox(width: 10),
               IconButton.filledTonal(
-                tooltip: '加入离线队列',
+                tooltip: '加入/移出片单',
                 onPressed: () {
-                  widget.state.addDownloadTask(
-                    DownloadTask(
-                      id: 'dl_${m.id}',
-                      title: m.title,
-                      category: '影视',
-                      formatLabel: _streams.isNotEmpty ? _streams.first.quality : 'HD',
-                      sizeLabel: _streams.isNotEmpty ? _streams.first.sizeLabel : '120 MB',
-                      progress: 0.15,
-                      status: 'downloading',
+                  widget.state.toggleWatchlist(m.id);
+                  setState(() {});
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        widget.state.movieWatchlist.contains(m.id)
+                            ? '已加入我的片单'
+                            : '已从片单移除',
+                      ),
                     ),
                   );
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('已加入离线缓存队列')),
-                  );
                 },
-                icon: const Icon(Icons.download_rounded),
+                icon: Icon(
+                  widget.state.movieWatchlist.contains(m.id)
+                      ? Icons.bookmark_rounded
+                      : Icons.bookmark_border_rounded,
+                ),
               ),
             ],
           ),
@@ -287,6 +360,14 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                 ),
             ],
           ),
+          if (_streamHint != null && !_loadingStreams)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                _streamHint!,
+                style: const TextStyle(color: Colors.white60, height: 1.45),
+              ),
+            ),
           ..._streams.map(
             (s) => Card(
               color: const Color(0xFF1D1D24),
@@ -307,7 +388,10 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                   style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
                 ),
                 subtitle: Text(
-                  '${s.title}\n来源：${s.addonName} · ${s.codec} · ${s.audio}',
+                  '${s.title}\n来源：${s.addonName} · ${s.codec}'
+                  '${s.sizeLabel.isNotEmpty ? ' · ${s.sizeLabel}' : ''}'
+                  '${s.seeders != null ? ' · 做种 ${s.seeders}' : ''}'
+                  '${s.isDirect ? ' · 直链可播' : (s.isTorrent ? ' · 种子流（点按复制 magnet）' : ' · 非直连流')}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -316,7 +400,12 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                   ),
                 ),
                 isThreeLine: true,
-                trailing: const Icon(Icons.play_circle_fill_rounded, size: 30),
+                trailing: Icon(
+                  s.isDirect
+                      ? Icons.play_circle_fill_rounded
+                      : Icons.content_copy_rounded,
+                  size: 28,
+                ),
               ),
             ),
           ),
@@ -325,7 +414,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
           if (m.episodes.isNotEmpty) ...[
             const SizedBox(height: 18),
             const Text(
-              '剧集选集',
+              '剧集选集（点一集加载该集线路）',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 8),
@@ -362,7 +451,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                     fontSize: 11.5,
                   ),
                 ),
-                onTap: () => _play(_streams.first, episode: ep),
+                onTap: () => _refreshStreams(episode: ep),
               ),
             ),
           ],
@@ -412,6 +501,14 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
             ],
           ),
           const SizedBox(height: 10),
+          if (_searchedSubs && _subtitles.isEmpty && !_loadingSubs)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text(
+                '没有找到字幕。OpenSubtitles 按 IMDb ID 匹配；也可以在插件中心填入自己的射手网/SubDL Key 后再搜。',
+                style: TextStyle(color: Colors.white60, height: 1.45),
+              ),
+            ),
           ..._subtitles.map((sub) {
             final selected = _selectedSub?.id == sub.id;
             return Card(

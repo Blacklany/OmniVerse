@@ -50,15 +50,22 @@ class _IptvScreenState extends State<IptvScreen> {
   }
 
   Future<void> _testLatencies() async {
+    final targets = _filteredChannels.take(20).toList();
+    if (targets.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('还没有频道，先添加 M3U/Xtream 订阅')),
+      );
+      return;
+    }
     setState(() => _testingLatency = true);
-    for (final ch in widget.state.iptvChannels.take(8)) {
+    for (final ch in targets) {
       final ms = await widget.state.iptvService.pingChannel(ch);
       widget.state.updateChannelLatency(ch.id, ms);
     }
     if (mounted) {
       setState(() => _testingLatency = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已完成频道源延迟检测')),
+        SnackBar(content: Text('已检测当前列表前 ${targets.length} 个频道（不可达显示为不可达）')),
       );
     }
   }
@@ -69,7 +76,7 @@ class _IptvScreenState extends State<IptvScreen> {
         id: ch.id,
         section: AppSection.iptv,
         title: ch.name,
-        subtitle: 'LIVE · ${ch.group} · ${ch.resolution}',
+        subtitle: 'IPTV · ${ch.group}${ch.resolution.isEmpty ? '' : ' · ${ch.resolution}'}',
         progress: 1.0,
         paletteStart: ch.paletteStart,
         paletteEnd: ch.paletteEnd,
@@ -81,9 +88,9 @@ class _IptvScreenState extends State<IptvScreen> {
           (c) => StremioStream(
             id: c.id,
             name: c.name,
-            title: '${c.group} · ${c.resolution} ${c.fps}',
+            title: c.group,
             url: c.streamUrl,
-            quality: c.resolution,
+            quality: c.resolution.isEmpty ? '直播' : c.resolution,
             addonName: 'IPTV 直播',
           ),
         )
@@ -100,6 +107,12 @@ class _IptvScreenState extends State<IptvScreen> {
           stream: current,
           availableStreams: streamList,
           accentHex: ch.accentHex,
+          httpHeaders: {
+            if (ch.userAgent != null && ch.userAgent!.isNotEmpty)
+              'User-Agent': ch.userAgent!,
+            if (ch.referrer != null && ch.referrer!.isNotEmpty)
+              'Referer': ch.referrer!,
+          },
         ),
       ),
     );
@@ -111,8 +124,10 @@ class _IptvScreenState extends State<IptvScreen> {
     final channels = _filteredChannels;
     final featured = channels.isNotEmpty
         ? channels.first
-        : widget.state.iptvChannels.first;
-    final curProg = featured.currentProgram(now);
+        : (widget.state.iptvChannels.isNotEmpty
+              ? widget.state.iptvChannels.first
+              : null);
+    final curProg = featured?.currentProgram(now);
     final fmt = DateFormat('HH:mm');
 
     return Scaffold(
@@ -163,6 +178,28 @@ class _IptvScreenState extends State<IptvScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (widget.state.iptvChannels.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('还没有频道', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 8),
+                        const Text(
+                          '点右上角添加图标，导入 M3U 订阅链接/文本或 Xtream Codes 登录，可选填 XMLTV EPG 节目单。导入后点频道即可播放。',
+                          style: TextStyle(color: Colors.white60, height: 1.55),
+                        ),
+                        const SizedBox(height: 14),
+                        FilledButton.icon(
+                          onPressed: _openSources,
+                          icon: const Icon(Icons.add_rounded),
+                          label: const Text('添加 IPTV 订阅'),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (featured != null)
                 // Featured Live Broadcast Card
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
@@ -191,20 +228,25 @@ class _IptvScreenState extends State<IptvScreen> {
                           Row(
                             children: [
                               const QualityBadge(
-                                label: '● LIVE 直播中',
+                                label: 'IPTV 直播源',
                                 color: AppPalette.iptvLive,
                                 filled: true,
                               ),
                               const SizedBox(width: 8),
-                              QualityBadge(
-                                label: '${featured.resolution} · ${featured.fps}',
-                                color: AppPalette.iptvAccent,
-                              ),
+                              if (featured.resolution.isNotEmpty)
+                                QualityBadge(
+                                  label: featured.resolution,
+                                  color: AppPalette.iptvAccent,
+                                ),
                               const Spacer(),
                               Text(
-                                '${featured.latencyMs}ms',
-                                style: const TextStyle(
-                                  color: Colors.greenAccent,
+                                featured.latencyMs > 0
+                                    ? '${featured.latencyMs}ms'
+                                    : (featured.latencyMs < 0 ? '不可达' : '未测速'),
+                                style: TextStyle(
+                                  color: featured.latencyMs > 0
+                                      ? Colors.greenAccent
+                                      : Colors.white54,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -294,14 +336,23 @@ class _IptvScreenState extends State<IptvScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 110),
                   child: Column(
-                    children: channels.map((ch) {
+                    children: [
+                      if (channels.isEmpty && widget.state.iptvChannels.isNotEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 24),
+                          child: Text('这个分组下没有频道。收藏频道点星标后会出现在这里。',
+                              style: TextStyle(color: Colors.white60)),
+                        ),
+                      ...channels.map((ch) {
                       final cur = ch.currentProgram(now);
                       final next = ch.nextProgram(now);
-                      final latencyColor = ch.latencyMs < 60
-                          ? Colors.greenAccent
-                          : (ch.latencyMs < 150
-                                ? Colors.amber
-                                : Colors.redAccent);
+                      final latencyColor = ch.latencyMs <= 0
+                          ? Colors.white38
+                          : (ch.latencyMs < 300
+                                ? Colors.greenAccent
+                                : (ch.latencyMs < 1000
+                                      ? Colors.amber
+                                      : Colors.redAccent));
                       return Container(
                         margin: const EdgeInsets.only(bottom: 12),
                         decoration: BoxDecoration(
@@ -329,6 +380,7 @@ class _IptvScreenState extends State<IptvScreen> {
                                     icon: Icons.live_tv_rounded,
                                     borderRadius: 10,
                                     showTitle: false,
+                                    imageUrl: ch.logoUrl,
                                   ),
                                 ),
                                 const SizedBox(width: 12),
@@ -349,17 +401,18 @@ class _IptvScreenState extends State<IptvScreen> {
                                               ),
                                             ),
                                           ),
-                                          QualityBadge(
-                                            label: ch.resolution,
-                                            color: AppPalette.iptvAccent,
-                                          ),
+                                          if (ch.resolution.isNotEmpty)
+                                            QualityBadge(
+                                              label: ch.resolution,
+                                              color: AppPalette.iptvAccent,
+                                            ),
                                         ],
                                       ),
                                       const SizedBox(height: 3),
                                       Text(
                                         cur != null
                                             ? '正在：${cur.title}'
-                                            : '${ch.group} · 实时流媒体',
+                                            : ch.group,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
@@ -391,7 +444,9 @@ class _IptvScreenState extends State<IptvScreen> {
                                           ),
                                           const SizedBox(width: 4),
                                           Text(
-                                            '${ch.latencyMs}ms · ${ch.fps}',
+                                            ch.latencyMs > 0
+                                                ? '${ch.latencyMs}ms'
+                                                : (ch.latencyMs < 0 ? '不可达' : '未测速'),
                                             style: TextStyle(
                                               fontSize: 10.5,
                                               color: latencyColor,
@@ -437,7 +492,8 @@ class _IptvScreenState extends State<IptvScreen> {
                           ),
                         ),
                       );
-                    }).toList(),
+                      }),
+                    ],
                   ),
                 ),
               ],

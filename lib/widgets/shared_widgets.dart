@@ -231,7 +231,7 @@ class GlobalMiniPlayer extends StatelessWidget {
       return _buildBar(
         context,
         title: book.title,
-        subtitle: 'AI 听书 · $chapTitle',
+        subtitle: '听书 · $chapTitle',
         paletteStart: book.paletteStart,
         paletteEnd: book.paletteEnd,
         accent: const Color(0xFFF59E0B),
@@ -491,34 +491,78 @@ class _GlobalSearchSheet extends StatefulWidget {
 
 class _GlobalSearchSheetState extends State<_GlobalSearchSheet> {
   String _q = '';
+  List<MediaTitle> _onlineMovies = const [];
+  List<MusicTrack> _onlineTracks = const [];
+  bool _searchingOnline = false;
+  String? _onlineError;
+
+  Future<void> _searchOnline() async {
+    final q = _q.trim();
+    if (q.isEmpty) return;
+    setState(() { _searchingOnline = true; _onlineError = null; });
+    final errors = <String>[];
+    var movies = const <MediaTitle>[];
+    var tracks = const <MusicTrack>[];
+    await Future.wait([
+      () async {
+        try {
+          movies = await widget.state.searchMovies(q);
+        } catch (e) {
+          errors.add('影视：$e');
+        }
+      }(),
+      () async {
+        try {
+          tracks = await widget.state.searchMusic(q);
+        } catch (e) {
+          errors.add('音乐：$e');
+        }
+      }(),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _searchingOnline = false;
+      _onlineMovies = movies;
+      _onlineTracks = tracks;
+      _onlineError = errors.isEmpty ? null : errors.join('；');
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final q = _q.trim().toLowerCase();
-    final movies = widget.state.mediaCatalog.where(
+    final localMovies = widget.state.mediaCatalog.where(
       (m) =>
-          q.isEmpty ||
-          m.title.toLowerCase().contains(q) ||
-          m.originalTitle.toLowerCase().contains(q) ||
-          m.genres.any((g) => g.toLowerCase().contains(q)),
+          q.isNotEmpty &&
+          (m.title.toLowerCase().contains(q) ||
+              m.originalTitle.toLowerCase().contains(q)),
     );
-    final tracks = widget.state.tracks.where(
+    final movies = <String, MediaTitle>{
+      for (final m in _onlineMovies) m.id: m,
+      for (final m in localMovies) m.id: m,
+    }.values.toList();
+    final playlistTracks = widget.state.playlists.expand((p) => p.tracks);
+    final localTracks = [...widget.state.tracks, ...playlistTracks].where(
       (t) =>
-          q.isEmpty ||
-          t.title.toLowerCase().contains(q) ||
-          t.artist.toLowerCase().contains(q),
+          q.isNotEmpty &&
+          (t.title.toLowerCase().contains(q) ||
+              t.artist.toLowerCase().contains(q)),
     );
+    final tracks = <String, MusicTrack>{
+      for (final t in _onlineTracks) t.id: t,
+      for (final t in localTracks) t.id: t,
+    }.values.toList();
     final books = widget.state.books.where(
       (b) =>
-          q.isEmpty ||
-          b.title.toLowerCase().contains(q) ||
-          b.author.toLowerCase().contains(q),
+          q.isNotEmpty &&
+          (b.title.toLowerCase().contains(q) ||
+              b.author.toLowerCase().contains(q)),
     );
     final channels = widget.state.iptvChannels.where(
       (c) =>
-          q.isEmpty ||
-          c.name.toLowerCase().contains(q) ||
-          c.group.toLowerCase().contains(q),
+          q.isNotEmpty &&
+          (c.name.toLowerCase().contains(q) ||
+              c.group.toLowerCase().contains(q)),
     );
 
     return SizedBox(
@@ -530,8 +574,10 @@ class _GlobalSearchSheetState extends State<_GlobalSearchSheet> {
             child: TextField(
               autofocus: true,
               onChanged: (v) => setState(() => _q = v),
+              onSubmitted: (_) => _searchOnline(),
+              textInputAction: TextInputAction.search,
               decoration: InputDecoration(
-                hintText: '全局搜索：影视 / 音乐 / 小说 / IPTV 频道…',
+                hintText: '搜索影视/音乐（在线）与书架/频道（本地），回车在线搜索…',
                 prefixIcon: const Icon(Icons.search_rounded),
                 filled: true,
                 fillColor: const Color(0xFF1F1F28),
@@ -546,6 +592,40 @@ class _GlobalSearchSheetState extends State<_GlobalSearchSheet> {
             child: ListView(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               children: [
+                if (_q.trim().isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: Text(
+                      '输入关键词后回车：影视走 Cinemeta 等片库插件在线搜索，音乐走酷我/网易云在线搜索；书架与 IPTV 频道搜本地已添加内容。',
+                      style: TextStyle(color: Colors.white60, height: 1.55),
+                    ),
+                  ),
+                if (_searchingOnline)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Row(children: [
+                      SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                      SizedBox(width: 10),
+                      Text('在线搜索中…', style: TextStyle(color: Colors.white60)),
+                    ]),
+                  ),
+                if (_onlineError != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(_onlineError!,
+                        style: const TextStyle(color: Colors.orangeAccent, height: 1.45, fontSize: 12)),
+                  ),
+                if (_q.trim().isNotEmpty &&
+                    !_searchingOnline &&
+                    movies.isEmpty &&
+                    tracks.isEmpty &&
+                    books.isEmpty &&
+                    channels.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 20),
+                    child: Text('没有结果。按回车可在线搜影视与音乐；小说需先导入书源，频道需先添加 IPTV 订阅。',
+                        style: TextStyle(color: Colors.white60, height: 1.5)),
+                  ),
                 if (movies.isNotEmpty) ...[
                   _sectionLabel('影视 (${movies.length})', AppPalette.netflixRed),
                   ...movies.take(4).map(
@@ -563,7 +643,7 @@ class _GlobalSearchSheetState extends State<_GlobalSearchSheet> {
                         ),
                       ),
                       title: Text(m.title),
-                      subtitle: Text('${m.year} · ${m.genres.join(" / ")}'),
+                      subtitle: Text('${m.year > 0 ? m.year : ''} ${m.isSeries ? '剧集' : '电影'} · ${m.sourceAddon}'),
                       onTap: () {
                         Navigator.pop(context);
                         widget.onOpenMovie(m);
@@ -588,7 +668,7 @@ class _GlobalSearchSheetState extends State<_GlobalSearchSheet> {
                         ),
                       ),
                       title: Text(t.title),
-                      subtitle: Text('${t.artist} · ${t.qualityBadge}'),
+                      subtitle: Text('${t.artist} · ${t.sourcePluginName}'),
                       onTap: () {
                         Navigator.pop(context);
                         widget.onOpenTrack(t);
@@ -638,7 +718,7 @@ class _GlobalSearchSheetState extends State<_GlobalSearchSheet> {
                         ),
                       ),
                       title: Text(c.name),
-                      subtitle: Text('${c.group} · ${c.resolution}'),
+                      subtitle: Text(c.group),
                       onTap: () {
                         Navigator.pop(context);
                         widget.onOpenChannel(c);

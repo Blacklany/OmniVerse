@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 import '../../core/models/media_models.dart';
@@ -16,6 +15,7 @@ class VideoPlayerScreen extends StatefulWidget {
     this.subtitle,
     this.availableSubtitles = const [],
     this.accentHex = 0xFFE50914,
+    this.httpHeaders = const {},
   });
 
   final AppState state;
@@ -25,6 +25,7 @@ class VideoPlayerScreen extends StatefulWidget {
   final SubtitleItem? subtitle;
   final List<SubtitleItem> availableSubtitles;
   final int accentHex;
+  final Map<String, String> httpHeaders;
 
   @override
   State<VideoPlayerScreen> createState() => _VideoPlayerScreenState();
@@ -38,18 +39,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   bool _isPlaying = true;
   double _speed = 1.0;
   Duration _position = Duration.zero;
-  Duration _duration = const Duration(seconds: 90);
-  Timer? _simTimer;
+  Duration _duration = Duration.zero;
   late StremioStream _activeStream;
   SubtitleItem? _activeSubtitle;
-
-  final List<String> _danmakuSamples = const [
-    '画质太震撼了 4K HDR 质感拉满！',
-    '中英双语字幕时间轴超准～',
-    '这个转场帅炸了',
-    'OmniVerse 星幕影院 YYDS',
-    '杜比声场听感很立体',
-  ];
+  String? _error;
+  bool _buffering = false;
+  int _generation = 0;
+  DateTime? _playStartedAt;
+  int _watchedSeconds = 0;
 
   @override
   void initState() {
@@ -57,80 +54,112 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     _activeStream = widget.stream;
     _activeSubtitle = widget.subtitle;
     _initStream(_activeStream);
+    if (_activeSubtitle != null) _loadSubtitleCues(_activeSubtitle!);
+  }
+
+  Future<void> _loadSubtitleCues(SubtitleItem item) async {
+    if (item.cues.isNotEmpty) return;
+    try {
+      final cues = await widget.state.subtitleService.fetchCues(item);
+      if (!mounted || _activeSubtitle?.id != item.id) return;
+      setState(() => _activeSubtitle = item.copyWith(cues: cues));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('字幕下载失败，请换一条字幕')),
+      );
+    }
   }
 
   Future<void> _initStream(StremioStream stream) async {
-    _simTimer?.cancel();
-    await _controller?.dispose();
+    final generation = ++_generation;
+    final old = _controller;
     _controller = null;
-    _videoReady = false;
-
-    final url = stream.url;
-    if (url != null && url.startsWith('http')) {
-      try {
-        final ctrl = VideoPlayerController.networkUrl(Uri.parse(url));
-        _controller = ctrl;
-        await ctrl.initialize().timeout(const Duration(seconds: 8));
-        if (!mounted) return;
-        ctrl.addListener(_onVideoTick);
-        await ctrl.setPlaybackSpeed(_speed);
-        await ctrl.play();
-        setState(() {
-          _videoReady = true;
-          _isPlaying = true;
-          if (ctrl.value.duration > Duration.zero) {
-            _duration = ctrl.value.duration;
-          }
-        });
-        return;
-      } catch (_) {
-        // Fallback to smooth subtitle/timeline preview if remote stream blocked
-      }
-    }
-
-    _simTimer = Timer.periodic(const Duration(milliseconds: 500), (_) {
-      if (!mounted || !_isPlaying) return;
-      setState(() {
-        _position += Duration(milliseconds: (500 * _speed).round());
-        if (_position >= _duration) _position = Duration.zero;
-      });
+    old?.removeListener(_onVideoTick);
+    await old?.dispose();
+    if (!mounted) return;
+    setState(() {
+      _videoReady = false;
+      _error = null;
+      _position = Duration.zero;
+      _duration = Duration.zero;
     });
+    final url = stream.url;
+    if (url == null || !url.startsWith('http')) {
+      setState(() => _error = '这条线路没有可直连播放的地址，请换一条线路');
+      return;
+    }
+    try {
+      final ctrl = VideoPlayerController.networkUrl(
+        Uri.parse(url),
+        httpHeaders: widget.httpHeaders,
+      );
+      _controller = ctrl;
+      await ctrl.initialize().timeout(const Duration(seconds: 20));
+      if (!mounted || generation != _generation) {
+        await ctrl.dispose();
+        return;
+      }
+      ctrl.addListener(_onVideoTick);
+      await ctrl.setPlaybackSpeed(_speed);
+      await ctrl.play();
+      _playStartedAt = DateTime.now();
+      setState(() {
+        _videoReady = true;
+        _isPlaying = true;
+        _duration = ctrl.value.duration;
+      });
+    } catch (e) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _videoReady = false;
+        _isPlaying = false;
+        _error = '播放失败：$e\n可点重试，或换一条线路（右下角画质按钮）';
+      });
+    }
   }
 
   void _onVideoTick() {
     if (!mounted || _controller == null) return;
     final val = _controller!.value;
+    if (val.hasError && _error == null) {
+      setState(() => _error = '播放出错：${val.errorDescription ?? '未知错误'}，可重试或换线路');
+    }
     setState(() {
       _position = val.position;
       if (val.duration > Duration.zero) _duration = val.duration;
       _isPlaying = val.isPlaying;
+      _buffering = val.isBuffering;
     });
   }
 
   @override
   void dispose() {
-    _simTimer?.cancel();
+    if (_playStartedAt != null) {
+      _watchedSeconds += DateTime.now().difference(_playStartedAt!).inSeconds;
+    }
+    widget.state.addVideoWatchSeconds(_watchedSeconds);
     _controller?.removeListener(_onVideoTick);
     _controller?.dispose();
     super.dispose();
   }
 
   void _togglePlay() {
-    if (_controller != null && _videoReady) {
-      if (_controller!.value.isPlaying) {
-        _controller!.pause();
-      } else {
-        _controller!.play();
-      }
+    if (_controller == null || !_videoReady) return;
+    if (_controller!.value.isPlaying) {
+      _controller!.pause();
     } else {
-      setState(() => _isPlaying = !_isPlaying);
+      _controller!.play();
     }
   }
 
   void _seek(Duration target) {
-    setState(() => _position = target);
+    final clamped = target < Duration.zero
+        ? Duration.zero
+        : (_duration > Duration.zero && target > _duration ? _duration : target);
+    setState(() => _position = clamped);
     if (_controller != null && _videoReady) {
-      _controller!.seekTo(target);
+      _controller!.seekTo(clamped);
     }
   }
 
@@ -166,11 +195,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                       ),
                       ...widget.availableSubtitles.map(
                         (s) => ChoiceChip(
-                          label: Text(s.language),
+                          label: Text('${s.language} · ${s.providerName}'),
                           selected: _activeSubtitle?.id == s.id,
                           onSelected: (_) {
                             setState(() => _activeSubtitle = s);
                             setModalState(() {});
+                            _loadSubtitleCues(s);
                           },
                         ),
                       ),
@@ -240,9 +270,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   String _fmt(Duration d) {
+    final h = d.inHours;
     final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
     final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return '$m:$s';
+    return h > 0 ? '$h:$m:$s' : '$m:$s';
   }
 
   @override
@@ -251,7 +282,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     final activeCue = _activeSubtitle != null
         ? SubtitleService.activeCueAt(
             _activeSubtitle!.cues,
-            Duration(seconds: _position.inSeconds % 34),
+            _position,
             subCfg.offsetSeconds,
           )
         : null;
@@ -296,58 +327,37 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                       size: 64,
                     ),
                     const SizedBox(height: 10),
-                    Text(
-                      '正在准备流媒体轨道 · ${_activeStream.quality}',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.68),
-                        fontSize: 13,
+                    if (_error == null) ...[
+                      const CircularProgressIndicator(),
+                      const SizedBox(height: 14),
+                      Text(
+                        '正在加载 ${_activeStream.quality} 线路…',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.68),
+                          fontSize: 13,
+                        ),
                       ),
-                    ),
-                    Text(
-                      '（真机 iOS 可直接硬解 MP4 / HLS M3U8）',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.42),
-                        fontSize: 11,
+                    ] else ...[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 32),
+                        child: Text(
+                          _error!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white70, height: 1.5),
+                        ),
                       ),
-                    ),
+                      const SizedBox(height: 14),
+                      ElevatedButton(
+                        onPressed: () => _initStream(_activeStream),
+                        child: const Text('重试'),
+                      ),
+                    ],
                   ],
                 ),
               ),
 
-            // Toggleable Danmaku Overlay
-            if (widget.state.danmakuEnabled)
-              Positioned(
-                top: 90,
-                left: 0,
-                right: 0,
-                child: IgnorePointer(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: _danmakuSamples.take(3).toList().asMap().entries.map(
-                      (entry) {
-                        final shift =
-                            ((_position.inMilliseconds / 18) + entry.key * 130) %
-                            360;
-                        return Padding(
-                          padding: EdgeInsets.only(right: shift, bottom: 8),
-                          child: Text(
-                            entry.value,
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.72),
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              shadows: const [
-                                Shadow(color: Colors.black, blurRadius: 6),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ).toList(),
-                  ),
-                ),
-              ),
-
+            if (_buffering && _videoReady)
+              const Center(child: CircularProgressIndicator()),
             // Subtitle Overlay
             if (activeCue != null)
               Positioned(
@@ -437,21 +447,6 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                               ),
                             ),
                           ],
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: '开关弹幕',
-                        onPressed: () {
-                          widget.state.toggleDanmaku();
-                          setState(() {});
-                        },
-                        icon: Icon(
-                          widget.state.danmakuEnabled
-                              ? Icons.comment_rounded
-                              : Icons.comments_disabled_outlined,
-                          color: widget.state.danmakuEnabled
-                              ? AppPalette.netflixRed
-                              : Colors.white54,
                         ),
                       ),
                       IconButton(

@@ -1,102 +1,590 @@
+
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:omniverse/core/data/seed_data.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:omniverse/core/data/app_defaults.dart';
 import 'package:omniverse/core/models/media_models.dart';
+import 'package:omniverse/core/services/app_state.dart';
 import 'package:omniverse/core/services/book_source_service.dart';
 import 'package:omniverse/core/services/iptv_service.dart';
+import 'package:omniverse/core/services/music_plugin_service.dart';
+import 'package:omniverse/core/services/music_source_service.dart';
 import 'package:omniverse/core/services/playlist_import_service.dart';
+import 'package:omniverse/core/services/stremio_service.dart';
 import 'package:omniverse/core/services/subtitle_service.dart';
 
-void main() {
-  group('SubtitleService SRT/VTT parser', () {
-    test('parses bilingual SRT cues and locates active cue with offset', () {
-      const srt = '''
-1
-00:00:01,000 --> 00:00:05,000
-你好，星幕影院
-Hello, OmniVerse
+http.Response jsonRes(Object body, [int status = 200]) => http.Response.bytes(
+  utf8.encode(jsonEncode(body)),
+  status,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+);
+http.Response textRes(String body, [int status = 200]) =>
+    http.Response.bytes(utf8.encode(body), status);
 
-2
-00:00:06,000 --> 00:00:10,000
-第二句中文字幕
-''';
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('defaults', () {
+    test('real defaults only, Torrentio included, builtin sources present', () {
+      final addons = AppDefaults.defaultStremioAddons();
+      expect(addons.map((a) => a.id), containsAll([
+        'com.linvo.cinemeta',
+        'org.stremio.opensubtitlesv3',
+        'com.stremio.torrentio.addon',
+      ]));
+      final torrentio = addons.firstWhere((a) => a.id.contains('torrentio'));
+      expect(torrentio.manifestUrl, 'https://torrentio.strem.fun/manifest.json');
+      expect(torrentio.resources, contains('stream'));
+      for (final a in addons) {
+        expect(a.manifestUrl, startsWith('https://'));
+        expect(a.manifestUrl, isNot(contains('.local')));
+      }
+      final plugins = AppDefaults.defaultMusicPlugins();
+      expect(plugins.map((p) => p.id),
+          containsAll([AppDefaults.kuwoPluginId, AppDefaults.neteasePluginId]));
+      expect(plugins.every((p) => p.isBuiltin), isTrue);
+    });
+
+    test('fresh AppState has empty shelves and zero stats', () {
+      final state = AppState();
+      expect(state.books, isEmpty);
+      expect(state.bookSources, isEmpty);
+      expect(state.iptvChannels, isEmpty);
+      expect(state.iptvSources, isEmpty);
+      expect(state.playlists, isEmpty);
+      expect(state.tracks, isEmpty);
+      expect(state.mediaCatalog, isEmpty);
+      expect(state.totalMusicMinutes, 0);
+      expect(state.totalVideoHours, 0);
+      expect(state.totalChaptersRead, 0);
+      state.dispose();
+    });
+  });
+
+  group('kuwo', () {
+    test('search parses abslist and keeps kwcdn cover on http', () async {
+      late Uri seen;
+      final svc = BuiltinMusicService(client: MockClient((req) async {
+        seen = req.url;
+        return jsonRes({
+          'abslist': [
+            {
+              'MUSICRID': 'MUSIC_12345',
+              'NAME': '晴天',
+              'ARTIST': '周杰伦',
+              'ALBUM': '叶惠美',
+              'DURATION': '269',
+              'web_albumpic_short': '120/55/abc.jpg',
+            }
+          ]
+        });
+      }));
+      final tracks = await svc.searchKuwo('周杰伦');
+      expect(seen.host, 'search.kuwo.cn');
+      expect(tracks.single.id, 'kuwo:12345');
+      expect(tracks.single.source, 'kuwo');
+      expect(tracks.single.artworkUrl,
+          'http://img1.kwcdn.kuwo.cn/star/albumcover/500/55/abc.jpg');
+    });
+
+    test('stream degrades 320 -> 128', () async {
+      final urls = <String>[];
+      final svc = BuiltinMusicService(client: MockClient((req) async {
+        urls.add(req.url.toString());
+        if (req.url.queryParameters['bitrate'] == '320') {
+          return jsonRes({'code': 403, 'data': {}});
+        }
+        return jsonRes({'code': 200, 'data': {'url': 'https://cdn.test/a.mp3'}});
+      }));
+      expect(await svc.resolveKuwo('123'), 'https://cdn.test/a.mp3');
+      expect(urls.length, 2);
+      expect(urls.first, contains('source=kwplayer_ar_4.4.2.7_B_nuoweida_vh.apk'));
+      expect(urls.first, contains('type=convert_url_with_sign'));
+    });
+
+    test('stream falls back to wapi when nmobi fails', () async {
+      final svc = BuiltinMusicService(client: MockClient((req) async {
+        if (req.url.host == 'wapi.kuwo.cn') {
+          return jsonRes({'code': 200, 'data': {'url': 'https://cdn.test/w.mp3'}});
+        }
+        return jsonRes({'code': 500}, 500);
+      }));
+      expect(await svc.resolveKuwo('9'), 'https://cdn.test/w.mp3');
+    });
+
+    test('lyrics parse lrclist', () async {
+      final svc = BuiltinMusicService(client: MockClient((req) async =>
+          jsonRes({
+            'data': {
+              'lrclist': [
+                {'time': '1.5', 'lineLyric': '第一句'},
+                {'time': '4', 'lineLyric': '第二句'},
+              ]
+            }
+          })));
+      final lines = await svc.lyricsKuwo('1');
+      expect(lines.length, 2);
+      expect(lines.first.timestamp, const Duration(milliseconds: 1500));
+    });
+  });
+
+  group('netease', () {
+    test('search parses songs/artists/album', () async {
+      final svc = BuiltinMusicService(client: MockClient((req) async => jsonRes({
+            'code': 200,
+            'result': {
+              'songs': [
+                {
+                  'id': 42,
+                  'name': '稻香',
+                  'ar': [{'name': '周杰伦'}],
+                  'al': {'name': '魔杰座', 'picUrl': 'https://p.test/x.jpg'},
+                  'dt': 223000,
+                }
+              ]
+            }
+          })));
+      final tracks = await svc.searchNetease('稻香');
+      expect(tracks.single.id, 'netease:42');
+      expect(tracks.single.durationSeconds, 223);
+    });
+
+    test('GDStudio success and outer-url fallback', () async {
+      final ok = BuiltinMusicService(client: MockClient((req) async =>
+          jsonRes({'url': 'https://cdn.test/n.mp3'})));
+      expect(await ok.resolveNetease('42'), 'https://cdn.test/n.mp3');
+      final down = BuiltinMusicService(
+          client: MockClient((req) async => textRes('down', 521)));
+      expect(await down.resolveNetease('42'),
+          'https://music.163.com/song/media/outer/url?id=42.mp3');
+    });
+
+    test('lyrics merge translation', () async {
+      final svc = BuiltinMusicService(client: MockClient((req) async => jsonRes({
+            'code': 200,
+            'lrc': {'lyric': '[00:01.00]hello\n[00:03.50]world'},
+            'tlyric': {'lyric': '[00:01.00]你好'},
+          })));
+      final lines = await svc.lyricsNetease('1');
+      expect(lines.length, 2);
+      expect(lines.first.translation, '你好');
+      expect(lines.last.timestamp, const Duration(milliseconds: 3500));
+    });
+
+    test('strict match rejects wrong artist, never blind first', () {
+      MusicTrack t(String id, String title, String artist) => MusicTrack(
+            id: id, title: title, artist: artist, album: '',
+            durationSeconds: 0, paletteStart: 0, paletteEnd: 0,
+          );
+      final candidates = [t('a', '晴天', '翻唱歌手'), t('b', '晴天', '周杰伦')];
+      expect(
+          BuiltinMusicService.strictMatch(candidates, '晴天', '周杰伦')?.id, 'b');
+      expect(
+          BuiltinMusicService.strictMatch([candidates.first], '晴天', '周杰伦'),
+          isNull);
+    });
+  });
+
+  group('music plugins', () {
+    test('eclipse install + search + stream', () async {
+      final svc = MusicPluginService(client: MockClient((req) async {
+        final path = req.url.path;
+        if (path.endsWith('/manifest.json')) {
+          return jsonRes({
+            'id': 'test.eclipse', 'name': 'Test Eclipse', 'version': '1.2',
+            'description': 'd', 'resources': ['search', 'stream'],
+          });
+        }
+        if (path.endsWith('/search')) {
+          expect(req.url.queryParameters['q'], 'hello');
+          return jsonRes({
+            'tracks': [
+              {'id': 't1', 'title': 'Song', 'artist': 'Singer', 'duration': 200}
+            ]
+          });
+        }
+        if (path.contains('/stream/')) {
+          return jsonRes({'url': 'https://cdn.test/s.mp3'});
+        }
+        return textRes('no', 404);
+      }));
+      final plugin = await svc.installFromUrl('https://plugins.test/eclipse');
+      expect(plugin.format, MusicPluginFormat.eclipse);
+      final tracks = await svc.searchTracks(plugin, 'hello');
+      expect(tracks.single.source, 'test.eclipse');
+      expect(await svc.resolveStreamUrl(plugin, tracks.single.id),
+          'https://cdn.test/s.mp3');
+    });
+
+    test('placeholder plugin URL rejected with clear error', () async {
+      final svc = MusicPluginService(client: MockClient((_) async => textRes('{}')));
+      expect(() => svc.installFromUrl('https://example.com/manifest.json'),
+          throwsA(isA<FormatException>()));
+      expect(() => svc.installFromUrl(''), throwsA(isA<FormatException>()));
+    });
+
+    test('spotiflac registry recognized honestly', () async {
+      final svc = MusicPluginService(client: MockClient((req) async => jsonRes({
+            'extensions': [
+              {'id': 'ext1', 'name': 'Ext One', 'version': '1.0'}
+            ]
+          })));
+      final plugin =
+          await svc.installFromUrl('https://plugins.test/registry.json');
+      expect(plugin.format, MusicPluginFormat.spotiflac);
+      expect(() => svc.searchTracks(plugin, 'x'), throwsException);
+    });
+  });
+
+  group('stremio', () {
+    test('manifest install preserves debrid config path segment', () async {
+      late Uri seen;
+      final svc = StremioService(client: MockClient((req) async {
+        seen = req.url;
+        return jsonRes({
+          'id': 'com.stremio.torrentio.addon',
+          'name': 'Torrentio',
+          'version': '0.0.15',
+          'resources': ['stream'],
+          'types': ['movie', 'series'],
+          'catalogs': [],
+        });
+      }));
+      final addon = await svc.fetchManifest(
+          'https://torrentio.strem.fun/qualityfilter=cam|debrid=key123/manifest.json');
+      expect(seen.path, contains('/manifest.json'));
+      expect(addon.baseUrl,
+          'https://torrentio.strem.fun/qualityfilter=cam|debrid=key123');
+    });
+
+    test('catalog + torrent/direct stream parsing', () async {
+      final svc = StremioService(client: MockClient((req) async {
+        if (req.url.path.contains('/catalog/')) {
+          return jsonRes({
+            'metas': [
+              {
+                'id': 'tt0111161', 'type': 'movie', 'name': 'The Shawshank Redemption',
+                'releaseInfo': '1994', 'imdbRating': '9.3',
+                'poster': 'https://p.test/s.jpg',
+              }
+            ]
+          });
+        }
+        return jsonRes({
+          'streams': [
+            {
+              'name': 'Torrentio\n1080p',
+              'title': 'Movie.1080p.WEB-DL\n👤 120 💾 2.5 GB',
+              'infoHash': 'abcdef0123456789abcdef0123456789abcdef01',
+              'fileIdx': 0,
+              'sources': ['tracker:udp://tracker.test:1337/announce', 'dht:abc'],
+            },
+            {
+              'name': 'Debrid 1080p', 'title': 'Movie 1080p',
+              'url': 'https://cdn.test/movie.mp4',
+            },
+          ]
+        });
+      }));
+      const addon = StremioAddon(
+        id: 'com.stremio.torrentio.addon', name: 'Torrentio', version: '1',
+        manifestUrl: 'https://torrentio.strem.fun/manifest.json',
+        description: '', resources: ['catalog', 'stream'],
+        catalogs: [{'type': 'movie', 'id': 'top', 'name': 'Top'}],
+      );
+      final catalog = await svc.fetchCatalog(addon, type: 'movie', search: 'shawshank');
+      expect(catalog.single.year, 1994);
+      final streams = await svc.fetchStreams([addon], type: 'movie', id: 'tt0111161');
+      expect(streams.length, 2);
+      expect(streams.first.isDirect, isTrue); // direct first
+      final torrent = streams.firstWhere((s) => s.isTorrent);
+      expect(torrent.seeders, 120);
+      expect(torrent.sizeLabel, '2.5 GB');
+      expect(torrent.magnetUrl, startsWith('magnet:?xt=urn:btih:abcdef'));
+      expect(torrent.magnetUrl, contains('tr=udp'));
+    });
+
+    test('invalid manifest throws', () async {
+      final svc = StremioService(
+          client: MockClient((_) async => jsonRes({'hello': 'world'})));
+      expect(() => svc.fetchManifest('https://x.test/manifest.json'),
+          throwsA(isA<FormatException>()));
+    });
+  });
+
+  group('legado', () {
+    const sourceJson = """
+    [{"bookSourceName":"测试源","bookSourceUrl":"https://books.test",
+      "searchUrl":"/search?q={{key}}",
+      "ruleSearch":{"bookList":".item","name":"a@text","author":".author@text","bookUrl":"a@href"},
+      "ruleToc":{"chapterList":".toc a","chapterName":"text","chapterUrl":"href"},
+      "ruleContent":{"content":"#content@html##广告.*##"}}]
+    """;
+    test('import validates and rejects empty object', () {
+      final svc = BookSourceService(client: MockClient((_) async => textRes('')));
+      expect(svc.parseLegadoJson(sourceJson).single.bookSourceName, '测试源');
+      expect(() => svc.parseLegadoJson('{}'), throwsA(isA<FormatException>()));
+      expect(() => svc.parseLegadoJson(''), throwsA(isA<FormatException>()));
+    });
+
+    test('search -> toc -> content chain', () async {
+      final svc = BookSourceService(client: MockClient((req) async {
+        final path = req.url.path;
+        if (path == '/search') {
+          return textRes(
+              '<div class="item"><a href="/book/1">斗破苍穹</a><span class="author">天蚕土豆</span></div>');
+        }
+        if (path == '/book/1') {
+          return textRes(
+              '<div class="toc"><a href="/book/1/1">第一章</a><a href="/book/1/2">第二章</a></div>');
+        }
+        return textRes('<div id="content">正文第一段<br>正文第二段 广告xxx</div>');
+      }));
+      final source = svc.parseLegadoJson(sourceJson).single;
+      final found = await svc.searchBooks(source, '斗破');
+      expect(found.single.title, '斗破苍穹');
+      expect(found.single.chapters, isEmpty);
+      final detailed = await svc.fetchBookDetail(source, found.single);
+      expect(detailed.chapters.length, 2);
+      final content =
+          await svc.fetchChapterContent(source, detailed.chapters.first);
+      expect(content, contains('正文第一段'));
+      expect(content, isNot(contains('广告')));
+    });
+  });
+
+  group('iptv', () {
+    test('m3u parse with attrs, UA, epg header', () {
+      const m3u = """
+#EXTM3U x-tvg-url="https://epg.test/guide.xml"
+#EXTINF:-1 tvg-id="cctv1" tvg-logo="https://logo.test/1.png" group-title="央视",CCTV-1 综合
+#EXTVLCOPT:http-user-agent=MyUA/1.0
+https://stream.test/cctv1.m3u8
+#EXTINF:-1 group-title="News, World",News Channel
+https://stream.test/news.m3u8
+""";
+      final channels = IptvService.parseM3u(m3u);
+      expect(channels.length, 2);
+      expect(channels.first.tvgId, 'cctv1');
+      expect(channels.first.userAgent, 'MyUA/1.0');
+      expect(channels.first.resolution, isEmpty);
+      expect(channels.last.group, 'News, World');
+      expect(IptvService.epgUrlFromM3u(m3u), 'https://epg.test/guide.xml');
+    });
+
+    test('xtream login + channels', () async {
+      final svc = IptvService(client: MockClient((req) async {
+        final action = req.url.queryParameters['action'];
+        if (action == 'get_live_categories') {
+          return jsonRes([{'category_id': '1', 'category_name': '央视'}]);
+        }
+        return jsonRes([
+          {'stream_id': 7, 'name': 'CCTV-1', 'category_id': '1', 'epg_channel_id': 'cctv1'}
+        ]);
+      }));
+      final channels = await svc.fetchXtreamCodes(
+          server: 'iptv.test:8080', username: 'u', password: 'p');
+      expect(channels.single.group, '央视');
+      expect(channels.single.streamUrl, contains('/live/u/p/7.m3u8'));
+    });
+
+    test('xmltv parse and ping honesty', () async {
+      const xml = """
+<tv><programme channel="cctv1" start="20261222200000 +0800" stop="20261222210000 +0800">
+<title>新闻联播</title><desc>晚间新闻</desc></programme></tv>""";
+      final programs = IptvService.parseXmltv(xml);
+      expect(programs['cctv1']!.single.title, '新闻联播');
+      const ch = IptvChannel(
+          id: 'c1', name: 'C', group: 'g', streamUrl: 'https://s.test/x.m3u8');
+      final dead = IptvService(client: MockClient((_) async => textRes('no', 404)));
+      expect(await dead.pingChannel(ch), -1);
+      final alive = IptvService(client: MockClient((_) async => textRes('ok')));
+      expect(await alive.pingChannel(ch), greaterThan(0));
+    });
+  });
+
+  group('playlist import', () {
+    test('text/json/m3u/csv parse, platform link errors honestly', () async {
+      final svc = PlaylistImportService(
+          client: MockClient((_) async => textRes('{}')));
+      final text = await svc.parseInput('晴天 - 周杰伦\n稻香 - 周杰伦');
+      expect(text.$3.length, 2);
+      final single = await svc.parseInput('晴天 - 周杰伦');
+      expect(single.$3.single.rawTitle, '晴天');
+      final json = await svc.parseInput(
+          '[{"title":"A","artist":"B"},{"title":"C","artist":"D"}]');
+      expect(json.$3.length, 2);
+      final m3u = await svc.parseInput(
+          '#EXTM3U\n#EXTINF:-1,周杰伦 - 晴天\nhttps://x.test/a.mp3');
+      expect(m3u.$3.single.rawTitle, '晴天');
+      final csv = await svc.parseInput('title,artist\n晴天,周杰伦');
+      expect(csv.$3.single.rawArtist, '周杰伦');
+      expect(
+        () => svc.parseInput('https://open.spotify.com/playlist/abc'),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('matchOnline strict-matches kuwo, unmatched stays unmatched', () async {
+      final music = BuiltinMusicService(client: MockClient((req) async {
+        if (req.url.host == 'search.kuwo.cn') {
+          return jsonRes({
+            'abslist': [
+              {'MUSICRID': 'MUSIC_1', 'NAME': '晴天', 'ARTIST': '周杰伦'}
+            ]
+          });
+        }
+        return jsonRes({'code': 200, 'result': {'songs': []}});
+      }));
+      final svc = PlaylistImportService(
+          client: MockClient((_) async => textRes('{}')), musicService: music);
+      final matched = await svc.matchOnline([
+        const ImportedTrackCandidate(rawTitle: '晴天', rawArtist: '周杰伦'),
+        const ImportedTrackCandidate(rawTitle: '不存在的歌xyz', rawArtist: '无名'),
+      ]);
+      expect(matched.first.matchedTrack?.source, 'kuwo');
+      expect(matched.last.matchedTrack, isNull);
+    });
+  });
+
+  group('subtitles', () {
+    test('srt/vtt parse, empty search fabricates nothing', () async {
+      const srt = '1\n00:00:01,000 --> 00:00:03,000\n你好世界\n\n'
+          '2\n00:00:04,000 --> 00:00:06,000\n第二句\n';
       final cues = SubtitleService.parseSrtOrVtt(srt);
       expect(cues.length, 2);
-      expect(cues.first.text, '你好，星幕影院');
-      expect(cues.first.secondaryText, 'Hello, OmniVerse');
-
-      final active = SubtitleService.activeCueAt(
-        cues,
-        const Duration(seconds: 2),
-        0,
+      expect(cues.first.text, '你好世界');
+      final svc = SubtitleService(
+          client: MockClient((_) async => jsonRes({'subtitles': []})));
+      final results = await svc.searchSubtitles(
+        query: 'Movie', mediaId: 'tt0111161', mediaType: 'movie',
+        providers: AppDefaults.defaultSubtitleProviders(),
       );
-      expect(active?.text, '你好，星幕影院');
+      expect(results, isEmpty);
     });
   });
 
-  group('IptvService M3U parser', () {
-    test('parses EXTINF attributes and stream URLs', () {
-      const m3u = '''
-#EXTM3U
-#EXTINF:-1 tvg-id="demo1" tvg-logo="https://example.com/logo.png" group-title="4K测试",4K Demo TV
-https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
-''';
-      final channels = IptvService.parseM3u(m3u);
-      expect(channels.length, 1);
-      expect(channels.first.name, '4K Demo TV');
-      expect(channels.first.group, '4K测试');
-      expect(channels.first.tvgId, 'demo1');
-      expect(channels.first.resolution, '4K');
+  group('migration, delete, restore, backup', () {
+    test('seed migration strips v1 seeds, keeps user content', () {
+      final addons = SeedMigration.cleanAddons([
+        const StremioAddon(
+          id: 'com.omniverse.publicdomain', name: 'seed', version: '1',
+          manifestUrl: 'https://demo.omniverse.local/manifest.json',
+          description: '',
+        ),
+        const StremioAddon(
+          id: 'user.addon', name: 'mine', version: '1',
+          manifestUrl: 'https://mine.test/manifest.json', description: '',
+        ),
+      ]);
+      expect(addons.map((a) => a.id), contains('user.addon'));
+      expect(addons.map((a) => a.id), isNot(contains('com.omniverse.publicdomain')));
+      expect(addons.map((a) => a.id), contains('com.stremio.torrentio.addon'));
+      final plugins = SeedMigration.cleanPlugins([
+        const MusicPlugin(
+          id: 'com.eclipse.hifi.demo', name: 'seed', version: '1',
+          url: 'https://x.local/manifest.json',
+          format: MusicPluginFormat.eclipse, description: '',
+        ),
+      ]);
+      expect(plugins.map((p) => p.id),
+          containsAll([AppDefaults.kuwoPluginId, AppDefaults.neteasePluginId]));
+      expect(plugins.length, 2);
     });
-  });
 
-  group('BookSourceService Legado parser', () {
-    test('parses Legado JSON template and purifies content', () {
-      final svc = BookSourceService();
-      final sources = svc.parseLegadoJson(SeedData.sampleLegadoJsonTemplate);
-      expect(sources.length, 1);
-      expect(sources.first.bookSourceName, contains('示例书源'));
-      final clean = BookSourceService.purifyContent(
-        '正文内容\n广告请勿点击',
-        r'##广告.*##',
+    test('deleted defaults stay deleted, restore brings them back', () {
+      final state = AppState();
+      state.removeStremioAddon('com.stremio.torrentio.addon');
+      state.removeStremioAddon('com.linvo.cinemeta');
+      state.removeMusicPlugin(AppDefaults.kuwoPluginId);
+      expect(state.stremioAddons.any((a) => a.id.contains('torrentio')), isFalse);
+      expect(state.kuwoEnabled, isFalse);
+      // Migration clean with restoreDefaults=false must not resurrect them.
+      final cleaned = SeedMigration.cleanAddons(state.stremioAddons,
+          restoreDefaults: false);
+      expect(cleaned.any((a) => a.id == 'com.linvo.cinemeta'), isFalse);
+      expect(state.restoreDefaultStremioAddons(), 2);
+      expect(state.restoreDefaultMusicPlugins(), 1);
+      expect(state.kuwoEnabled, isTrue);
+      state.dispose();
+    });
+
+    test('delete persists across re-hydrate; restore after restart works',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final catalogMock = MockClient((_) async => jsonRes({'metas': []}));
+      final first = AppState(stremio: StremioService(client: catalogMock));
+      await first.hydrate();
+      first.removeStremioAddon('com.stremio.torrentio.addon');
+      first.removeMusicPlugin(AppDefaults.neteasePluginId);
+      first.addIptvSource(
+        const IptvPlaylistSource(id: 's1', name: 'src', url: 'https://m.test/x.m3u'),
+        const [
+          IptvChannel(id: 'c1', name: 'C1', group: 'g', streamUrl: 'https://s.test/1')
+        ],
       );
-      expect(clean, '正文内容');
-    });
-  });
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      first.dispose();
 
-  group('PlaylistImportService platform detection & matching', () {
-    final svc = PlaylistImportService();
-
-    test('detects all 10 major domestic and global platforms', () {
-      expect(svc.detectPlatform('https://y.qq.com/n/ryqq/playlist/123'),
-          PlaylistImportPlatform.qqMusic);
-      expect(svc.detectPlatform('https://music.163.com/#/playlist?id=123'),
-          PlaylistImportPlatform.netease);
-      expect(svc.detectPlatform('https://tidal.com/browse/playlist/abc'),
-          PlaylistImportPlatform.tidal);
-      expect(svc.detectPlatform('https://open.spotify.com/playlist/xyz'),
-          PlaylistImportPlatform.spotify);
-      expect(svc.detectPlatform('https://www.kuwo.cn/playlist_detail/1'),
-          PlaylistImportPlatform.kuwo);
-      expect(svc.detectPlatform('https://www.kugou.com/yy/special/single/1.html'),
-          PlaylistImportPlatform.kugou);
-      expect(svc.detectPlatform('https://music.apple.com/cn/playlist/abc'),
-          PlaylistImportPlatform.appleMusic);
-      expect(svc.detectPlatform('https://music.youtube.com/playlist?list=PL1'),
-          PlaylistImportPlatform.youtubeMusic);
-      expect(svc.detectPlatform('https://bodian.kuwo.cn/share/123'),
-          PlaylistImportPlatform.bodian);
-      expect(svc.detectPlatform('https://music.douyin.com/qishui/share/1'),
-          PlaylistImportPlatform.qishui);
+      final second = AppState(stremio: StremioService(client: catalogMock));
+      await second.hydrate();
+      expect(second.stremioAddons.any((a) => a.id.contains('torrentio')),
+          isFalse);
+      expect(second.neteaseEnabled, isFalse);
+      expect(second.iptvChannels.length, 1);
+      second.removeIptvSource('s1');
+      expect(second.iptvSources, isEmpty);
+      expect(second.iptvChannels, isEmpty); // channels go with the source
+      expect(second.restoreDefaultStremioAddons(), 1);
+      expect(second.restoreDefaultMusicPlugins(), 1);
+      second.dispose();
     });
 
-    test('matches plain text track list against catalog', () async {
-      final (_, _, items) = await svc.parseInput(
-        '星海漫游 (Neon Drift) - 林屿\nVelvet Horizon - Aria Chen',
-      );
-      final matched = svc.matchTracks(items, SeedData.defaultTracks());
-      expect(matched.length, 2);
-      expect(matched.first.matchedTrack, isNotNull);
-      expect(matched.first.confidence, greaterThanOrEqualTo(0.8));
+    test('book source delete persists; shelf book remains', () async {
+      SharedPreferences.setMockInitialValues({});
+      final catalogMock = MockClient((_) async => jsonRes({'metas': []}));
+      final state = AppState(stremio: StremioService(client: catalogMock));
+      await state.hydrate();
+      state.addBookSources([
+        const LegadoBookSource(
+            bookSourceName: '源A', bookSourceUrl: 'https://books.test'),
+      ]);
+      state.removeBookSource('源A', 'https://books.test');
+      expect(state.bookSources, isEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      state.dispose();
+      final again = AppState(stremio: StremioService(client: catalogMock));
+      await again.hydrate();
+      expect(again.bookSources, isEmpty);
+      again.dispose();
+    });
+
+    test('backup export/import round-trip', () {
+      final state = AppState();
+      state.addBookSources([
+        const LegadoBookSource(
+            bookSourceName: '源A', bookSourceUrl: 'https://books.test'),
+      ]);
+      state.addPlaylist(const MusicPlaylist(
+        id: 'pl1', title: '我的歌单', subtitle: '', creator: 'me',
+        paletteStart: 0, paletteEnd: 0, tracks: [],
+      ));
+      final json = state.exportBackupJson();
+      final restored = AppState();
+      restored.removeStremioAddon('com.linvo.cinemeta');
+      final count = restored.importBackupJson(json);
+      expect(count, greaterThan(0));
+      expect(restored.bookSources.single.bookSourceName, '源A');
+      expect(restored.playlists.single.title, '我的歌单');
+      expect(
+          restored.stremioAddons.any((a) => a.id == 'com.linvo.cinemeta'),
+          isTrue);
+      expect(() => restored.importBackupJson('{}'),
+          throwsA(isA<FormatException>()));
+      state.dispose();
+      restored.dispose();
     });
   });
 }

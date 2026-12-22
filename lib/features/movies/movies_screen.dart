@@ -22,10 +22,39 @@ class MoviesScreen extends StatefulWidget {
 
 class _MoviesScreenState extends State<MoviesScreen> {
   String _selectedCategory = '全部';
-  final List<String> _categories = const ['全部', '电影', '剧集', '动画', '纪录'];
+  final List<String> _categories = const ['全部', '电影', '剧集'];
+  String _searchText = '';
+  List<MediaTitle>? _searchResults;
+  bool _searching = false;
+  String? _searchError;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      widget.state.loadMovieCatalog();
+    });
+  }
+
+  Future<void> _runSearch(String q) async {
+    final query = q.trim();
+    if (query.isEmpty) {
+      setState(() { _searchResults = null; _searchError = null; });
+      return;
+    }
+    setState(() { _searching = true; _searchError = null; });
+    try {
+      final results = await widget.state.searchMovies(query);
+      if (!mounted) return;
+      setState(() { _searchResults = results; _searching = false; });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { _searchResults = const []; _searchError = '$e'; _searching = false; });
+    }
+  }
 
   List<MediaTitle> get _filteredCatalog {
-    final all = widget.state.mediaCatalog;
+    final all = _searchResults ?? widget.state.mediaCatalog;
     if (_selectedCategory == '全部') return all;
     return all.where((m) {
       switch (_selectedCategory) {
@@ -33,10 +62,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
           return m.type == 'movie';
         case '剧集':
           return m.type == 'series';
-        case '动画':
-          return m.type == 'anime';
-        case '纪录':
-          return m.type == 'documentary';
         default:
           return true;
       }
@@ -64,9 +89,14 @@ class _MoviesScreenState extends State<MoviesScreen> {
   @override
   Widget build(BuildContext context) {
     final items = _filteredCatalog;
-    final hero = items.isNotEmpty ? items.first : widget.state.mediaCatalog.first;
-    final continueWatching =
-        widget.state.mediaCatalog.where((m) => m.progress > 0).toList();
+    final hero = items.isNotEmpty ? items.first : null;
+    final historyIds = widget.state.history
+        .where((h) => h.section == AppSection.movies)
+        .map((h) => h.id)
+        .toSet();
+    final continueWatching = widget.state.mediaCatalog
+        .where((m) => historyIds.contains(m.id))
+        .toList();
     final enabledAddonsCount =
         widget.state.stremioAddons.where((a) => a.enabled).length;
 
@@ -168,11 +198,68 @@ class _MoviesScreenState extends State<MoviesScreen> {
                 ),
                 const SizedBox(height: 12),
 
-                // Hero Banner Card
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: _buildHeroCard(hero),
+                  child: TextField(
+                    onChanged: (v) => _searchText = v,
+                    onSubmitted: _runSearch,
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      hintText: '搜索电影 / 剧集（回车联网搜索）',
+                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                      suffixIcon: _searching
+                          ? const Padding(
+                              padding: EdgeInsets.all(12),
+                              child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                            )
+                          : IconButton(
+                              icon: const Icon(Icons.arrow_forward_rounded),
+                              onPressed: () => _runSearch(_searchText),
+                            ),
+                      isDense: true,
+                      filled: true,
+                      fillColor: const Color(0xFF1D1D24),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
                 ),
+                const SizedBox(height: 14),
+                if (widget.state.isLoadingCatalog && items.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 48),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (hero == null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 32),
+                    child: Column(
+                      children: [
+                        const Icon(Icons.movie_outlined, size: 44, color: Colors.white38),
+                        const SizedBox(height: 12),
+                        Text(
+                          _searchError ?? widget.state.catalogError ??
+                              (_searchResults != null
+                                  ? '没有搜到相关影片，换个关键词试试'
+                                  : '片库为空。点右上角插件图标添加 Stremio 插件，或重新加载 Cinemeta 片库。播放需要另装带 stream 的 Stremio 插件。'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white60),
+                        ),
+                        const SizedBox(height: 12),
+                        OutlinedButton(
+                          onPressed: () => widget.state.loadMovieCatalog(force: true),
+                          child: const Text('重新加载片库'),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: _buildHeroCard(hero),
+                  ),
                 const SizedBox(height: 22),
 
                 // Quick Stremio / Subtitle Action Banner
@@ -219,7 +306,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                                   ),
                                 ),
                                 Text(
-                                  '已接入 OpenSubtitles v3、射手网、SubDL、Zimuku、SubHD',
+                                  '字幕：OpenSubtitles v3 免 Key；射手网/SubDL 填自己的 Key 后启用',
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     color: Colors.white.withValues(alpha: 0.65),
@@ -238,7 +325,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
 
                 // Continue Watching
                 if (continueWatching.isNotEmpty) ...[
-                  _sectionHeader('继续观看', '同步进度与上次字幕'),
+                  _sectionHeader('继续观看', '最近播放的影片'),
                   SizedBox(
                     height: 158,
                     child: ListView.separated(
@@ -253,13 +340,16 @@ class _MoviesScreenState extends State<MoviesScreen> {
                 ],
 
                 // Top 10 Row (Netflix Iconic Ranked Strip)
-                _sectionHeader('今日热播 Top 10', '基于 Stremio 聚合热度'),
+                if (widget.state.mediaCatalog.isNotEmpty) ...[
+                _sectionHeader('热门片库', '来自已启用插件的 catalog'),
                 SizedBox(
                   height: 185,
                   child: ListView.separated(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     scrollDirection: Axis.horizontal,
-                    itemCount: widget.state.mediaCatalog.length,
+                    itemCount: widget.state.mediaCatalog.length > 10
+                        ? 10
+                        : widget.state.mediaCatalog.length,
                     separatorBuilder: (_, _) => const SizedBox(width: 10),
                     itemBuilder: (_, i) {
                       final m = widget.state.mediaCatalog[i];
@@ -268,9 +358,9 @@ class _MoviesScreenState extends State<MoviesScreen> {
                   ),
                 ),
                 const SizedBox(height: 24),
-
+                ],
                 // Grid Rail
-                _sectionHeader('为你精选片库', '${items.length} 部影片 · 支持在线字幕搜索'),
+                _sectionHeader(_searchResults != null ? '搜索结果' : '片库', '${items.length} 部影片'),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: GridView.builder(
@@ -302,9 +392,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                               top: 6,
                               right: 6,
                               child: QualityBadge(
-                                label: m.streams.isNotEmpty
-                                    ? m.streams.first.quality
-                                    : 'HD',
+                                label: m.isSeries ? '剧集' : '电影',
                                 color: AppPalette.netflixRed,
                                 filled: true,
                               ),
@@ -349,6 +437,14 @@ class _MoviesScreenState extends State<MoviesScreen> {
         ),
         child: Stack(
           children: [
+            if (hero.backdropUrl != null || hero.posterUrl != null)
+              Positioned.fill(
+                child: Image.network(
+                  hero.backdropUrl ?? hero.posterUrl!,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
+              ),
             Positioned(
               right: -40,
               top: -30,
@@ -388,7 +484,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       const QualityBadge(
-                        label: 'NETFLIX 风格严选',
+                        label: hero.sourceAddon,
                         color: AppPalette.netflixRed,
                         filled: true,
                       ),
@@ -555,7 +651,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
               style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
             ),
             Text(
-              '已观看 ${(m.progress * 100).round()}% · 支持中文字幕',
+              '最近播放 · ${m.year == 0 ? '' : m.year}',
               style: TextStyle(
                 fontSize: 11,
                 color: Colors.white.withValues(alpha: 0.58),
@@ -594,7 +690,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
               width: 112,
               child: ProceduralArtwork(
                 title: m.title,
-                subtitle: m.genres.first,
+                subtitle: m.genres.isEmpty ? '${m.year}' : m.genres.first,
                 paletteStart: m.paletteStart,
                 paletteEnd: m.paletteEnd,
                 accentHex: m.accentHex,

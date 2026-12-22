@@ -1,34 +1,36 @@
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omniverse/core/services/app_state.dart';
 import 'package:omniverse/main.dart';
 
 void main() {
-  testWidgets('OmniVerse renders all 5 top-level navigation sections', (
-    tester,
-  ) async {
-    await tester.pumpWidget(const OmniVerseApp());
+  testWidgets('empty states render, no demo content, no danmaku UI',
+      (tester) async {
+    final state = AppState();
+    await tester.pumpWidget(OmniVerseApp(state: state));
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('影视'), findsWidgets);
-    expect(find.text('音乐'), findsWidgets);
-    expect(find.text('小说'), findsWidgets);
-    expect(find.text('IPTV'), findsWidgets);
-    expect(find.text('中枢'), findsWidgets);
+    for (final label in ['影视', '音乐', '小说', 'IPTV', '中枢']) {
+      expect(find.text(label), findsWidgets);
+    }
+    expect(find.textContaining('弹幕'), findsNothing);
 
-    // Switch to Music tab and verify style switcher exists
     await tester.tap(find.text('音乐').last);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Spotify'), findsWidgets);
-    expect(find.text('Apple Music'), findsWidgets);
-    expect(find.text('Tidal'), findsWidgets);
+    expect(find.textContaining('酷我'), findsWidgets);
 
-    // Switch to Novels tab
     await tester.tap(find.text('小说').last);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('星幕书城'), findsOneWidget);
+    expect(find.textContaining('书架还是空的'), findsOneWidget);
 
-    // Switch to IPTV tab
     await tester.tap(find.text('IPTV').last);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('IPTV 电视墙'), findsOneWidget);
+    expect(find.textContaining('还没有频道'), findsOneWidget);
+
+    await tester.tap(find.text('中枢').last);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('弹幕'), findsNothing);
+    expect(find.text('0'), findsWidgets); // stats start at zero
+    state.dispose();
   });
 }

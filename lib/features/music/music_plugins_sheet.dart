@@ -25,7 +25,12 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
 
   Future<void> _install() async {
     final url = _urlCtrl.text.trim();
-    if (url.isEmpty) return;
+    if (url.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请先粘贴插件链接（Eclipse manifest.json 或 SpotiFLAC registry.json）')),
+      );
+      return;
+    }
     setState(() => _installing = true);
     try {
       final plugin = await widget.state.musicPluginService.installFromUrl(url);
@@ -125,6 +130,24 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
     );
   }
 
+  Future<void> _confirmDelete(MusicPlugin plugin) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('删除「${plugin.name}」？'),
+        content: const Text('删除后立即生效，重启也不会回来。内置酷我/网易云可通过「恢复默认音源」加回。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('删除')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      widget.state.removeMusicPlugin(plugin.id);
+      if (mounted) setState(() {});
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = AppPalette.forMusicStyle(widget.state.musicUiStyle);
@@ -154,7 +177,7 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
                         style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                       ),
                       Text(
-                        '兼容 Eclipse Addon · SpotiFLAC 扩展 · 8SPINE 自建库',
+                        '内置酷我/网易云可直接搜播；也可添加 Eclipse 插件',
                         style: TextStyle(fontSize: 11.5, color: Colors.white60),
                       ),
                     ],
@@ -214,7 +237,28 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
-              children: widget.state.musicPlugins.map((p) {
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      final n = widget.state.restoreDefaultMusicPlugins();
+                      setState(() {});
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(n > 0 ? '已恢复 $n 个默认音源' : '默认音源都在，无需恢复')),
+                      );
+                    },
+                    icon: const Icon(Icons.restore_rounded, size: 17),
+                    label: const Text('恢复默认音源'),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (widget.state.musicPlugins.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: Text('还没有音源插件。点「恢复默认音源」加回酷我/网易云，或在上方粘贴 Eclipse 插件链接添加。', style: TextStyle(color: Colors.white60, height: 1.5)),
+                  ),
+                ...widget.state.musicPlugins.map((p) {
                 return Card(
                   color: const Color(0xFF1D1D24),
                   margin: const EdgeInsets.only(bottom: 12),
@@ -267,7 +311,9 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
                             ),
                             const SizedBox(width: 6),
                             Text(
-                              p.healthy ? '在线 · ${p.latencyMs}ms' : '未连接/待配置',
+                              p.isBuiltin
+                                  ? (p.enabled ? '内置音源 · 已开启' : '内置音源 · 已关闭')
+                                  : (p.healthy ? '在线 · ${p.latencyMs}ms' : '未连接/测速失败'),
                               style: const TextStyle(
                                 fontSize: 11,
                                 color: Colors.white70,
@@ -280,6 +326,11 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
                                 icon: const Icon(Icons.tune_rounded, size: 16),
                                 label: const Text('设置', style: TextStyle(fontSize: 12)),
                               ),
+                            IconButton(
+                              tooltip: '删除插件',
+                              icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                              onPressed: () => _confirmDelete(p),
+                            ),
                             TextButton(
                               onPressed: () {
                                 widget.state.setDefaultMusicPlugin(p.id);
@@ -301,7 +352,8 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
                     ),
                   ),
                 );
-              }).toList(),
+                }),
+              ],
             ),
           ),
         ],

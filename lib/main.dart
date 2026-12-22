@@ -19,19 +19,22 @@ void main() {
 }
 
 class OmniVerseApp extends StatefulWidget {
-  const OmniVerseApp({super.key});
+  const OmniVerseApp({super.key, this.state});
+
+  /// Injectable for tests; when null the app creates and hydrates its own.
+  final AppState? state;
 
   @override
   State<OmniVerseApp> createState() => _OmniVerseAppState();
 }
 
 class _OmniVerseAppState extends State<OmniVerseApp> {
-  final AppState _state = AppState();
+  late final AppState _state = widget.state ?? AppState();
 
   @override
   void initState() {
     super.initState();
-    _state.hydrate();
+    if (widget.state == null) _state.hydrate();
   }
 
   @override
@@ -43,7 +46,7 @@ class _OmniVerseAppState extends State<OmniVerseApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'OmniVerse 星幕全能影音',
+      title: 'OmniVerse',
       debugShowCheckedModeBanner: false,
       theme: AppPalette.buildBaseTheme(),
       home: _OmniVerseShell(state: _state),
@@ -92,17 +95,23 @@ class _OmniVerseShell extends StatelessWidget {
           MaterialPageRoute<void>(
             builder: (_) => VideoPlayerScreen(
               state: state,
-              title: 'LIVE · ${c.name}',
+              title: c.name,
               stream: StremioStream(
                 id: c.id,
                 name: c.name,
                 title: c.group,
                 url: c.streamUrl,
-                quality: c.resolution,
+                quality: c.resolution.isEmpty ? '直播' : c.resolution,
                 addonName: 'IPTV',
               ),
               availableStreams: const [],
               accentHex: c.accentHex,
+              httpHeaders: {
+                if (c.userAgent != null && c.userAgent!.isNotEmpty)
+                  'User-Agent': c.userAgent!,
+                if (c.referrer != null && c.referrer!.isNotEmpty)
+                  'Referer': c.referrer!,
+              },
             ),
           ),
         );

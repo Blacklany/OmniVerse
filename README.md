@@ -1,50 +1,24 @@
-# OmniVerse · 星幕全能影音 (iOS / Flutter)
+# OmniVerse (iOS / Flutter)
 
-集 **影视（Netflix 风格 + Stremio 插件 + 中文字幕库）**、**音乐（Eclipse / SpotiFLAC / 8SPINE 插件生态 + Spotify / Apple Music / Tidal 三套 UI + 10 平台歌单导入）**、**小说（Legado 阅读 3.0 书源 + 内置 TTS 听书）** 与 **IPTV（M3U/Xtream/EPG）** 于一体的跨媒体影音中心。
+跨媒体影音中心：影视（Stremio 插件）、音乐（内置酷我/网易云 + Eclipse 插件）、小说（Legado 书源 + 系统语音听书）、IPTV（M3U/Xtream/EPG）。App 显示名与包名为纯英文 **OmniVerse**，Bundle ID `com.omniverse.omniverse`，最低 iOS 15。
 
-## 功能概览
+## v1.0.1 说明
 
-1. **影视中心 (`lib/features/movies/`)**
-   - Netflix 风格全屏 Hero 海报、Top 10 榜单、继续观看进度轨、分类标签筛选
-   - **Stremio Addon Protocol v3** 完整客户端：支持 `manifest.json` 安装、`catalog`、`stream`、`subtitles`
-   - **在线中文字幕库聚合**：内置 OpenSubtitles v3 (Stremio)、Assrt 射手网(伪)、SubDL、Zimuku、SubHD；支持简繁/双语优先、SRT/WebVTT 解析、字号与 ±5s 时间轴微调
-   - 自定义播放器：弹幕开关、倍速、线路切换、锁屏保护
+- 无任何示例/演示内容、无弹幕：书架、书源、IPTV、歌单初始为空，按各页引导添加；从 v1.0.0 升级会自动清理旧示例数据，保留用户自己添加的内容。
+- 默认影视插件：Cinemeta（片库/详情）、OpenSubtitles v3（字幕）、Torrentio（种子流）。Torrentio 未配 debrid 时返回 infoHash 种子流（可复制 magnet）；在 torrentio.strem.fun/configure 配 RealDebrid/TorBox 等后，把生成的 manifest 链接添加到插件中心，带直链的流可直接播放。MKV/x265 等格式受 iOS AVPlayer 限制，可能无法播放。
+- 音乐内置酷我与网易云音源（搜索、播放、歌词，酷我失败自动严格匹配网易云兜底）；可另加 Eclipse 插件，SpotiFLAC registry 可识别但其脚本扩展不在 App 内执行。
+- 所有插件/音源/书源/IPTV 订阅都可删除（确认弹窗，重启不恢复）；默认插件与内置音源可一键恢复。
+- 歌单导入：网易云公开歌单链接、文本/M3U/CSV/JSON，导入后匹配酷我/网易云播放；其他平台链接不造假结果，请粘贴歌单文本。
+- 小说：Legado JSON/订阅 URL 导入、跨源搜索、目录/正文、系统 TTS 听书；含 JS 规则的书源可能无法解析。
+- 中枢统计从 0 按真实使用累计；JSON 备份导出/导入与 WebDAV 上传/下载（密码不保存）。
 
-2. **音乐中心 (`lib/features/music/`)**
-   - 一键切换三套真实差异化 UI 风格：**Spotify** / **Apple Music** / **Tidal**
-   - 兼容 **Eclipse Addon HTTP 协议**（`manifest.json` / `search` / `stream` / `settings` UI 动态渲染）、**SpotiFLAC 扩展仓库**（`.spotiflac-ext` / `registry.json` 与健康测速）及 **8SPINE 风格** 自建媒体库（Subsonic / Navidrome / Jellyfin / Plex）
-   - **跨平台歌单导入**：支持 QQ音乐、网易云音乐、Tidal、Spotify、酷我、酷狗、Apple Music、YouTube Music、波点音乐、汽水音乐，以及 M3U8 / CSV / JSON / 纯文本批量解析与置信度匹配
-   - 全屏播放器：同步双语歌词、Hi-Res/FLAC 规格徽章、**10 段均衡器**、睡眠定时
+## 构建
 
-3. **小说与听书 (`lib/features/novels/`)**
-   - 兼容 **Legado (阅读 3.0)** JSON 书源（支持 URL 订阅、粘贴 JSON、CSS 选择器规则提取、`replaceRegex` 正文净化）
-   - 沉浸式阅读器：5 套护眼主题、字号/行距、自动平滑滚屏、目录抽屉
-   - **内置 TTS 听书**：基于 `flutter_tts`（iOS 调用原生 `AVSpeechSynthesizer`），支持段落高亮、语速切换、自动下一章、长按任意段落起播与定时关闭
+GitHub Actions：`validate.yml`（Ubuntu，analyze + test）与 `build-ipa-intel.yml`（macos-26-intel，未签名 IPA）。下载 artifact 后用自己的证书签名安装。
 
-4. **IPTV 电视墙 (`lib/features/iptv/`)**
-   - 黑曜石直播风格：正在播出 Hero 卡片、分组筛选、频道收藏、延迟测速、EPG 节目单与实时进度条
-   - 支持 **M3U / M3U8** 链接或文本粘贴、**Xtream Codes** 服务器登录与 **XMLTV EPG** 地址
-
-5. **中枢与创意附加功能 (`lib/features/hub/`)**
-   - 8SPINE Rewind 风格「跨媒体时光机」统计卡片
-   - 全局跨媒体统一搜索 & 跨页面悬浮迷你播放器（音乐 / 听书双模切换）
-   - 离线缓存队列 & **WebDAV / JSON 一键备份恢复中心**
-
-## 编译为 iOS IPA
-
-由于 `.ipa` 必须在 **macOS + Xcode** 环境下构建：
-
-### 方式一：GitHub Actions 自动云编译（推荐，无需 Mac）
-1. 将本工程推送到你的 GitHub 仓库。
-2. 打开仓库 → **Actions** → 选择 **Build Unsigned iOS IPA** → 点击 **Run workflow**。
-3. 等待构建完成后，下载 artifact **`OmniVerse-unsigned-ipa`** 解压得到 `OmniVerse-unsigned.ipa`。
-4. 使用 **AltStore / SideStore / Sideloadly / TrollStore / Feather** 侧载安装到 iPhone。
-
-### 方式二：在 macOS 本地编译
 ```bash
 flutter pub get
+flutter analyze
+flutter test
 flutter build ios --release --no-codesign
-mkdir -p build/ipa/Payload
-cp -r build/ios/iphoneos/Runner.app build/ipa/Payload/
-(cd build/ipa && zip -qr OmniVerse-unsigned.ipa Payload)
 ```

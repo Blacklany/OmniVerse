@@ -1,16 +1,15 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import '../data/seed_data.dart';
 import '../models/media_models.dart';
 
-/// Aggregates Chinese-first subtitle libraries:
-/// OpenSubtitles v3 (Stremio addon protocol), Assrt (射手网伪), SubDL,
-/// Zimuku, and SubHD. Also includes SRT/WebVTT parser.
+/// Real subtitle lookup: OpenSubtitles v3 (Stremio protocol, no key),
+/// Assrt / SubDL when the user supplies their own key.
+/// No results means an empty list — never fabricated cues.
 class SubtitleService {
   SubtitleService({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
-  static const Duration _timeout = Duration(seconds: 7);
+  static const Duration _timeout = Duration(seconds: 12);
 
   Future<List<SubtitleItem>> searchSubtitles({
     required String query,
@@ -20,108 +19,92 @@ class SubtitleService {
     bool preferChinese = true,
   }) async {
     final results = <SubtitleItem>[];
-
     for (final provider in providers) {
       if (!provider.enabled) continue;
       try {
         if (provider.type == 'stremio' && mediaId.startsWith('tt')) {
           final uri = Uri.parse(
-            '${provider.endpoint}/subtitles/$mediaType/$mediaId.json',
+            '${provider.endpoint}/subtitles/$mediaType/${Uri.encodeComponent(mediaId)}.json',
           );
           final res = await _client.get(uri).timeout(_timeout);
-          if (res.statusCode == 200) {
-            final data =
-                jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-            final list =
-                (data['subtitles'] as List?)?.whereType<Map<String, dynamic>>() ??
-                const [];
-            for (final sub in list.take(25)) {
-              final lang = sub['lang']?.toString().toLowerCase() ?? 'und';
-              final isZh =
-                  lang.contains('zh') ||
-                  lang.contains('chi') ||
-                  lang.contains('cmn');
-              if (preferChinese && !isZh && results.length > 6) continue;
-              results.add(
-                SubtitleItem(
-                  id: sub['id']?.toString() ?? 'os_${results.length}',
-                  title: '$query [${_formatLang(lang)}]',
-                  language: _formatLang(lang),
-                  providerName: provider.name,
-                  format: (sub['url']?.toString().endsWith('.vtt') ?? false)
-                      ? 'vtt'
-                      : 'srt',
-                  url: sub['url']?.toString(),
-                  isBilingual: lang.contains('bilingual'),
-                  cues: SeedData.defaultSubtitlesFor(query).first.cues,
-                ),
-              );
-            }
+          if (res.statusCode != 200) continue;
+          final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+          final list =
+              (data['subtitles'] as List?)?.whereType<Map<String, dynamic>>() ??
+              const [];
+          for (final sub in list.take(40)) {
+            final lang = sub['lang']?.toString().toLowerCase() ?? 'und';
+            final url = sub['url']?.toString();
+            if (url == null || url.isEmpty) continue;
+            results.add(
+              SubtitleItem(
+                id: sub['id']?.toString() ?? 'os_${results.length}',
+                title: '$query [${_formatLang(lang)}]',
+                language: _formatLang(lang),
+                providerName: provider.name,
+                format: url.endsWith('.vtt') ? 'vtt' : 'srt',
+                url: url,
+              ),
+            );
           }
         } else if (provider.type == 'assrt' && provider.apiKey.isNotEmpty) {
           final uri = Uri.parse(
             '${provider.endpoint}?token=${Uri.encodeComponent(provider.apiKey)}&q=${Uri.encodeComponent(query)}&cnt=10',
           );
           final res = await _client.get(uri).timeout(_timeout);
-          if (res.statusCode == 200) {
-            final data =
-                jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-            final subs = ((data['sub'] as Map?)?['subs'] as List?)
-                    ?.whereType<Map<String, dynamic>>() ??
-                const [];
-            for (final s in subs) {
-              results.add(
-                SubtitleItem(
-                  id: 'assrt_${s['id']}',
-                  title: s['native_name']?.toString() ??
-                      s['videoname']?.toString() ??
-                      query,
-                  language: ((s['lang'] as Map?)?['desc']?.toString()) ?? '简体中文',
-                  providerName: provider.name,
-                  format: (s['subtype']?.toString() ?? 'srt').toLowerCase(),
-                  downloads: (s['vote_score'] as num?)?.toInt() ?? 0,
-                  isBilingual: (s['native_name']?.toString() ?? '').contains('双语'),
-                ),
-              );
-            }
+          if (res.statusCode != 200) continue;
+          final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+          final subs =
+              ((data['sub'] as Map?)?['subs'] as List?)
+                  ?.whereType<Map<String, dynamic>>() ??
+              const [];
+          for (final s in subs) {
+            results.add(
+              SubtitleItem(
+                id: 'assrt_${s['id']}',
+                title:
+                    s['native_name']?.toString() ??
+                    s['videoname']?.toString() ??
+                    query,
+                language: ((s['lang'] as Map?)?['desc']?.toString()) ?? '简体中文',
+                providerName: provider.name,
+                format: (s['subtype']?.toString() ?? 'srt').toLowerCase(),
+                isBilingual: (s['native_name']?.toString() ?? '').contains('双语'),
+              ),
+            );
           }
         } else if (provider.type == 'subdl' && provider.apiKey.isNotEmpty) {
           final uri = Uri.parse(
             '${provider.endpoint}?api_key=${Uri.encodeComponent(provider.apiKey)}&film_name=${Uri.encodeComponent(query)}&languages=ZH,ZH_BG',
           );
           final res = await _client.get(uri).timeout(_timeout);
-          if (res.statusCode == 200) {
-            final data =
-                jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-            final subs =
-                (data['subtitles'] as List?)?.whereType<Map<String, dynamic>>() ??
-                const [];
-            for (final s in subs.take(10)) {
-              results.add(
-                SubtitleItem(
-                  id: 'subdl_${s['sd_id'] ?? results.length}',
-                  title: s['release_name']?.toString() ?? query,
-                  language: _formatLang(s['lang']?.toString() ?? 'zh'),
-                  providerName: provider.name,
-                  format: 'srt',
-                  url: s['url']?.toString(),
-                  isBilingual: true,
-                ),
-              );
-            }
+          if (res.statusCode != 200) continue;
+          final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+          final subs =
+              (data['subtitles'] as List?)?.whereType<Map<String, dynamic>>() ??
+              const [];
+          for (final s in subs.take(10)) {
+            final rawUrl = s['url']?.toString();
+            results.add(
+              SubtitleItem(
+                id: 'subdl_${s['sd_id'] ?? results.length}',
+                title: s['release_name']?.toString() ?? query,
+                language: _formatLang(s['lang']?.toString() ?? 'zh'),
+                providerName: provider.name,
+                format: 'srt',
+                url: rawUrl == null
+                    ? null
+                    : (rawUrl.startsWith('http')
+                          ? rawUrl
+                          : 'https://dl.subdl.com$rawUrl'),
+              ),
+            );
           }
         }
       } catch (_) {
-        // Fallback gracefully if blocked by CORS or network.
+        continue;
       }
     }
-
-    // Always append curated Chinese subtitle fallbacks so user can preview sync immediately
-    if (results.isEmpty) {
-      return SeedData.defaultSubtitlesFor(query);
-    }
-
-    // Sort Chinese subtitles first
     if (preferChinese) {
       results.sort((a, b) {
         final aZh = a.language.contains('中') ? 0 : 1;
@@ -130,6 +113,17 @@ class SubtitleService {
       });
     }
     return results;
+  }
+
+  /// Downloads and parses the actual subtitle file for [item].
+  Future<List<SubtitleCue>> fetchCues(SubtitleItem item) async {
+    final url = item.url;
+    if (url == null || url.isEmpty) return const [];
+    final res = await _client.get(Uri.parse(url)).timeout(_timeout);
+    if (res.statusCode != 200) {
+      throw Exception('字幕下载失败：HTTP ${res.statusCode}');
+    }
+    return parseSrtOrVtt(utf8.decode(res.bodyBytes, allowMalformed: true));
   }
 
   String _formatLang(String raw) {
@@ -143,7 +137,6 @@ class SubtitleService {
     return raw.toUpperCase();
   }
 
-  /// Parses SRT or WebVTT content into timed SubtitleCue list.
   static List<SubtitleCue> parseSrtOrVtt(String raw) {
     final normalized = raw.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
     final blocks = normalized.split(RegExp(r'\n{2,}'));
@@ -195,6 +188,7 @@ class SubtitleService {
         ),
       );
     }
+    cues.sort((a, b) => a.start.compareTo(b.start));
     return cues;
   }
 
