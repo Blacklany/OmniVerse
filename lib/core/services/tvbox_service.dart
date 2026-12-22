@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show GZipCodec;
 
 import 'package:http/http.dart' as http;
 
@@ -24,7 +25,7 @@ class TvboxService {
   /// Multi-warehouse configs: {"urls":[{"name":..,"url":..},...]}
   static List<({String name, String url})> warehouseUrls(String jsonText) {
     try {
-      final decoded = jsonDecode(_stripComments(jsonText));
+      final decoded = jsonDecode(_stripComments(decodeConfigText(jsonText)));
       if (decoded is Map && decoded['urls'] is List) {
         return (decoded['urls'] as List)
             .whereType<Map>()
@@ -53,7 +54,7 @@ class TvboxService {
     String name = '',
     String url = '',
   }) {
-    final cleaned = _stripComments(jsonText);
+    final cleaned = _stripComments(decodeConfigText(jsonText));
     Object? decoded;
     try {
       decoded = jsonDecode(cleaned);
@@ -130,7 +131,68 @@ class TvboxService {
     final base = site.api.trim();
     final uri = Uri.parse(base);
     final merged = {...uri.queryParameters, ...params};
+    // T4 sites expect their ext payload Base64-encoded in the query.
+    if (site.type == 4 && site.ext.isNotEmpty) {
+      merged['ext'] = base64Encode(utf8.encode(site.ext));
+    }
     return uri.replace(queryParameters: merged).toString();
+  }
+
+  /// TVBox configs in the wild are often obfuscated: pure Base64,
+  /// marker-prefixed Base64 (`xxxx**<base64>`), hex, or Base64+gzip.
+  /// Try each known public format and validate the result looks like a
+  /// config; throw a clear error instead of failing silently.
+  static String decodeConfigText(String text) {
+    final trimmed = text.trim();
+    if (trimmed.startsWith('{')) return trimmed;
+    bool looksConfig(String candidate) =>
+        candidate.contains('"sites"') || candidate.contains('"urls"');
+    String? tryBase64(String input) {
+      try {
+        final normalized = input.replaceAll(RegExp(r'\s+'), '');
+        final padded = normalized.padRight(
+          (normalized.length + 3) ~/ 4 * 4,
+          '=',
+        );
+        final bytes = base64Decode(padded);
+        final plain = utf8.decode(bytes, allowMalformed: true);
+        if (looksConfig(plain)) return plain;
+        try {
+          final unzipped = utf8.decode(
+            GZipCodec().decode(bytes),
+            allowMalformed: true,
+          );
+          if (looksConfig(unzipped)) return unzipped;
+        } catch (_) {}
+      } catch (_) {}
+      return null;
+    }
+
+    final attempts = <String>[
+      trimmed,
+      if (trimmed.contains('**')) trimmed.split('**').last,
+      if (trimmed.contains('**')) trimmed.split('**').first,
+    ];
+    for (final attempt in attempts) {
+      final decoded = tryBase64(attempt);
+      if (decoded != null) return decoded;
+    }
+    // Hex-encoded JSON.
+    if (RegExp(r'^[0-9a-fA-F\s]+$').hasMatch(trimmed) &&
+        trimmed.replaceAll(RegExp(r'\s+'), '').length.isEven) {
+      try {
+        final hex = trimmed.replaceAll(RegExp(r'\s+'), '');
+        final bytes = [
+          for (var i = 0; i < hex.length; i += 2)
+            int.parse(hex.substring(i, i + 2), radix: 16),
+        ];
+        final plain = utf8.decode(bytes, allowMalformed: true);
+        if (looksConfig(plain)) return plain;
+      } catch (_) {}
+    }
+    throw const FormatException(
+      '配置疑似加密且无法自动解码（已尝试 Base64 / 标记格式 / hex / gzip），请换明文或 Base64 配置',
+    );
   }
 
   Future<String> _get(String url) async {
@@ -145,7 +207,7 @@ class TvboxService {
 
   Future<List<TvboxCategory>> categories(TvboxSite site) async {
     if (!site.supported) {
-      throw Exception('${site.name} 是爬虫站（type ${site.type}），iOS 不支持');
+      throw Exception('${site.name}：${site.supportLabel}');
     }
     final body = await _get(_apiUrl(site, {'ac': 'list'}));
     if (site.type == 0) return _parseXmlCategories(body);
@@ -169,7 +231,7 @@ class TvboxService {
     String? keyword,
   }) async {
     if (!site.supported) {
-      throw Exception('${site.name} 是爬虫站（type ${site.type}），iOS 不支持');
+      throw Exception('${site.name}：${site.supportLabel}');
     }
     final params = <String, String>{'ac': 'detail', 'pg': '$page'};
     if (keyword != null && keyword.isNotEmpty) {
@@ -185,7 +247,7 @@ class TvboxService {
 
   Future<TvboxVod?> detail(TvboxSite site, String vodId) async {
     if (!site.supported) {
-      throw Exception('${site.name} 是爬虫站（type ${site.type}），iOS 不支持');
+      throw Exception('${site.name}：${site.supportLabel}');
     }
     final body = await _get(_apiUrl(site, {'ac': 'detail', 'ids': vodId}));
     final vods =

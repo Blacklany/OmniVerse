@@ -39,7 +39,7 @@ class _BookSourcesSheetState extends State<BookSourcesSheet> {
       _inputCtrl.clear();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('成功导入 ${parsed.length} 个 Legado 书源')),
+        SnackBar(content: Text('成功导入 ${parsed.length} 个 Legado 书源（已全部启用，可直接搜书）')),
       );
       setState(() {});
     } catch (e) {

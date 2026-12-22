@@ -33,7 +33,13 @@ class BookSourceService {
         : (decoded is Map<String, dynamic> ? [decoded] : const []);
     final sources = list
         .whereType<Map>()
-        .map((m) => LegadoBookSource.fromJson(m.cast<String, dynamic>()))
+        .map(
+          (m) => LegadoBookSource.fromJson(
+            m.cast<String, dynamic>(),
+          // Import means use: sources shipped with enabled:false in the
+          // JSON must not silently stay disabled and unsearchable.
+          ).copyWith(enabled: true),
+        )
         .where(
           (s) =>
               s.bookSourceName.isNotEmpty &&
@@ -172,12 +178,34 @@ class BookSourceService {
     if (source.searchUrl.isEmpty) {
       throw Exception('书源「${source.bookSourceName}」没有 searchUrl，无法搜索');
     }
-    final html = await _fetch(source, source.searchUrl, keyword: query);
-    final doc = html_parser.parse(html);
     final listRule = source.ruleSearch['bookList']?.toString() ?? '';
     if (listRule.isEmpty) {
       throw Exception('书源「${source.bookSourceName}」缺少 ruleSearch.bookList 规则');
     }
+    final criticalRules = [
+      source.searchUrl,
+      listRule,
+      source.ruleSearch['name']?.toString() ?? '',
+      source.ruleSearch['bookUrl']?.toString() ?? '',
+    ].join(' ');
+    if (criticalRules.contains('@js:') ||
+        criticalRules.contains('<js>') ||
+        criticalRules.contains('@xpath:') ||
+        listRule.trim().startsWith('//')) {
+      throw Exception('含 JS/XPath 规则，iOS 不支持该源');
+    }
+    final html = await _fetch(
+      source,
+      source.searchUrl,
+      keyword: query,
+    ).timeout(const Duration(seconds: 12));
+    final trimmed = html.trimLeft();
+    if (listRule.trim().startsWith(r'$') ||
+        trimmed.startsWith('{') ||
+        trimmed.startsWith('[')) {
+      return _searchBooksJson(source, html, listRule);
+    }
+    final doc = html_parser.parse(html);
     final nodes = _queryAll(doc, listRule);
     final results = <BookItem>[];
     for (var i = 0; i < nodes.length && i < 30; i++) {
@@ -209,6 +237,111 @@ class BookSourceService {
       );
     }
     return results;
+  }
+
+
+  List<BookItem> _searchBooksJson(
+    LegadoBookSource source,
+    String body,
+    String listRule,
+  ) {
+    Object? decoded;
+    try {
+      decoded = jsonDecode(body);
+    } catch (_) {
+      throw Exception('书源返回的不是有效 JSON');
+    }
+    final items = jsonPathValues(decoded, listRule);
+    final results = <BookItem>[];
+    String field(Object? item, String key) {
+      final rule = source.ruleSearch[key]?.toString() ?? '';
+      if (rule.isEmpty) return '';
+      final values = jsonPathValues(item, rule);
+      return values.isEmpty ? '' : '${values.first}'.trim();
+    }
+
+    for (final item in items.take(30)) {
+      final title = field(item, 'name');
+      if (title.isEmpty) continue;
+      final bookUrl = _resolveUrl(
+        source.bookSourceUrl,
+        field(item, 'bookUrl'),
+      );
+      final cover = field(item, 'coverUrl');
+      results.add(
+        BookItem(
+          id: 'book_${bookUrl.hashCode}_$title',
+          title: title,
+          author: field(item, 'author').isEmpty
+              ? '未知作者'
+              : field(item, 'author'),
+          category: source.bookSourceGroup,
+          intro: field(item, 'intro'),
+          sourceName: source.bookSourceName,
+          paletteStart: 0xFF334155,
+          paletteEnd: 0xFF0F172A,
+          bookUrl: bookUrl.isEmpty ? null : bookUrl,
+          coverUrl: cover.isEmpty
+              ? null
+              : _resolveUrl(source.bookSourceUrl, cover),
+          chapters: const [],
+          isFavorite: false,
+        ),
+      );
+    }
+    return results;
+  }
+
+  /// Minimal JSONPath: $.a.b, $.a[*], $.a[0], relative $.name / name.
+  static List<Object?> jsonPathValues(Object? data, String path) {
+    var p = path.trim().split('##').first.trim();
+    if (p.startsWith('@json:')) p = p.substring(6);
+    if (p.startsWith(r'$.')) {
+      p = p.substring(2);
+    } else if (p.startsWith(r'$')) {
+      p = p.substring(1);
+    }
+    if (p.isEmpty) return [data];
+    var current = <Object?>[data];
+    for (final segment in p.split('.')) {
+      if (segment.isEmpty) continue;
+      final bracket = RegExp(r'^([^\[]*)((?:\[[^\]]+\])*)$').firstMatch(segment);
+      final key = bracket?.group(1) ?? segment;
+      final indexes = RegExp(r'\[([^\]]+)\]')
+          .allMatches(bracket?.group(2) ?? '')
+          .map((m) => m.group(1)!)
+          .toList();
+      final next = <Object?>[];
+      for (final item in current) {
+        var values = <Object?>[item];
+        if (key.isNotEmpty) {
+          values = [
+            for (final v in values)
+              if (v is Map && v.containsKey(key)) v[key],
+          ];
+        }
+        for (final idx in indexes) {
+          final expanded = <Object?>[];
+          for (final v in values) {
+            if (idx == '*') {
+              if (v is List) expanded.addAll(v);
+              if (v is Map) expanded.addAll(v.values);
+            } else {
+              final i = int.tryParse(idx);
+              if (v is List && i != null) {
+                final j = i < 0 ? v.length + i : i;
+                if (j >= 0 && j < v.length) expanded.add(v[j]);
+              }
+            }
+          }
+          values = expanded;
+        }
+        next.addAll(values);
+      }
+      current = next;
+      if (current.isEmpty) break;
+    }
+    return current;
   }
 
   /// Loads TOC (and book info when rules exist) for a searched book.
@@ -309,14 +442,95 @@ class BookSourceService {
 
   List<dom.Element> _queryAll(dom.Document doc, String rule) {
     for (final alt in rule.split('||')) {
-      final selector = _normalizeSelector(alt.split('##').first.trim());
-      if (selector.isEmpty) continue;
-      try {
-        final nodes = doc.querySelectorAll(selector);
-        if (nodes.isNotEmpty) return nodes;
-      } catch (_) {}
+      var cleaned = alt.split('##').first.trim();
+      if (cleaned.startsWith('@css:')) cleaned = cleaned.substring(5);
+      // Legado chains selectors with @: class.cover@tag.p means
+      // descendant p inside .cover. Each segment may carry an index
+      // suffix (.0 / !0 / [0] / [-1] / [1:3]).
+      final segments = cleaned
+          .split('@')
+          .map((seg) => seg.trim())
+          .where((seg) => seg.isNotEmpty)
+          .toList();
+      if (segments.isEmpty) continue;
+      var current = <dom.Element>[doc.documentElement!];
+      var ok = true;
+      for (final segment in segments) {
+        final (selector, slice) = _parseListSegment(segment);
+        if (selector.isEmpty) {
+          ok = false;
+          break;
+        }
+        final next = <dom.Element>[];
+        for (final root in current) {
+          try {
+            if (_matchesSelector(root, selector) &&
+                root != doc.documentElement) {
+              next.add(root);
+            }
+            next.addAll(root.querySelectorAll(selector));
+          } catch (_) {}
+        }
+        current = _applySlice(next, slice);
+        if (current.isEmpty) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok && current.isNotEmpty) return current;
     }
     return const [];
+  }
+
+  /// Parses one list-rule segment into (cssSelector, sliceSpec) where
+  /// sliceSpec is Legado index syntax: [0], [-1], [1:3], !0, .0.
+  (String, String?) _parseListSegment(String segment) {
+    var s = segment.trim();
+    String? slice;
+    final bracket = RegExp(r'^(.*)\[(-?\d*(?::-?\d*)?)\]$').firstMatch(s);
+    if (bracket != null && bracket.group(2)!.isNotEmpty) {
+      s = bracket.group(1)!;
+      slice = bracket.group(2);
+    } else {
+      final bang = RegExp(r'^(.*)!([\d:]+)$').firstMatch(s);
+      if (bang != null) {
+        s = bang.group(1)!;
+        slice = '!${bang.group(2)}';
+      }
+    }
+    final (selector, index) = _parseSelector(s);
+    if (slice == null && index != null) slice = '$index';
+    return (selector, slice);
+  }
+
+  List<dom.Element> _applySlice(List<dom.Element> nodes, String? slice) {
+    if (slice == null || nodes.isEmpty) return nodes;
+    if (slice.startsWith('!')) {
+      final excluded = slice
+          .substring(1)
+          .split(':')
+          .map(int.tryParse)
+          .whereType<int>()
+          .toSet();
+      return [
+        for (var i = 0; i < nodes.length; i++)
+          if (!excluded.contains(i)) nodes[i],
+      ];
+    }
+    if (slice.contains(':')) {
+      final parts = slice.split(':');
+      var start = int.tryParse(parts[0]) ?? 0;
+      var end = parts.length > 1 ? int.tryParse(parts[1]) : null;
+      if (start < 0) start = nodes.length + start;
+      if (end != null && end < 0) end = nodes.length + end;
+      start = start.clamp(0, nodes.length);
+      end = (end ?? nodes.length).clamp(start, nodes.length);
+      return nodes.sublist(start, end);
+    }
+    final i = int.tryParse(slice);
+    if (i == null) return nodes;
+    final j = i < 0 ? nodes.length + i : i;
+    return (j >= 0 && j < nodes.length) ? [nodes[j]] : const [];
   }
 
   /// Returns (cssSelector, index?) — Legado index suffixes like
@@ -324,6 +538,14 @@ class BookSourceService {
   (String, int?) _parseSelector(String selector) {
     var s = selector.trim();
     int? index;
+    final bracket = RegExp(r'^(.*)\[(-?\d+)\]$').firstMatch(s);
+    if (bracket != null) {
+      s = bracket.group(1)!;
+      index = int.parse(bracket.group(2)!);
+      // Negative indexes resolve against match count at query time via
+      // a large sentinel handled in _extractSingle.
+      if (index < 0) index = 100000 + index;
+    }
     final idxMatch = RegExp(r'^(.*)[.!](\d+)$').firstMatch(s);
     if (idxMatch != null && !s.contains(' ')) {
       // Only treat as index when the head is a shorthand/tag selector,
@@ -367,8 +589,15 @@ class BookSourceService {
   }) {
     if (rule == null || rule.trim().isEmpty) return '';
     for (final alt in rule.split('||')) {
-      final value = _extractSingle(root, alt.trim(), keepBreaks: keepBreaks);
-      if (value.isNotEmpty) return value;
+      // && concatenates several extractions (e.g. author && category).
+      final parts = alt
+          .split('&&')
+          .map((part) => _extractSingle(root, part.trim(), keepBreaks: keepBreaks))
+          .where((v) => v.isNotEmpty)
+          .toList();
+      if (parts.isNotEmpty) {
+        return parts.join(keepBreaks ? '\n' : ' ');
+      }
     }
     return '';
   }
@@ -385,7 +614,14 @@ class BookSourceService {
       replaceRegex = cleaned.substring(hashIdx);
       cleaned = cleaned.substring(0, hashIdx).trim();
     }
-    if (cleaned.startsWith('@js:') || cleaned.contains('java.')) return '';
+    if (cleaned.startsWith('@css:')) cleaned = cleaned.substring(5);
+    if (cleaned.startsWith('@js:') ||
+        cleaned.contains('<js>') ||
+        cleaned.contains('java.') ||
+        cleaned.startsWith('@xpath:') ||
+        cleaned.startsWith('//')) {
+      return '';
+    }
     final parts = cleaned.split('@');
     // Legado chains selectors with @ too: class.item@tag.a.1@href —
     // every segment except the last is a selector step, last is the attr.
@@ -405,7 +641,9 @@ class BookSourceService {
         if (_matchesSelector(root, selector)) matches.add(root);
         matches.addAll(root.querySelectorAll(selector));
         if (matches.isNotEmpty) {
-          final i = (index ?? 0).clamp(0, matches.length - 1);
+          var idx = index ?? 0;
+          if (idx >= 100000) idx = matches.length + (idx - 100000);
+          final i = idx.clamp(0, matches.length - 1);
           target = matches[i];
         }
       } catch (_) {

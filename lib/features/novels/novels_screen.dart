@@ -45,13 +45,13 @@ class _NovelsScreenState extends State<NovelsScreen> {
     });
     try {
       final chart = await widget.state.fetchNovelChart(index);
-      if (!mounted) return;
+      if (!mounted) return found;
       setState(() {
         _charts[index] = chart;
         _chartLoading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted) return found;
       setState(() {
         _chartLoading = false;
         _chartError = '$e';
@@ -90,7 +90,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
     setState(() => _openingChartTitle = entry.title);
     _searchCtrl.text = entry.title;
     final found = await _searchAcrossSources(query: entry.title);
-    if (!mounted) return;
+    if (!mounted) return found;
     setState(() => _openingChartTitle = null);
     if (found.isEmpty) return; // _searchError already explains
     BookItem? best;
@@ -141,33 +141,62 @@ class _NovelsScreenState extends State<NovelsScreen> {
   }
 
   String? _searchError;
+  String? _searchProgress;
+  List<String> _sourceFailures = [];
 
   Future<List<BookItem>> _searchAcrossSources({String? query}) async {
     final q = (query ?? _searchCtrl.text).trim();
     if (q.isEmpty) return const [];
     final enabled = widget.state.bookSources.where((s) => s.enabled).toList();
     if (enabled.isEmpty) {
-      setState(() => _searchError = '还没有启用的书源。点右上角书源图标，导入 Legado 书源后再搜书。');
+      setState(() {
+        _searchError = widget.state.bookSources.isEmpty
+            ? '还没有书源。点右上角书源图标，导入 Legado 书源后再搜书。'
+            : '有 ${widget.state.bookSources.length} 个书源但全部被禁用，点下方按钮全部启用后再搜。';
+        _searchProgress = null;
+      });
       return const [];
     }
-    setState(() { _searching = true; _searchError = null; });
+    setState(() {
+      _searching = true;
+      _searchError = null;
+      _remoteResults = [];
+      _sourceFailures = [];
+      _searchProgress = '正在并发搜索 ${enabled.length} 个书源…';
+    });
     final found = <BookItem>[];
-    final errors = <String>[];
+    final failures = <String>[];
+    var done = 0;
+    // Concurrent across sources; results appear as each source answers
+    // instead of waiting for the slowest one.
     await Future.wait(enabled.map((src) async {
       try {
-        found.addAll(await widget.state.bookSourceService.searchBooks(src, q));
+        final results = await widget.state.bookSourceService.searchBooks(src, q);
+        found.addAll(results);
+        if (results.isEmpty) {
+          failures.add('${src.bookSourceName}：无结果');
+        }
       } catch (e) {
-        errors.add('${src.bookSourceName}：$e');
+        failures.add('${src.bookSourceName}：$e');
+      }
+      done++;
+      if (mounted) {
+        setState(() {
+          _remoteResults = List.of(found);
+          _sourceFailures = List.of(failures);
+          _searchProgress =
+              '已完成 $done/${enabled.length} 个书源，找到 ${found.length} 本';
+        });
       }
     }));
-    if (!mounted) return;
+    if (!mounted) return found;
     setState(() {
       _searching = false;
       _remoteResults = found;
+      _sourceFailures = failures;
+      _searchProgress = null;
       _searchError = found.isEmpty
-          ? (errors.isEmpty
-              ? '已检索 ${enabled.length} 个书源，没有搜到「$q」。换个书名或导入更多书源试试。'
-              : '没有搜到结果。${errors.take(2).join('；')}')
+          ? '已检索 ${enabled.length} 个书源，没有搜到「$q」。下方是各源失败原因，可换书名或导入更多书源。'
           : null;
     });
     return found;
@@ -506,10 +535,55 @@ class _NovelsScreenState extends State<NovelsScreen> {
                   const SizedBox(height: 18),
                   _buildCharts(),
 
+                  if (_searchProgress != null) ...[
+                    const SizedBox(height: 14),
+                    Text(_searchProgress!,
+                        style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
+                  ],
                   if (_searchError != null) ...[
                     const SizedBox(height: 14),
                     Text(_searchError!,
                         style: const TextStyle(color: Colors.orangeAccent, height: 1.5, fontSize: 12.5)),
+                    if (widget.state.bookSources.isNotEmpty &&
+                        widget.state.bookSources.every((s) => !s.enabled))
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: FilledButton(
+                          onPressed: () {
+                            widget.state.enableAllBookSources();
+                            setState(() => _searchError = null);
+                          },
+                          child: const Text('全部启用书源'),
+                        ),
+                      ),
+                  ],
+                  if (_sourceFailures.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: Text(
+                        '各书源结果（${_sourceFailures.length} 个无结果/失败）',
+                        style: const TextStyle(fontSize: 12.5, color: Colors.white60),
+                      ),
+                      children: _sourceFailures
+                          .map(
+                            (f) => Align(
+                              alignment: Alignment.centerLeft,
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 4),
+                                child: Text(
+                                  f,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: Colors.white38,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
                   ],
                   if (_remoteResults.isNotEmpty) ...[
                     const SizedBox(height: 18),

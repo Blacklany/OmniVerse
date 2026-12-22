@@ -1254,6 +1254,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void enableAllBookSources() {
+    bookSources = bookSources.map((s) => s.copyWith(enabled: true)).toList();
+    _persist();
+    notifyListeners();
+  }
+
   void toggleBookSource(String name, String url) {
     bookSources = bookSources
         .map(

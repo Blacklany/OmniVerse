@@ -354,7 +354,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
                         const Text(
                           '还没有 TVBox 配置。点右上角 +，或在影视页插件中心的「TVBox 配置」页签里，粘贴配置 URL 或 JSON 导入。\n'
                           '支持采集站（type 0/1/4）、JSON 解析与直播源；'
-                          '爬虫站（type 3，jar/js）在 iOS 上跑不了，会明确标注不支持。',
+                          '支持 CMS（type 0/1）、T4（type 4）、M3U/TXT 直播、多仓与 Base64 加密配置；JS 站点待支持（下一期），Python/JAR 站点 iOS 无运行时不支持。',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: Colors.white60, height: 1.6),
                         ),
@@ -465,7 +465,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
                                     onSelected: site.supported
                                         ? (_) => _selectSite(site)
                                         : (_) => _toast(
-                                              '「${site.name}」是 type ${site.type} 爬虫站（jar/js），iOS 无法运行，已跳过',
+                                              '「${site.name}」${site.supportLabel}，已跳过',
                                             ),
                                   ),
                                 ))

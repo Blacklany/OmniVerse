@@ -1478,6 +1478,7 @@ class TvboxSite {
     this.searchable = true,
     this.quickSearch = false,
     this.playUrl = '',
+    this.ext = '',
   });
   final String key;
   final String name;
@@ -1487,10 +1488,26 @@ class TvboxSite {
   final bool quickSearch;
   final String playUrl;
 
+  /// T4 (type 4) extension payload, sent Base64-encoded as `ext=`.
+  final String ext;
+
   /// type 0 = XML CMS, 1/4 = JSON CMS. type 3 spiders (jar/js/py)
   /// cannot run on iOS and are labelled unsupported, never executed.
   bool get supported => type == 0 || type == 1 || type == 4;
-  String get supportLabel => supported ? '采集站' : 'iOS 不支持（爬虫站）';
+
+  /// Honest per-runtime labels: JS spiders are planned (JavaScriptCore
+  /// bridge subset), Python/JAR have no iOS runtime at all.
+  String get supportLabel {
+    if (supported) return type == 4 ? 'T4 采集站' : '采集站';
+    final a = api.toLowerCase();
+    if (a.endsWith('.js') || a.contains('.js?') || a.contains('/js/')) {
+      return 'JS 站点待支持（下一期）';
+    }
+    if (a.endsWith('.py') || a.contains('.py?')) {
+      return 'Python 站点 iOS 不支持';
+    }
+    return 'JAR 爬虫 iOS 不支持';
+  }
 
   Map<String, dynamic> toJson() => {
         'key': key,
@@ -1500,6 +1517,7 @@ class TvboxSite {
         'searchable': searchable ? 1 : 0,
         'quickSearch': quickSearch ? 1 : 0,
         'playUrl': playUrl,
+        'ext': ext,
       };
   factory TvboxSite.fromJson(Map<String, dynamic> j) => TvboxSite(
         key: '${j['key'] ?? ''}',
@@ -1509,6 +1527,9 @@ class TvboxSite {
         searchable: '${j['searchable'] ?? 1}' != '0',
         quickSearch: '${j['quickSearch'] ?? 0}' == '1',
         playUrl: '${j['playUrl'] ?? j['playurl'] ?? ''}',
+        ext: j['ext'] is String
+            ? j['ext'] as String
+            : (j['ext'] == null ? '' : jsonEncode(j['ext'])),
       );
 }
 

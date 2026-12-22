@@ -826,6 +826,73 @@ https://stream.test/news.m3u8
       expect(channels.first.group, '央视');
       expect(channels.last.group, '卫视');
     });
+
+    test('T4 sites send ext Base64-encoded', () async {
+      Uri? seen;
+      final svc = TvboxService(client: MockClient((req) async {
+        seen = req.url;
+        return http.Response('{"class":[],"list":[]}', 200);
+      }));
+      final site = TvboxSite.fromJson({
+        'key': 't4',
+        'name': 'T4站',
+        'type': 4,
+        'api': 'https://example.com/api.php',
+        'ext': 'https://example.com/ext.json',
+      });
+      await svc.categories(site);
+      expect(
+        seen!.queryParameters['ext'],
+        base64Encode(utf8.encode('https://example.com/ext.json')),
+      );
+    });
+
+    test('decodes Base64 and marker-prefixed encrypted configs', () {
+      const plain =
+          '{"sites":[{"key":"a","name":"A","type":1,"api":"https://example.com/api"}]}';
+      final b64 = base64Encode(utf8.encode(plain));
+      expect(TvboxService.decodeConfigText(b64), plain);
+      expect(TvboxService.decodeConfigText('random-marker**$b64'), plain);
+      final config = TvboxService().parseConfig(b64);
+      expect(config.sites.single.name, 'A');
+      expect(
+        () => TvboxService.decodeConfigText('!!!not-a-config!!!'),
+        throwsFormatException,
+      );
+    });
+
+    test('spider site labels distinguish JS/Python/JAR', () {
+      TvboxSite site(String api) =>
+          TvboxSite(key: 'k', name: 'n', type: 3, api: api);
+      expect(site('https://x.com/spider.js').supportLabel, contains('JS'));
+      expect(site('https://x.com/spider.py').supportLabel, contains('Python'));
+      expect(site('csp_XPath').supportLabel, contains('JAR'));
+    });
+
+    test('book source import force-enables disabled sources', () {
+      final svc = BookSourceService();
+      final sources = svc.parseLegadoJson(
+        '[{"bookSourceName":"源A","bookSourceUrl":"https://example.com",'
+        '"enabled":false,"searchUrl":"/s?q={{key}}",'
+        '"ruleSearch":{"bookList":"class.cover@tag.p","name":"tag.a.0@text"}}]',
+      );
+      expect(sources.single.enabled, isTrue);
+    });
+
+    test('jsonpath values resolve list and fields', () {
+      final data = {
+        'data': [
+          {'name': '斗破苍穹', 'author': '天蚕土豆'},
+          {'name': '诡秘之主', 'author': '爱潜水的乌贼'},
+        ],
+      };
+      final items = BookSourceService.jsonPathValues(data, r'$.data[*]');
+      expect(items.length, 2);
+      expect(
+        BookSourceService.jsonPathValues(items.first, r'$.name').single,
+        '斗破苍穹',
+      );
+    });
   });
 
   group('migration, delete, restore, backup', () {
