@@ -874,9 +874,11 @@ https://stream.test/news.m3u8
         if (req.url.path.endsWith('.8spine')) {
           return http.Response('8SM1.abc123', 200);
         }
-        return http.Response(
-          '{"category:modules":[{"id":"a","name":"模块A","author":"x","download":"modules/a.8spine"},'
-          '{"id":"b","name":"模块B","download":"modules/b.8spine"}]}',
+        return http.Response.bytes(
+          utf8.encode(
+            '{"category:modules":[{"id":"a","name":"模块A","author":"x","download":"modules/a.8spine"},'
+            '{"id":"b","name":"模块B","download":"modules/b.8spine"}]}',
+          ),
           200,
         );
       }));
