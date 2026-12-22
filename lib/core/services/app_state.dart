@@ -189,6 +189,7 @@ class AppState extends ChangeNotifier {
   bool _fallbackTried = false;
   int _musicSecondsAccum = 0;
   int _videoSecondsAccum = 0;
+  bool _disposed = false;
 
   // Navigation & global theme
   AppSection currentSection = AppSection.movies;
@@ -348,6 +349,7 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
 
     availableVoices = await ttsService.fetchVoices();
+    if (_disposed) return;
     notifyListeners();
     unawaited(loadMovieCatalog());
   }
@@ -443,7 +445,7 @@ class AppState extends ChangeNotifier {
 
   // Movies & Stremio
   Future<void> loadMovieCatalog({bool force = false}) async {
-    if (isLoadingCatalog) return;
+    if (_disposed || isLoadingCatalog) return;
     if (mediaCatalog.isNotEmpty && !force) return;
     isLoadingCatalog = true;
     catalogError = null;
@@ -478,7 +480,7 @@ class AppState extends ChangeNotifier {
       }
     } finally {
       isLoadingCatalog = false;
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
   }
 
@@ -1403,6 +1405,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _sleepTimer?.cancel();
     _posSub?.cancel();
     _durSub?.cancel();

@@ -2,12 +2,9 @@ name: Build Unsigned iOS IPA
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ main, master ]
-    tags: [ 'v*' ]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-ipa:

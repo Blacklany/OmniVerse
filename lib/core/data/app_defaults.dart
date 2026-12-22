@@ -7,7 +7,7 @@ class AppDefaults {
   static const String kuwoPluginId = 'builtin.kuwo';
   static const String neteasePluginId = 'builtin.netease';
 
-  static List<StremioAddon> defaultStremioAddons() => const [
+  static List<StremioAddon> defaultStremioAddons() => List.of(const [
     StremioAddon(
       id: 'com.linvo.cinemeta',
       name: 'Cinemeta 官方元数据',
@@ -37,9 +37,9 @@ class AppDefaults {
       resources: ['stream'],
       types: ['movie', 'series', 'anime'],
     ),
-  ];
+  ]);
 
-  static List<SubtitleProvider> defaultSubtitleProviders() => const [
+  static List<SubtitleProvider> defaultSubtitleProviders() => List.of(const [
     SubtitleProvider(
       id: 'opensubtitles_v3',
       name: 'OpenSubtitles v3 (Stremio)',
@@ -71,9 +71,9 @@ class AppDefaults {
       requiresKey: true,
       priority: 3,
     ),
-  ];
+  ]);
 
-  static List<MusicPlugin> defaultMusicPlugins() => const [
+  static List<MusicPlugin> defaultMusicPlugins() => List.of(const [
     MusicPlugin(
       id: kuwoPluginId,
       name: '酷我音乐（内置）',
@@ -97,6 +97,6 @@ class AppDefaults {
       isBuiltin: true,
       priority: 2,
     ),
-  ];
+  ]);
 
 }

@@ -42,7 +42,7 @@ class _OmniVerseAppState extends State<OmniVerseApp> {
 
   @override
   void dispose() {
-    _state.dispose();
+    if (widget.state == null) _state.dispose();
     super.dispose();
   }
 
