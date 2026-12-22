@@ -220,7 +220,7 @@ class IptvService {
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw Exception('EPG 拉取失败：HTTP ${res.statusCode}');
     }
-    var bytes = res.bodyBytes;
+    List<int> bytes = res.bodyBytes;
     if (u.endsWith('.gz') ||
         (bytes.length > 2 && bytes[0] == 0x1f && bytes[1] == 0x8b)) {
       try {
