@@ -75,7 +75,7 @@ String audioFormatFromUrl(String url, {String fallback = 'mp3'}) {
 
 
 /// One row of a music chart. Netease entries carry their track id and
-/// play directly; Apple Music entries are matched by title+artist
+/// play directly; Apple/QQ/Kugou entries are matched by title+artist
 /// against Kuwo/Netease before playing.
 class ChartEntry {
   const ChartEntry({
@@ -588,6 +588,128 @@ class BuiltinMusicService {
     return MusicChart(
       id: 'netease_$chartId',
       name: '网易云$name',
+      entries: entries.take(25).toList(),
+    );
+  }
+
+
+  static List<ChartEntry> parseQqChart(Map<String, dynamic> json) {
+    final songlist = (json['songlist'] as List?) ?? const [];
+    final entries = <ChartEntry>[];
+    for (final item in songlist.whereType<Map>()) {
+      final data = item['data'] is Map
+          ? (item['data'] as Map).cast<String, dynamic>()
+          : const <String, dynamic>{};
+      final title = (data['songname'] ?? '').toString().trim();
+      if (title.isEmpty) continue;
+      final artists = ((data['singer'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((a) => a['name']?.toString() ?? '')
+          .where((s) => s.isNotEmpty)
+          .join('/');
+      final albumMid = (data['albummid'] ?? '').toString();
+      entries.add(
+        ChartEntry(
+          rank: entries.length + 1,
+          title: title,
+          artist: artists,
+          artworkUrl: albumMid.isEmpty
+              ? null
+              : 'https://y.gtimg.cn/music/photo_new/T002R300x300M000$albumMid.jpg',
+          durationSeconds: (data['interval'] as num?)?.round() ?? 0,
+        ),
+      );
+    }
+    return entries;
+  }
+
+  /// QQ Music 热歌榜 (topid=26). Chart data only — playback is matched
+  /// against Kuwo/Netease, QQ's own streams are not used.
+  Future<MusicChart> fetchQqChart() async {
+    final res = await _client
+        .get(
+          Uri.parse(
+            'https://c.y.qq.com/v8/fcg-bin/fcg_v8_toplist_cp.fcg'
+            '?topid=26&format=json&inCharset=utf8&outCharset=utf-8'
+            '&notice=0&platform=yqq.json&needNewCode=0',
+          ),
+          headers: {'User-Agent': _ua, 'Referer': 'https://y.qq.com/'},
+        )
+        .timeout(_timeout);
+    if (res.statusCode != 200) {
+      throw Exception('QQ音乐热歌榜加载失败：HTTP ${res.statusCode}');
+    }
+    final entries = parseQqChart(
+      jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>,
+    );
+    if (entries.isEmpty) throw Exception('QQ音乐热歌榜返回为空');
+    return MusicChart(
+      id: 'qq_hot',
+      name: 'QQ音乐热歌榜',
+      entries: entries.take(25).toList(),
+    );
+  }
+
+  static List<ChartEntry> parseKugouChart(Map<String, dynamic> json) {
+    final data = json['data'] as Map?;
+    final info = (data?['info'] as List?) ?? const [];
+    final entries = <ChartEntry>[];
+    for (final s in info.whereType<Map>()) {
+      final title = (s['songname'] ?? '').toString().trim();
+      if (title.isEmpty) continue;
+      final artists = ((s['authors'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((a) => a['author_name']?.toString() ?? '')
+          .where((x) => x.isNotEmpty)
+          .join('/');
+      final trans = s['trans_param'] is Map
+          ? (s['trans_param'] as Map).cast<String, dynamic>()
+          : const <String, dynamic>{};
+      final cover = (trans['union_cover'] ?? '')
+          .toString()
+          .replaceAll('{size}', '240')
+          .replaceFirst('http://', 'https://');
+      entries.add(
+        ChartEntry(
+          rank: entries.length + 1,
+          title: title,
+          artist: artists,
+          artworkUrl: cover.isEmpty ? null : cover,
+          durationSeconds: (s['duration'] as num?)?.round() ?? 0,
+        ),
+      );
+    }
+    return entries;
+  }
+
+  /// Kugou TOP500 (rankid=8888). Chart data only — playback is matched
+  /// against Kuwo/Netease, Kugou's own streams are not used. The API
+  /// wraps JSON in <!--KG_TAG_RES_START--> markers, stripped here.
+  Future<MusicChart> fetchKugouChart() async {
+    final res = await _client
+        .get(
+          Uri.parse(
+            'http://mobilecdn.kugou.com/api/v3/rank/song'
+            '?version=9108&ranktype=2&plat=0&pagesize=30&area_code=1'
+            '&page=1&volid=8888&rankid=8888&with_res_tag=1',
+          ),
+          headers: {'User-Agent': _ua},
+        )
+        .timeout(_timeout);
+    if (res.statusCode != 200) {
+      throw Exception('酷狗 TOP500 加载失败：HTTP ${res.statusCode}');
+    }
+    final body = utf8
+        .decode(res.bodyBytes)
+        .replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '')
+        .trim();
+    final entries = parseKugouChart(
+      jsonDecode(body) as Map<String, dynamic>,
+    );
+    if (entries.isEmpty) throw Exception('酷狗 TOP500 返回为空');
+    return MusicChart(
+      id: 'kugou_top500',
+      name: '酷狗 TOP500',
       entries: entries.take(25).toList(),
     );
   }

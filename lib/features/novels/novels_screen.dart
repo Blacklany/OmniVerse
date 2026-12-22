@@ -123,7 +123,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF141418),
+      backgroundColor: const Color(0xE614141C),
       builder: (_) => BookSourcesSheet(state: widget.state),
     );
   }
@@ -478,7 +478,8 @@ class _NovelsScreenState extends State<NovelsScreen> {
         slivers: [
           SliverAppBar(
             pinned: true,
-            backgroundColor: const Color(0xFF0E0D11).withValues(alpha: 0.94),
+            backgroundColor: Colors.transparent,
+            flexibleSpace: const GlassAppBarBackground(tint: Color(0xFF0E0D11)),
             title: Row(
               children: [
                 const Text(
@@ -507,7 +508,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 175),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

@@ -142,49 +142,99 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
   void _showTocDrawer() {
     showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => SafeArea(
-        child: SizedBox(
-          height: MediaQuery.of(context).size.height * 0.65,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  '${_book.title} · 目录 (${_book.chapters.length} 章)',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: ListView.builder(
-                  itemCount: _book.chapters.length,
-                  itemBuilder: (_, i) {
-                    final ch = _book.chapters[i];
-                    final cur = i == _chapterIdx;
-                    return ListTile(
-                      title: Text(
-                        ch.title,
-                        style: TextStyle(
-                          color: cur ? const Color(0xFFF59E0B) : Colors.white,
-                          fontWeight: cur ? FontWeight.w800 : FontWeight.w500,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final descending = widget.state.tocDescending;
+          final total = _book.chapters.length;
+          // Display row -> real chapter index. Sorting only flips the
+          // list; _chapterIdx and prev/next always use chapter order.
+          int chapterIndexOf(int row) =>
+              descending ? total - 1 - row : row;
+          final currentRow = descending
+              ? total - 1 - _chapterIdx
+              : _chapterIdx;
+          return SafeArea(
+            child: SizedBox(
+              height: MediaQuery.of(context).size.height * 0.65,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${_book.title} · 目录 ($total 章)',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
                         ),
+                        TextButton.icon(
+                          key: const ValueKey('toc-order-toggle'),
+                          onPressed: () {
+                            widget.state.setTocDescending(!descending);
+                            setSheetState(() {});
+                          },
+                          icon: Icon(
+                            descending
+                                ? Icons.arrow_upward_rounded
+                                : Icons.arrow_downward_rounded,
+                            size: 18,
+                          ),
+                          label: Text(descending ? '倒序' : '正序'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView.builder(
+                      controller: ScrollController(
+                        initialScrollOffset: total == 0
+                            ? 0
+                            : (currentRow * 56.0).clamp(
+                                0.0,
+                                (total * 56.0),
+                              ),
                       ),
-                      trailing: cur
-                          ? const Icon(Icons.bookmark_rounded, color: Color(0xFFF59E0B))
-                          : null,
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        _goChapter(i);
+                      itemCount: total,
+                      itemBuilder: (_, row) {
+                        final i = chapterIndexOf(row);
+                        final ch = _book.chapters[i];
+                        final cur = i == _chapterIdx;
+                        return ListTile(
+                          title: Text(
+                            ch.title,
+                            style: TextStyle(
+                              color: cur
+                                  ? const Color(0xFFF59E0B)
+                                  : Colors.white,
+                              fontWeight:
+                                  cur ? FontWeight.w800 : FontWeight.w500,
+                            ),
+                          ),
+                          trailing: cur
+                              ? const Icon(
+                                  Icons.bookmark_rounded,
+                                  color: Color(0xFFF59E0B),
+                                )
+                              : null,
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            _goChapter(i);
+                          },
+                        );
                       },
-                    );
-                  },
-                ),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }

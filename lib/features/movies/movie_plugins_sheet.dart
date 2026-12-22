@@ -111,8 +111,12 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: MediaQuery.of(context).size.height * 0.86,
+    return LiquidGlass(
+      borderRadius: 28,
+      blur: 28,
+      tintAlpha: 0.62,
+      child: SizedBox(
+        height: MediaQuery.of(context).size.height * 0.86,
       child: Column(
         children: [
           const SizedBox(height: 12),
@@ -155,7 +159,8 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
               _ => _buildAddonsTab(),
             },
           ),
-        ],
+          ],
+        ),
       ),
     );
   }

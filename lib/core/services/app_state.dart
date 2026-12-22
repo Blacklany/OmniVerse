@@ -215,6 +215,8 @@ class AppState extends ChangeNotifier {
   double readerFontSize = 18.0;
   double readerLineHeight = 1.75;
   bool readerAutoScroll = false;
+  /// Chapter list order in the TOC drawer (global preference).
+  bool tocDescending = false;
 
   // Data collections (empty until the user adds / catalog loads)
   late List<StremioAddon> stremioAddons;
@@ -342,6 +344,7 @@ class AppState extends ChangeNotifier {
       }
       readerFontSize = prefs.getDouble('reader_font_size') ?? 18.0;
       readerLineHeight = prefs.getDouble('reader_line_height') ?? 1.75;
+      tocDescending = prefs.getBool('reader_toc_descending') ?? false;
       webDavUrl = prefs.getString('webdav_url') ?? '';
       webDavUser = prefs.getString('webdav_user') ?? '';
       await prefs.remove('danmaku_enabled');
@@ -425,6 +428,7 @@ class AppState extends ChangeNotifier {
       await prefs.setInt('reader_theme', readerTheme.index);
       await prefs.setDouble('reader_font_size', readerFontSize);
       await prefs.setDouble('reader_line_height', readerLineHeight);
+      await prefs.setBool('reader_toc_descending', tocDescending);
       await prefs.setString('webdav_url', webDavUrl);
       await prefs.setString('webdav_user', webDavUser);
       await prefs.setString(
@@ -505,6 +509,12 @@ class AppState extends ChangeNotifier {
 
   void setReaderLineHeight(double height) {
     readerLineHeight = height.clamp(1.3, 2.3);
+    _persist();
+    notifyListeners();
+  }
+
+  void setTocDescending(bool descending) {
+    tocDescending = descending;
     _persist();
     notifyListeners();
   }
@@ -758,17 +768,25 @@ class AppState extends ChangeNotifier {
   /// Online search: builtin Kuwo/Netease (if enabled) merged with any
   /// enabled Eclipse plugins. Throws with a readable reason when every
   /// enabled source failed; returns [] when sources answered with nothing.
-  /// Charts: Apple Music CN most-played + Netease official charts.
+  /// Charts: Apple Music CN most-played, Netease hot, QQ Music hot and
+  /// Kugou TOP500 — four different sources. QQ/Kugou are chart data
+  /// only; playback still matches Kuwo/Netease strictly.
   /// (Spotify charts need OAuth, intentionally not integrated.)
   Future<MusicChart> fetchChart(int index) => switch (index) {
     1 => musicSourceService.fetchNeteaseChart('3778678', '热歌榜'),
-    2 => musicSourceService.fetchNeteaseChart('19723756', '飙升榜'),
+    2 => musicSourceService.fetchQqChart(),
+    3 => musicSourceService.fetchKugouChart(),
     _ => musicSourceService.fetchAppleChart(),
   };
 
-  static const chartNames = ['Apple Music 热门', '网易云热歌榜', '网易云飙升榜'];
+  static const chartNames = [
+    'Apple Music 热门',
+    '网易云热歌榜',
+    'QQ音乐热歌榜',
+    '酷狗 TOP500',
+  ];
 
-  /// Plays a chart entry: Netease entries directly, Apple entries via
+  /// Plays a chart entry: Netease entries directly, other entries via
   /// strict title+artist match on Kuwo/Netease. Returns an error
   /// message when nothing matched, null on success.
   Future<String?> playChartEntry(ChartEntry entry) async {

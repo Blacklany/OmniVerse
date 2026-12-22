@@ -111,7 +111,7 @@ class _MusicScreenState extends State<MusicScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF141418),
+      backgroundColor: const Color(0xE614141C),
       builder: (_) => MusicPluginsSheet(state: widget.state),
     );
   }
@@ -120,7 +120,7 @@ class _MusicScreenState extends State<MusicScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF141418),
+      backgroundColor: const Color(0xE614141C),
       builder: (_) => PlaylistImportSheet(state: widget.state),
     );
   }
@@ -148,7 +148,8 @@ class _MusicScreenState extends State<MusicScreen> {
         slivers: [
           SliverAppBar(
             pinned: true,
-            backgroundColor: tokens.background.withValues(alpha: 0.94),
+            backgroundColor: Colors.transparent,
+            flexibleSpace: GlassAppBarBackground(tint: tokens.background),
             title: Row(
               children: [
                 Text(
@@ -538,7 +539,7 @@ class _MusicScreenState extends State<MusicScreen> {
                     ),
                   );
                 }),
-                const SizedBox(height: 110),
+                const SizedBox(height: 175),
               ],
             ),
           ),

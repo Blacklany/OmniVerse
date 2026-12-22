@@ -192,7 +192,8 @@ class HubScreen extends StatelessWidget {
         slivers: [
           SliverAppBar(
             pinned: true,
-            backgroundColor: const Color(0xFF0B0B10).withValues(alpha: 0.94),
+            backgroundColor: Colors.transparent,
+            flexibleSpace: const GlassAppBarBackground(tint: Color(0xFF0B0B10)),
             title: const Text(
               '星幕中枢 · Hub',
               style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
@@ -212,7 +213,7 @@ class HubScreen extends StatelessWidget {
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 175),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

@@ -166,7 +166,7 @@ void showSubtitlePanel(
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: const Color(0xFF141418),
+    backgroundColor: const Color(0xE614141C),
     builder: (_) => SubtitlePanelSheet(state: state, controller: controller),
   );
 }

@@ -44,7 +44,7 @@ class _IptvScreenState extends State<IptvScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF0F141F),
+      backgroundColor: const Color(0xE60F141F),
       builder: (_) => IptvSourcesSheet(state: widget.state),
     );
   }
@@ -136,7 +136,8 @@ class _IptvScreenState extends State<IptvScreen> {
         slivers: [
           SliverAppBar(
             pinned: true,
-            backgroundColor: AppPalette.iptvBg.withValues(alpha: 0.94),
+            backgroundColor: Colors.transparent,
+            flexibleSpace: const GlassAppBarBackground(tint: AppPalette.iptvBg),
             title: Row(
               children: [
                 const Text(
@@ -334,7 +335,7 @@ class _IptvScreenState extends State<IptvScreen> {
 
                 // Channel Grid / EPG Cards
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 110),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 175),
                   child: Column(
                     children: [
                       if (channels.isEmpty && widget.state.iptvChannels.isNotEmpty)

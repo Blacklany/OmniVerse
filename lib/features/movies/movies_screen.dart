@@ -73,7 +73,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF141418),
+      backgroundColor: const Color(0xE614141C),
       builder: (_) => MovieDetailSheet(state: widget.state, media: item),
     );
   }
@@ -82,7 +82,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF141418),
+      backgroundColor: Colors.transparent,
       builder: (_) => MoviePluginsSheet(state: widget.state),
     );
   }
@@ -108,7 +108,8 @@ class _MoviesScreenState extends State<MoviesScreen> {
         slivers: [
           SliverAppBar(
             pinned: true,
-            backgroundColor: AppPalette.cinemaBg.withValues(alpha: 0.92),
+            backgroundColor: Colors.transparent,
+            flexibleSpace: const GlassAppBarBackground(),
             title: Row(
               children: [
                 Container(
@@ -409,7 +410,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                     },
                   ),
                 ),
-                const SizedBox(height: 110),
+                const SizedBox(height: 175),
               ],
             ),
           ),

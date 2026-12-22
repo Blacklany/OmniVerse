@@ -2,6 +2,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omniverse/core/models/media_models.dart';
 import 'package:omniverse/core/services/app_state.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:omniverse/features/novels/novel_reader_screen.dart';
 import 'package:omniverse/main.dart';
 
 void main() {
@@ -113,6 +115,57 @@ void main() {
     await tester.tap(find.text('影视').last);
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('迷你条测试歌'), findsNothing);
+    state.dispose();
+  });
+
+  testWidgets('toc ascending/descending toggle keeps current chapter',
+      (tester) async {
+    final state = AppState();
+    const book = BookItem(
+      id: 'toc-test',
+      title: '目录测试书',
+      author: '作者',
+      category: '玄幻',
+      intro: '',
+      sourceName: '测试源',
+      paletteStart: 0xFF111111,
+      paletteEnd: 0xFF222222,
+      currentChapterIndex: 1,
+      chapters: [
+        BookChapter(index: 0, title: '第一章 开始', content: '第一章正文'),
+        BookChapter(index: 1, title: '第二章 中间', content: '第二章正文'),
+        BookChapter(index: 2, title: '第三章 结尾', content: '第三章正文'),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: NovelReaderScreen(state: state, book: book)),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('第二章正文'), findsWidgets);
+
+    await tester.tap(find.byTooltip('目录'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('正序'), findsOneWidget);
+    final firstAsc = tester.getTopLeft(find.text('第一章 开始')).dy;
+    final thirdAsc = tester.getTopLeft(find.text('第三章 结尾')).dy;
+    expect(firstAsc, lessThan(thirdAsc));
+
+    await tester.tap(find.byKey(const ValueKey('toc-order-toggle')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('倒序'), findsOneWidget);
+    expect(state.tocDescending, isTrue);
+    final firstDesc = tester.getTopLeft(find.text('第一章 开始')).dy;
+    final thirdDesc = tester.getTopLeft(find.text('第三章 结尾')).dy;
+    expect(thirdDesc, lessThan(firstDesc));
+
+    // Picking a chapter in descending order opens that chapter, and
+    // prev/next still follow chapter order (not list order).
+    await tester.tap(find.text('第三章 结尾'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining('第三章正文'), findsWidgets);
+    await tester.tap(find.text('上一章'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('第二章正文'), findsWidgets);
     state.dispose();
   });
 }

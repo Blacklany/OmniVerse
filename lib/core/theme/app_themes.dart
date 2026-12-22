@@ -92,20 +92,21 @@ class AppPalette {
         scrolledUnderElevation: 0,
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: const Color(0xFF22222A),
+        backgroundColor: const Color(0xE62A2A34),
         contentTextStyle: const TextStyle(color: Colors.white, fontSize: 13),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: Color(0xFF141418),
-        modalBackgroundColor: Color(0xFF141418),
+        // Translucent so sheets read as glass over the page behind.
+        backgroundColor: Color(0xE614141C),
+        modalBackgroundColor: Color(0xE614141C),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: const Color(0xFF18181F),
+        backgroundColor: const Color(0xF018181F),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
     );

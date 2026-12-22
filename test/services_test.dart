@@ -696,6 +696,65 @@ https://stream.test/news.m3u8
       expect(entries.single.toNeteaseTrack().source, 'netease');
       expect(entries.single.durationSeconds, 200);
     });
+
+    test('qq chart parse title singer artwork duration, no netease id', () {
+      final entries = BuiltinMusicService.parseQqChart({
+        'songlist': [
+          {
+            'data': {
+              'songname': '葡萄成熟时',
+              'singer': [
+                {'name': '陈奕迅'}
+              ],
+              'albummid': '003J6fvc0bVJon',
+              'interval': 277,
+            },
+          },
+          {
+            'data': {'songname': '', 'singer': []}
+          },
+        ],
+      });
+      expect(entries.length, 1);
+      expect(entries.single.title, '葡萄成熟时');
+      expect(entries.single.artist, '陈奕迅');
+      expect(entries.single.artworkUrl, contains('003J6fvc0bVJon'));
+      expect(entries.single.durationSeconds, 277);
+      expect(entries.single.neteaseId, isNull);
+    });
+
+    test('kugou chart parse authors cover size placeholder duration', () {
+      final entries = BuiltinMusicService.parseKugouChart({
+        'data': {
+          'info': [
+            {
+              'songname': '小熊 (依然依然)',
+              'authors': [
+                {'author_name': '金志文'}
+              ],
+              'duration': 228,
+              'trans_param': {
+                'union_cover':
+                    'http://imge.kugou.com/stdmusic/{size}/2026/cover.jpg',
+              },
+            },
+          ],
+        },
+      });
+      expect(entries.single.title, '小熊 (依然依然)');
+      expect(entries.single.artist, '金志文');
+      expect(entries.single.artworkUrl,
+          'https://imge.kugou.com/stdmusic/240/2026/cover.jpg');
+      expect(entries.single.durationSeconds, 228);
+      expect(entries.single.neteaseId, isNull);
+    });
+
+    test('four chart sources are all different', () {
+      expect(AppState.chartNames.length, 4);
+      expect(AppState.chartNames.toSet().length, 4);
+      expect(AppState.chartNames, contains('QQ音乐热歌榜'));
+      expect(AppState.chartNames, contains('酷狗 TOP500'));
+    });
   });
 
 
