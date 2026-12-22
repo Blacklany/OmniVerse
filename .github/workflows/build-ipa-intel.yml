@@ -1,0 +1,54 @@
+name: Build Unsigned iOS IPA (Intel)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-ipa:
+    runs-on: macos-26-intel
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: 'stable'
+          cache: true
+
+      - name: Verify toolchain
+        run: |
+          flutter --version
+          xcodebuild -version
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run static analysis & tests
+        run: |
+          flutter analyze --no-fatal-infos
+          flutter test
+
+      - name: Build unsigned iOS Release app
+        run: flutter build ios --release --no-codesign
+
+      - name: Package Payload into OmniVerse.ipa
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -r build/ios/iphoneos/Runner.app build/ipa/Payload/
+          cd build/ipa
+          zip -qr OmniVerse-unsigned.ipa Payload
+          ls -lh OmniVerse-unsigned.ipa
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OmniVerse-unsigned-ipa-intel
+          path: build/ipa/OmniVerse-unsigned.ipa
+          retention-days: 30
