@@ -293,7 +293,7 @@ class TvboxService {
   /// episode name$url.
   static List<TvboxPlayGroup> parsePlayGroups(String from, String url) {
     if (url.trim().isEmpty) return const [];
-    final froms = from.split(r'$$$');
+    final froms = from.contains(r'$$$') ? from.split(r'$$$') : from.split(',');
     final groups = url.split(r'$$$');
     final result = <TvboxPlayGroup>[];
     for (var i = 0; i < groups.length; i++) {
@@ -347,7 +347,7 @@ class TvboxService {
   Future<List<IptvChannel>> fetchLiveChannels(TvboxLive live) async {
     final body = await _get(live.url);
     if (body.contains('#EXTINF')) {
-      return IptvService().parseM3u(body);
+      return IptvService.parseM3u(body);
     }
     return parseLiveTxt(body);
   }
@@ -356,7 +356,7 @@ class TvboxService {
     final channels = <IptvChannel>[];
     var group = '直播';
     for (final raw in text.split('\n')) {
-      final line = raw.trim();
+      final line = raw.trim().replaceAll('，', ',');
       if (line.isEmpty) continue;
       final idx = line.indexOf(',');
       if (idx == -1) continue;

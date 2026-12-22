@@ -1394,18 +1394,10 @@ class AppState extends ChangeNotifier {
           .where((c) => c.sites.isNotEmpty)
           .toList();
       activeTvboxConfigId = tvboxConfigs.isEmpty ? null : tvboxConfigs.first.id;
-      restored += tvboxConfigs.length;
+      count += tvboxConfigs.length;
     }
     if (map.containsKey('iptvSources')) {
-      tvboxConfigs = _decodeList(prefs.getString('tvbox_configs'), TvboxConfig.fromJson)
-        .where((c) => c.sites.isNotEmpty)
-        .toList();
-    activeTvboxConfigId = prefs.getString('tvbox_active');
-    if (activeTvboxConfigId != null &&
-        !tvboxConfigs.any((c) => c.id == activeTvboxConfigId)) {
-      activeTvboxConfigId = tvboxConfigs.isEmpty ? null : tvboxConfigs.first.id;
-    }
-    iptvSources = SeedMigration.cleanIptvSources(
+      iptvSources = SeedMigration.cleanIptvSources(
         listOf('iptvSources', IptvPlaylistSource.fromJson),
       );
       count += iptvSources.length;

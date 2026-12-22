@@ -1508,7 +1508,7 @@ class TvboxSite {
         api: '${j['api'] ?? ''}',
         searchable: '${j['searchable'] ?? 1}' != '0',
         quickSearch: '${j['quickSearch'] ?? 0}' == '1',
-        playUrl: '${j['playUrl'] ?? ''}',
+        playUrl: '${j['playUrl'] ?? j['playurl'] ?? ''}',
       );
 }
 
