@@ -1,0 +1,50 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:omniverse/widgets/shared_widgets.dart';
+
+void main() {
+  testWidgets('bottom nav bar height is 64 + bottom safe area',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(
+            padding: EdgeInsets.only(bottom: 34),
+          ),
+          child: Scaffold(
+            bottomNavigationBar: OmniBottomNavBar(
+              selectedIndex: 0,
+              accent: Colors.red,
+              onDestinationSelected: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    final size = tester.getSize(
+      find.byKey(const ValueKey('omni-bottom-nav-bar')),
+    );
+    expect(size.height, 64 + 34);
+  });
+
+  testWidgets('bottom nav bar height is 64 without safe area',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          bottomNavigationBar: OmniBottomNavBar(
+            selectedIndex: 2,
+            accent: Colors.amber,
+            onDestinationSelected: (_) {},
+          ),
+        ),
+      ),
+    );
+    final size = tester.getSize(
+      find.byKey(const ValueKey('omni-bottom-nav-bar')),
+    );
+    expect(size.height, 64);
+    expect(find.text('影视'), findsOneWidget);
+    expect(find.text('中枢'), findsOneWidget);
+  });
+}

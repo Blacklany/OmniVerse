@@ -195,72 +195,11 @@ class _OmniVerseShell extends StatelessWidget {
                         );
                       },
                     ),
-                    Container(
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF141418),
-                        border: Border(
-                          top: BorderSide(color: Color(0x1FFFFFFF)),
-                        ),
-                      ),
-                      child: NavigationBarTheme(
-                        data: NavigationBarThemeData(
-                          backgroundColor: const Color(0xFF141418),
-                          surfaceTintColor: Colors.transparent,
-                          indicatorColor:
-                              activeAccent.withValues(alpha: 0.20),
-                          labelTextStyle: WidgetStateProperty.resolveWith(
-                            (states) => TextStyle(
-                              fontSize: 11,
-                              fontWeight: states.contains(WidgetState.selected)
-                                  ? FontWeight.w800
-                                  : FontWeight.w500,
-                              color: states.contains(WidgetState.selected)
-                                  ? activeAccent
-                                  : Colors.white60,
-                            ),
-                          ),
-                          iconTheme: WidgetStateProperty.resolveWith(
-                            (states) => IconThemeData(
-                              color: states.contains(WidgetState.selected)
-                                  ? activeAccent
-                                  : Colors.white60,
-                            ),
-                          ),
-                        ),
-                        child: NavigationBar(
-                          height: 64,
-                          selectedIndex: state.currentSection.index,
-                          onDestinationSelected: (idx) =>
-                              state.setSection(AppSection.values[idx]),
-                          destinations: const [
-                            NavigationDestination(
-                              icon: Icon(Icons.movie_outlined),
-                              selectedIcon: Icon(Icons.movie_rounded),
-                              label: '影视',
-                            ),
-                            NavigationDestination(
-                              icon: Icon(Icons.music_note_outlined),
-                              selectedIcon: Icon(Icons.music_note_rounded),
-                              label: '音乐',
-                            ),
-                            NavigationDestination(
-                              icon: Icon(Icons.auto_stories_outlined),
-                              selectedIcon: Icon(Icons.auto_stories_rounded),
-                              label: '小说',
-                            ),
-                            NavigationDestination(
-                              icon: Icon(Icons.live_tv_outlined),
-                              selectedIcon: Icon(Icons.live_tv_rounded),
-                              label: 'IPTV',
-                            ),
-                            NavigationDestination(
-                              icon: Icon(Icons.dashboard_outlined),
-                              selectedIcon: Icon(Icons.dashboard_rounded),
-                              label: '中枢',
-                            ),
-                          ],
-                        ),
-                      ),
+                    OmniBottomNavBar(
+                      selectedIndex: state.currentSection.index,
+                      accent: activeAccent,
+                      onDestinationSelected: (idx) =>
+                          state.setSection(AppSection.values[idx]),
                     ),
                   ],
                 ),

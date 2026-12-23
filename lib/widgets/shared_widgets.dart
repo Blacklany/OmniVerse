@@ -754,3 +754,92 @@ class _GlobalSearchSheetState extends State<_GlobalSearchSheet> {
     ),
   );
 }
+
+/// Bottom navigation bar with a deterministic height: exactly 64 plus
+/// the bottom safe-area inset. The stock NavigationBar expanded well
+/// beyond its configured height on device (tall empty bar, icons stuck
+/// to the bottom), so the shell uses this fixed-height row instead.
+class OmniBottomNavBar extends StatelessWidget {
+  const OmniBottomNavBar({
+    super.key,
+    required this.selectedIndex,
+    required this.accent,
+    required this.onDestinationSelected,
+  });
+
+  final int selectedIndex;
+  final Color accent;
+  final ValueChanged<int> onDestinationSelected;
+
+  static const double barHeight = 64;
+
+  static const _items = <(IconData, IconData, String)>[
+    (Icons.movie_outlined, Icons.movie_rounded, '影视'),
+    (Icons.music_note_outlined, Icons.music_note_rounded, '音乐'),
+    (Icons.auto_stories_outlined, Icons.auto_stories_rounded, '小说'),
+    (Icons.live_tv_outlined, Icons.live_tv_rounded, 'IPTV'),
+    (Icons.dashboard_outlined, Icons.dashboard_rounded, '中枢'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('omni-bottom-nav-bar'),
+      decoration: const BoxDecoration(
+        color: Color(0xFF141418),
+        border: Border(top: BorderSide(color: Color(0x1FFFFFFF))),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: barHeight,
+          child: Row(
+            children: [
+              for (var i = 0; i < _items.length; i++)
+                Expanded(
+                  child: InkWell(
+                    onTap: () => onDestinationSelected(i),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: i == selectedIndex
+                                ? accent.withValues(alpha: 0.20)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Icon(
+                            i == selectedIndex ? _items[i].$2 : _items[i].$1,
+                            size: 24,
+                            color:
+                                i == selectedIndex ? accent : Colors.white60,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _items[i].$3,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: i == selectedIndex
+                                ? FontWeight.w800
+                                : FontWeight.w500,
+                            color:
+                                i == selectedIndex ? accent : Colors.white60,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
