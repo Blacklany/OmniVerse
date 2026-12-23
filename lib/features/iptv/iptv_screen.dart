@@ -58,7 +58,7 @@ class _IptvScreenState extends State<IptvScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xE60F141F),
+      backgroundColor: AppPalette.sheetBg,
       builder: (_) => IptvSourcesSheet(state: widget.state),
     );
   }
@@ -134,10 +134,12 @@ class _IptvScreenState extends State<IptvScreen> {
 
 
   Color _latencyColor(IptvChannel ch) => ch.latencyMs <= 0
-      ? Colors.white38
+      ? AppPalette.textSecondary
       : (ch.latencyMs < 300
-            ? Colors.greenAccent
-            : (ch.latencyMs < 1000 ? Colors.amber : Colors.redAccent));
+            ? AppPalette.successText
+            : (ch.latencyMs < 1000
+                  ? AppPalette.amberText
+                  : Colors.redAccent));
 
   String _latencyLabel(IptvChannel ch) => ch.latencyMs > 0
       ? '${ch.latencyMs}ms'
@@ -190,9 +192,9 @@ class _IptvScreenState extends State<IptvScreen> {
       visualDensity: VisualDensity.compact,
       tooltip: '预约下一档：${next.title}',
       onPressed: () => _remindNext(ch),
-      icon: const Icon(
+      icon: Icon(
         Icons.notifications_none_rounded,
-        color: Colors.white38,
+        color: AppPalette.textSecondary,
         size: 20,
       ),
     );
@@ -203,7 +205,7 @@ class _IptvScreenState extends State<IptvScreen> {
     onPressed: () => widget.state.toggleIptvFavorite(ch.id),
     icon: Icon(
       ch.isFavorite ? Icons.star_rounded : Icons.star_border_rounded,
-      color: ch.isFavorite ? Colors.amber : Colors.white38,
+      color: ch.isFavorite ? Colors.amber : AppPalette.textSecondary,
       size: 20,
     ),
   );
@@ -217,7 +219,7 @@ class _IptvScreenState extends State<IptvScreen> {
       decoration: BoxDecoration(
         color: AppPalette.iptvSurface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        border: Border.all(color: AppPalette.hairline),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
@@ -274,7 +276,7 @@ class _IptvScreenState extends State<IptvScreen> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 11.5,
-                        color: Colors.white.withValues(alpha: 0.65),
+                        color: AppPalette.textSecondary,
                       ),
                     ),
                   ],
@@ -303,7 +305,7 @@ class _IptvScreenState extends State<IptvScreen> {
       decoration: BoxDecoration(
         color: AppPalette.iptvSurface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        border: Border.all(color: AppPalette.hairline),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
@@ -350,7 +352,7 @@ class _IptvScreenState extends State<IptvScreen> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 11,
-                  color: Colors.white.withValues(alpha: 0.65),
+                  color: AppPalette.textSecondary,
                 ),
               ),
             ],
@@ -438,9 +440,9 @@ class _IptvScreenState extends State<IptvScreen> {
                       children: [
                         const Text('还没有频道', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
                         const SizedBox(height: 8),
-                        const Text(
+                        Text(
                           '点右上角添加图标，导入 M3U 订阅链接/文本或 Xtream Codes 登录，可选填 XMLTV EPG 节目单。导入后点频道即可播放。',
-                          style: TextStyle(color: Colors.white60, height: 1.55),
+                          style: TextStyle(color: AppPalette.textSecondary, height: 1.55),
                         ),
                         const SizedBox(height: 14),
                         FilledButton.icon(
@@ -511,6 +513,7 @@ class _IptvScreenState extends State<IptvScreen> {
                             style: const TextStyle(
                               fontSize: 22,
                               fontWeight: FontWeight.w900,
+                              color: Colors.white,
                             ),
                           ),
                           if (curProg != null) ...[
@@ -585,13 +588,13 @@ class _IptvScreenState extends State<IptvScreen> {
                             border: Border.all(
                               color: active
                                   ? AppPalette.iptvAccent
-                                  : Colors.white.withValues(alpha: 0.14),
+                                  : AppPalette.hairline,
                             ),
                           ),
                           child: Text(
                             g,
                             style: TextStyle(
-                              color: active ? Colors.black : Colors.white,
+                              color: active ? Colors.black : AppPalette.textPrimary,
                               fontSize: 12.5,
                               fontWeight: FontWeight.w700,
                             ),
@@ -614,10 +617,10 @@ class _IptvScreenState extends State<IptvScreen> {
                   child: Column(
                     children: [
                       if (channels.isEmpty && widget.state.iptvChannels.isNotEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 24),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 24),
                           child: Text('没有符合条件的频道。换个分组或清空搜索试试；收藏频道点星标后会出现在这里。',
-                              style: TextStyle(color: Colors.white60)),
+                              style: TextStyle(color: AppPalette.textSecondary)),
                         ),
                       if (widget.state.iptvGridView)
                         GridView.builder(

@@ -35,7 +35,8 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
           return Container(
             height: MediaQuery.of(context).size.height * 0.5,
             alignment: Alignment.center,
-            child: const Text('还没有播放的歌曲，先搜索一首歌播放。', style: TextStyle(color: Colors.white60)),
+            color: AppPalette.sheetBg,
+            child: Text('还没有播放的歌曲，先搜索一首歌播放。', style: TextStyle(color: AppPalette.textSecondary)),
           );
         }
         final style = widget.state.musicUiStyle;
@@ -51,7 +52,9 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: style == MusicUiStyle.tidal
+              colors: AppPalette.lightMode
+                  ? [tokens.accent.withValues(alpha: 0.16), tokens.background]
+                  : style == MusicUiStyle.tidal
                   ? [const Color(0xFF0A0A0C), Colors.black]
                   : [Color(track.paletteStart), tokens.background],
             ),
@@ -65,7 +68,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                         width: 40,
                         height: 4,
                         decoration: BoxDecoration(
-                          color: Colors.white30,
+                          color: AppPalette.dragHandle,
                           borderRadius: BorderRadius.circular(99),
                         ),
                       ),
@@ -84,7 +87,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                                   style: TextStyle(
                                     fontSize: 10,
                                     letterSpacing: 1.2,
-                                    color: Colors.white.withValues(alpha: 0.65),
+                                    color: tokens.textSecondary,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
@@ -163,7 +166,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 13.5,
-                                    color: Colors.white.withValues(alpha: 0.72),
+                                    color: tokens.textSecondary,
                                   ),
                                 ),
                               ],
@@ -175,7 +178,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                               liked
                                   ? Icons.favorite_rounded
                                   : Icons.favorite_border_rounded,
-                              color: liked ? tokens.accent : Colors.white70,
+                              color: liked ? tokens.accent : tokens.textSecondary,
                               size: 26,
                             ),
                           ),
@@ -202,8 +205,8 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                               style: TextStyle(
                                 fontSize: 11,
                                 color: widget.state.qualityNotice != null
-                                    ? Colors.orangeAccent
-                                    : Colors.white.withValues(alpha: 0.6),
+                                    ? AppPalette.warningText
+                                    : tokens.textSecondary,
                               ),
                             ),
                           ),
@@ -213,7 +216,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                               'ISRC ${track.isrc}',
                               style: TextStyle(
                                 fontSize: 10,
-                                color: Colors.white.withValues(alpha: 0.45),
+                                color: tokens.textSecondary,
                               ),
                             ),
                         ],
@@ -224,27 +227,27 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                       // while actually playing.
                       if (widget.state.isResolvingTrack &&
                           !widget.state.isMusicPlaying)
-                        const Padding(
-                          padding: EdgeInsets.only(bottom: 8),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
-                              SizedBox(width: 8),
-                              Text('正在取播放链接…', style: TextStyle(color: Colors.white60, fontSize: 12)),
+                              const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                              const SizedBox(width: 8),
+                              Text('正在取播放链接…', style: TextStyle(color: tokens.textSecondary, fontSize: 12)),
                             ],
                           ),
                         )
                       else if (widget.state.isBufferingMusic &&
                           !widget.state.isMusicPlaying)
-                        const Padding(
-                          padding: EdgeInsets.only(bottom: 8),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
-                              SizedBox(width: 8),
-                              Text('缓冲中…', style: TextStyle(color: Colors.white60, fontSize: 12)),
+                              const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                              const SizedBox(width: 8),
+                              Text('缓冲中…', style: TextStyle(color: tokens.textSecondary, fontSize: 12)),
                             ],
                           ),
                         )
@@ -259,7 +262,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                                 child: Text(
                                   widget.state.musicError!,
                                   textAlign: TextAlign.center,
-                                  style: const TextStyle(color: Colors.orangeAccent, fontSize: 12, height: 1.4),
+                                  style: TextStyle(color: AppPalette.warningText, fontSize: 12, height: 1.4),
                                 ),
                               ),
                               TextButton(
@@ -273,7 +276,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                       // Progress slider
                       Slider(
                         activeColor: tokens.accent,
-                        inactiveColor: Colors.white24,
+                        inactiveColor: AppPalette.trackFill,
                         value: curSec.toDouble(),
                         min: 0,
                         max: maxSec.toDouble(),
@@ -285,11 +288,11 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                         children: [
                           Text(
                             _fmt(widget.state.musicPosition),
-                            style: const TextStyle(fontSize: 11, color: Colors.white60),
+                            style: TextStyle(fontSize: 11, color: tokens.textSecondary),
                           ),
                           Text(
                             _fmt(widget.state.musicDuration),
-                            style: const TextStyle(fontSize: 11, color: Colors.white60),
+                            style: TextStyle(fontSize: 11, color: tokens.textSecondary),
                           ),
                         ],
                       ),
@@ -305,7 +308,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                               Icons.shuffle_rounded,
                               color: widget.state.musicShuffle
                                   ? tokens.accent
-                                  : Colors.white54,
+                                  : tokens.textSecondary,
                             ),
                           ),
                           IconButton(
@@ -317,8 +320,10 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                             style: IconButton.styleFrom(
                               backgroundColor: style == MusicUiStyle.spotify
                                   ? tokens.accent
-                                  : Colors.white,
-                              foregroundColor: Colors.black,
+                                  : tokens.textPrimary,
+                              foregroundColor: style == MusicUiStyle.spotify
+                                  ? tokens.onAccent
+                                  : tokens.background,
                               minimumSize: const Size(66, 66),
                             ),
                             onPressed: widget.state.toggleMusicPlayPause,
@@ -343,7 +348,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                                   : Icons.repeat_rounded,
                               color: widget.state.musicRepeat
                                   ? tokens.accent
-                                  : Colors.white54,
+                                  : tokens.textSecondary,
                             ),
                           ),
                         ],
@@ -358,7 +363,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                             onPressed: () => setState(() => _showLyrics = !_showLyrics),
                             icon: Icon(
                               Icons.lyrics_rounded,
-                              color: _showLyrics ? tokens.accent : Colors.white70,
+                              color: _showLyrics ? tokens.accent : tokens.textSecondary,
                               size: 18,
                             ),
                             label: Text(
@@ -385,7 +390,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                               Icons.bedtime_rounded,
                               color: widget.state.hasSleepTimer
                                   ? tokens.accent
-                                  : Colors.white70,
+                                  : tokens.textSecondary,
                               size: 18,
                             ),
                             label: const Text('定时关闭', style: TextStyle(fontSize: 12)),
@@ -463,7 +468,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
         icon,
         color: status == TrackDownloadStatus.done
             ? tokens.accent
-            : Colors.white70,
+            : tokens.textSecondary,
         size: 18,
       ),
       label: Text(label, style: const TextStyle(fontSize: 12)),
@@ -477,7 +482,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
         child: Text(
           '暂无歌词\n酷我/网易云歌词会自动拉取，没有就是这首歌暂无歌词',
           textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.white.withValues(alpha: 0.6)),
+          style: TextStyle(color: tokens.textSecondary),
         ),
       );
     }
@@ -503,8 +508,8 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                   fontSize: isActive ? 22 : 17,
                   fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
                   color: isActive
-                      ? Colors.white
-                      : Colors.white.withValues(alpha: 0.35),
+                      ? tokens.textPrimary
+                      : tokens.textSecondary.withValues(alpha: 0.6),
                 ),
                 child: Text(line.text),
               ),
@@ -515,7 +520,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                     fontSize: 13,
                     color: isActive
                         ? tokens.accentSoft.withValues(alpha: 0.9)
-                        : Colors.white.withValues(alpha: 0.25),
+                        : tokens.textSecondary.withValues(alpha: 0.55),
                   ),
                 ),
             ],

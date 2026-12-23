@@ -143,7 +143,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF14141C),
+      backgroundColor: AppPalette.sheetBg,
       builder: (_) => MovieDetailSheet(state: widget.state, media: item),
     );
   }
@@ -152,7 +152,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF14141C),
+      backgroundColor: AppPalette.sheetBg,
       builder: (_) => MoviePluginsSheet(state: widget.state),
     );
   }
@@ -248,19 +248,19 @@ class _MoviesScreenState extends State<MoviesScreen> {
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
                             color: selected
-                                ? Colors.white
-                                : const Color(0xFF1D1D24),
+                                ? AppPalette.textPrimary
+                                : AppPalette.card,
                             borderRadius: BorderRadius.circular(999),
                             border: Border.all(
                               color: selected
-                                  ? Colors.white
-                                  : Colors.white.withValues(alpha: 0.16),
+                                  ? AppPalette.textPrimary
+                                  : AppPalette.hairline,
                             ),
                           ),
                           child: Text(
                             cat,
                             style: TextStyle(
-                              color: selected ? Colors.black : Colors.white,
+                              color: selected ? AppPalette.cinemaBg : AppPalette.textPrimary,
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
                             ),
@@ -293,7 +293,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                             ),
                       isDense: true,
                       filled: true,
-                      fillColor: const Color(0xFF1D1D24),
+                      fillColor: AppPalette.inputFill,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide: BorderSide.none,
@@ -382,9 +382,9 @@ class _MoviesScreenState extends State<MoviesScreen> {
                       _searching
                           ? '正在搜索插件片库，先到的结果会先显示…'
                           : _searchNote!,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: Colors.white54,
+                        color: AppPalette.textSecondary,
                       ),
                     ),
                   ),
@@ -398,7 +398,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                         Container(
                           height: 410,
                           decoration: BoxDecoration(
-                            color: const Color(0xFF1D1D24),
+                            color: AppPalette.card,
                             borderRadius: BorderRadius.circular(20),
                           ),
                           alignment: Alignment.center,
@@ -407,9 +407,9 @@ class _MoviesScreenState extends State<MoviesScreen> {
                           ),
                         ),
                         const SizedBox(height: 16),
-                        const Text(
+                        Text(
                           '正在加载片库…',
-                          style: TextStyle(color: Colors.white54),
+                          style: TextStyle(color: AppPalette.textSecondary),
                         ),
                       ],
                     ),
@@ -419,7 +419,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 32),
                     child: Column(
                       children: [
-                        const Icon(Icons.movie_outlined, size: 44, color: Colors.white38),
+                        Icon(Icons.movie_outlined, size: 44, color: AppPalette.textSecondary),
                         const SizedBox(height: 12),
                         Text(
                           _searchError ?? widget.state.catalogError ??
@@ -429,7 +429,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                                   ? '没有搜到相关影片，换个关键词或英文原名试试'
                                   : '片库为空。点右上角插件图标，在插件中心添加 Stremio 插件或 TVBox 配置，或重新加载 Cinemeta 片库。'),
                           textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.white60),
+                          style: TextStyle(color: AppPalette.textSecondary),
                         ),
                         const SizedBox(height: 12),
                         OutlinedButton(
@@ -460,7 +460,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                       child: Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF141418),
+                          color: AppPalette.card,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: AppPalette.iptvAccent.withValues(alpha: 0.35),
@@ -496,7 +496,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                                     '已导入 ${widget.state.tvboxConfigs.length} 份配置，当前：${widget.state.activeTvboxConfig?.name ?? ''}',
                                     style: TextStyle(
                                       fontSize: 11.5,
-                                      color: Colors.white.withValues(alpha: 0.65),
+                                      color: AppPalette.textSecondary,
                                     ),
                                   ),
                                 ],
@@ -748,6 +748,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                       fontWeight: FontWeight.w900,
                       height: 1.15,
                       letterSpacing: -0.4,
+                      color: Colors.white,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -881,7 +882,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white70, width: 1.5),
                       ),
-                      child: const Icon(Icons.play_arrow_rounded, size: 28),
+                      child: const Icon(Icons.play_arrow_rounded, size: 28, color: Colors.white),
                     ),
                   ),
                   Positioned(
@@ -911,7 +912,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
               '最近播放 · ${m.year == 0 ? '' : m.year}',
               style: TextStyle(
                 fontSize: 11,
-                color: Colors.white.withValues(alpha: 0.58),
+                color: AppPalette.textSecondary,
               ),
             ),
           ],
@@ -987,7 +988,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                   fontSize: 96,
                   fontWeight: FontWeight.w900,
                   height: 0.85,
-                  color: Colors.white.withValues(alpha: 0.14),
+                  color: AppPalette.textPrimary.withValues(alpha: 0.14),
                 ),
               ),
             ),
@@ -1028,7 +1029,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 11.5,
-              color: Colors.white.withValues(alpha: 0.55),
+              color: AppPalette.textSecondary,
             ),
           ),
         ),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/services/app_state.dart';
+import '../../core/theme/app_themes.dart';
 import '../../core/services/music_download_service.dart';
 import 'music_download_actions.dart';
 import 'music_player_sheet.dart';
@@ -24,7 +25,7 @@ void showDownloadsSheet(BuildContext context, AppState state) {
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: const Color(0xFF14141C),
+    backgroundColor: AppPalette.sheetBg,
     builder: (_) => DownloadsSheet(state: state),
   );
 }
@@ -115,7 +116,7 @@ class _DownloadsSheetState extends State<DownloadsSheet> {
                       const SizedBox(width: 10),
                       Text(
                         '${list.length} 首 · ${_sizeLabel(widget.state.downloadedTotalBytes)}',
-                        style: const TextStyle(color: Colors.white54),
+                        style: TextStyle(color: AppPalette.textSecondary),
                       ),
                       const Spacer(),
                       if (list.isNotEmpty)
@@ -138,38 +139,38 @@ class _DownloadsSheetState extends State<DownloadsSheet> {
                     ],
                   ),
                 ),
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(20, 0, 20, 10),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
                   child: Text(
                     '文件保存在 App 文档目录，在「文件」App → 我的 iPhone → OmniVerse → OmniVerseMusic 里也能找到，可离线播放。',
                     style: TextStyle(
                       fontSize: 12,
                       height: 1.45,
-                      color: Colors.white54,
+                      color: AppPalette.textSecondary,
                     ),
                   ),
                 ),
-                const Divider(height: 1, color: Colors.white12),
+                Divider(height: 1, color: AppPalette.hairline),
                 Expanded(
                   child: _scanning && list.isEmpty
                       ? const Center(child: CircularProgressIndicator())
                       : list.isEmpty
-                      ? const Center(
+                      ? Center(
                           child: Padding(
-                            padding: EdgeInsets.all(24),
+                            padding: const EdgeInsets.all(24),
                             child: Text(
                               '还没有下载的音乐。在歌曲上长按或点下载按钮，下载后会出现在这里。',
                               textAlign: TextAlign.center,
-                              style: TextStyle(color: Colors.white54),
+                              style: TextStyle(color: AppPalette.textSecondary),
                             ),
                           ),
                         )
                       : ListView.separated(
                           itemCount: list.length,
-                          separatorBuilder: (_, _) => const Divider(
+                          separatorBuilder: (_, _) => Divider(
                             height: 1,
                             indent: 20,
-                            color: Colors.white10,
+                            color: AppPalette.hairline,
                           ),
                           itemBuilder: (context, i) {
                             final d = list[i];
@@ -188,13 +189,13 @@ class _DownloadsSheetState extends State<DownloadsSheet> {
                                 vertical: 4,
                               ),
                               leading: CircleAvatar(
-                                backgroundColor: Colors.white10,
+                                backgroundColor: AppPalette.trackFill,
                                 child: Icon(
                                   widget.state.activeTrack?.id == d.trackId &&
                                           widget.state.isMusicPlaying
                                       ? Icons.equalizer_rounded
                                       : Icons.music_note_rounded,
-                                  color: Colors.white70,
+                                  color: AppPalette.textSecondary,
                                 ),
                               ),
                               title: Text(
@@ -209,9 +210,9 @@ class _DownloadsSheetState extends State<DownloadsSheet> {
                                 meta,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
-                                  color: Colors.white54,
+                                  color: AppPalette.textSecondary,
                                 ),
                               ),
                               trailing: Row(

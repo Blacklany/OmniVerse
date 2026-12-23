@@ -245,7 +245,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: Colors.white24,
+                color: AppPalette.dragHandle,
                 borderRadius: BorderRadius.circular(99),
               ),
             ),
@@ -304,6 +304,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                         style: const TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.w900,
+                          color: Colors.white,
                         ),
                       ),
                       Text(
@@ -325,8 +326,8 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
               Expanded(
                 child: ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: Colors.black,
+                    backgroundColor: AppPalette.textPrimary,
+                    foregroundColor: AppPalette.cinemaBg,
                     padding: const EdgeInsets.symmetric(vertical: 13),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
@@ -373,7 +374,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
           Text(
             m.description,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.86),
+              color: AppPalette.textPrimary,
               height: 1.5,
               fontSize: 13.5,
             ),
@@ -383,7 +384,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
             Text(
               '导演：${m.director}  ·  主演：${m.cast.join(" / ")}',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.55),
+                color: AppPalette.textSecondary,
                 fontSize: 12,
               ),
             ),
@@ -417,7 +418,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(
                 _streamHint!,
-                style: const TextStyle(color: Colors.white60, height: 1.45),
+                style: TextStyle(color: AppPalette.textSecondary, height: 1.45),
               ),
             ),
           ...groupStreams(_streams).entries.map((group) {
@@ -436,9 +437,9 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                 ),
               ),
               subtitle: groupHasRecommended
-                  ? const Text(
+                  ? Text(
                       '含推荐线路（做种最多的 1080p / 直链优先）',
-                      style: TextStyle(fontSize: 11, color: Colors.greenAccent),
+                      style: TextStyle(fontSize: 11, color: AppPalette.successText),
                     )
                   : null,
               children: group.value.map((s) {
@@ -446,8 +447,10 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                 final isRecommended = identical(s, recommended);
                 return Card(
                   color: isLowSeeder(s)
-                      ? const Color(0xFF2A2410)
-                      : const Color(0xFF1D1D24),
+                      ? (AppPalette.lightMode
+                          ? const Color(0xFFFFF4D6)
+                          : const Color(0xFF2A2410))
+                      : AppPalette.elevated,
                   margin: const EdgeInsets.only(bottom: 8),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -456,7 +459,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                           ? Colors.greenAccent
                           : isLowSeeder(s)
                           ? Colors.amber
-                          : Colors.white.withValues(alpha: 0.08),
+                          : AppPalette.hairline,
                     ),
                   ),
                   child: ListTile(
@@ -498,8 +501,8 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                       style: TextStyle(
                         fontSize: 11.5,
                         color: warning != null
-                            ? Colors.amberAccent
-                            : Colors.white.withValues(alpha: 0.65),
+                            ? AppPalette.amberText
+                            : AppPalette.textSecondary,
                       ),
                     ),
                     isThreeLine: true,
@@ -530,7 +533,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                   height: 36,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF23232C),
+                    color: AppPalette.elevated,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
@@ -545,13 +548,13 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 11.5,
-                    color: Colors.white.withValues(alpha: 0.6),
+                    color: AppPalette.textSecondary,
                   ),
                 ),
                 trailing: Text(
                   '${ep.durationMinutes}m',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.5),
+                    color: AppPalette.textSecondary,
                     fontSize: 11.5,
                   ),
                 ),
@@ -576,7 +579,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                     hintText: '输入片名 / IMDb ID / 压制组关键词…',
                     isDense: true,
                     filled: true,
-                    fillColor: const Color(0xFF1F1F28),
+                    fillColor: AppPalette.inputFill,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
                       borderSide: BorderSide.none,
@@ -610,7 +613,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(
                 _subStatus!,
-                style: const TextStyle(color: Colors.white60, height: 1.45),
+                style: TextStyle(color: AppPalette.textSecondary, height: 1.45),
               ),
             ),
           ..._subtitles.take(30).map((sub) {
@@ -618,14 +621,14 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
             return Card(
               color: selected
                   ? AppPalette.netflixRed.withValues(alpha: 0.14)
-                  : const Color(0xFF1B1B22),
+                  : AppPalette.elevated,
               margin: const EdgeInsets.only(bottom: 8),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
                 side: BorderSide(
                   color: selected
                       ? AppPalette.netflixRed
-                      : Colors.white.withValues(alpha: 0.08),
+                      : AppPalette.hairline,
                 ),
               ),
               child: ListTile(
@@ -635,7 +638,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                   selected
                       ? Icons.check_circle_rounded
                       : Icons.subtitles_outlined,
-                  color: selected ? AppPalette.netflixRed : Colors.white60,
+                  color: selected ? AppPalette.netflixRed : AppPalette.textSecondary,
                 ),
                 title: Text(
                   sub.title,
@@ -647,7 +650,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                   '${sub.providerName} · ${sub.language} · ${sub.format.toUpperCase()}',
                   style: TextStyle(
                     fontSize: 11,
-                    color: Colors.white.withValues(alpha: 0.6),
+                    color: AppPalette.textSecondary,
                   ),
                 ),
                 trailing: sub.isBilingual

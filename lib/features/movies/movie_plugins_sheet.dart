@@ -114,9 +114,9 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: Color(0xFF14141C),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      decoration: BoxDecoration(
+        color: AppPalette.sheetBg,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
       child: SizedBox(
         height: MediaQuery.of(context).size.height * 0.86,
@@ -127,7 +127,7 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
             width: 40,
             height: 4,
             decoration: BoxDecoration(
-              color: Colors.white24,
+              color: AppPalette.dragHandle,
               borderRadius: BorderRadius.circular(99),
             ),
           ),
@@ -180,7 +180,7 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
                 decoration: InputDecoration(
                   hintText: '粘贴 manifest.json 或 stremio:// 地址',
                   filled: true,
-                  fillColor: const Color(0xFF1F1F28),
+                  fillColor: AppPalette.inputFill,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide: BorderSide.none,
@@ -205,15 +205,15 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
           ],
         ),
         const SizedBox(height: 10),
-        const Text(
+        Text(
           'Cinemeta 提供片库与详情，OpenSubtitles 提供字幕，Torrentio 提供种子流。Torrentio 未配 debrid 时是 infoHash 种子流（可复制 magnet）；在 torrentio.strem.fun/configure 配好 RealDebrid/TorBox 等后，把生成的 manifest 链接粘贴到这里安装，带直链的流就能直接播放。所有插件都可删除，默认插件可一键恢复。',
-          style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.45),
+          style: TextStyle(color: AppPalette.textSecondary, fontSize: 12, height: 1.45),
         ),
         const SizedBox(height: 16),
         if (widget.state.stremioAddons.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
-            child: Text('还没有插件，粘贴 manifest 链接安装，或恢复默认插件。', style: TextStyle(color: Colors.white60)),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: Text('还没有插件，粘贴 manifest 链接安装，或恢复默认插件。', style: TextStyle(color: AppPalette.textSecondary)),
           ),
         Align(
           alignment: Alignment.centerLeft,
@@ -232,7 +232,7 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
         const SizedBox(height: 12),
         ...widget.state.stremioAddons.map(
           (addon) => Card(
-            color: const Color(0xFF1D1D24),
+            color: AppPalette.elevated,
             margin: const EdgeInsets.only(bottom: 10),
             child: Padding(
               padding: const EdgeInsets.all(14),
@@ -252,7 +252,7 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
                       ),
                       QualityBadge(
                         label: 'v${addon.version}',
-                        color: Colors.white70,
+                        color: AppPalette.textSecondary,
                       ),
                       Switch(
                         value: addon.enabled,
@@ -273,7 +273,7 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
                     addon.description,
                     style: TextStyle(
                       fontSize: 12,
-                      color: Colors.white.withValues(alpha: 0.68),
+                      color: AppPalette.textSecondary,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -388,7 +388,7 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
           decoration: InputDecoration(
             hintText: '粘贴 TVBox 配置 URL，或整段配置 JSON',
             filled: true,
-            fillColor: const Color(0xFF1F1F28),
+            fillColor: AppPalette.inputFill,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: BorderSide.none,
@@ -414,19 +414,19 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
           ),
         ),
         const SizedBox(height: 10),
-        const Text(
+        Text(
           '支持采集站（type 0/1/4）、drpy JS 站点（type 3，沙箱运行规则）、JSON 解析与直播源；Python/JAR 爬虫站 iOS 无运行时，会明确标注不支持。导入后点「进入站点浏览」选站、搜索、选集播放。',
-          style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.45),
+          style: TextStyle(color: AppPalette.textSecondary, fontSize: 12, height: 1.45),
         ),
         const SizedBox(height: 16),
         if (widget.state.tvboxConfigs.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
-            child: Text('还没有 TVBox 配置，粘贴配置 URL 或 JSON 添加。', style: TextStyle(color: Colors.white60)),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: Text('还没有 TVBox 配置，粘贴配置 URL 或 JSON 添加。', style: TextStyle(color: AppPalette.textSecondary)),
           ),
         ...widget.state.tvboxConfigs.map(
           (config) => Card(
-            color: const Color(0xFF1D1D24),
+            color: AppPalette.elevated,
             margin: const EdgeInsets.only(bottom: 10),
             child: Padding(
               padding: const EdgeInsets.all(14),
@@ -461,7 +461,7 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
                     ' · 解析 ${config.parses.length} · 直播 ${config.lives.length}',
                     style: TextStyle(
                       fontSize: 12,
-                      color: Colors.white.withValues(alpha: 0.68),
+                      color: AppPalette.textSecondary,
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -520,7 +520,7 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
         const SizedBox(height: 8),
         ...widget.state.subtitleProviders.map(
           (p) => Card(
-            color: const Color(0xFF1D1D24),
+            color: AppPalette.elevated,
             margin: const EdgeInsets.only(bottom: 10),
             child: Padding(
               padding: const EdgeInsets.all(14),
@@ -555,7 +555,7 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
                     p.description,
                     style: TextStyle(
                       fontSize: 12,
-                      color: Colors.white.withValues(alpha: 0.65),
+                      color: AppPalette.textSecondary,
                     ),
                   ),
                   const SizedBox(height: 8),

@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import '../core/theme/app_themes.dart';
 
 /// Search-history chips: tap to re-run, × to delete one, 清空 to clear
 /// all. Rendered only when there is history.
@@ -29,11 +30,11 @@ class SearchHistoryBar extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.history_rounded, size: 15, color: Colors.white54),
+              Icon(Icons.history_rounded, size: 15, color: AppPalette.textSecondary),
               const SizedBox(width: 5),
-              const Text(
+              Text(
                 '搜索历史',
-                style: TextStyle(fontSize: 12, color: Colors.white54),
+                style: TextStyle(fontSize: 12, color: AppPalette.textSecondary),
               ),
               const Spacer(),
               TextButton(
@@ -59,9 +60,9 @@ class SearchHistoryBar extends StatelessWidget {
                   onPressed: () => onPick(q),
                   onDeleted: () => onRemove(q),
                   deleteIcon: const Icon(Icons.close_rounded, size: 14),
-                  backgroundColor: const Color(0xFF1D1D24),
+                  backgroundColor: AppPalette.card,
                   side: BorderSide(
-                    color: Colors.white.withValues(alpha: 0.14),
+                    color: AppPalette.hairline,
                   ),
                 ),
             ],

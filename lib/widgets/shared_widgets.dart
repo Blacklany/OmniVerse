@@ -173,20 +173,25 @@ class QualityBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Bright accent colors (amber/cyan/green) wash out as text on
+    // light surfaces; darken unfilled badges in light mode.
+    final ink = AppPalette.lightMode && !filled
+        ? Color.lerp(color, Colors.black, 0.38)!
+        : color;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
       decoration: BoxDecoration(
-        color: filled ? color : color.withValues(alpha: 0.14),
+        color: filled ? color : ink.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(4),
         border: Border.all(
-          color: filled ? color : color.withValues(alpha: 0.55),
+          color: filled ? color : ink.withValues(alpha: 0.55),
           width: 0.8,
         ),
       ),
       child: Text(
         label,
         style: TextStyle(
-          color: filled ? Colors.black : color,
+          color: filled ? Colors.black : ink,
           fontSize: 9.5,
           fontWeight: FontWeight.w800,
           letterSpacing: 0.3,
@@ -294,9 +299,9 @@ class GlobalMiniPlayer extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
         decoration: BoxDecoration(
-          color: const Color(0xFF1D1D24),
+          color: AppPalette.card,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+          border: Border.all(color: AppPalette.hairline),
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(16),
@@ -311,7 +316,7 @@ class GlobalMiniPlayer extends StatelessWidget {
                     child: LinearProgressIndicator(
                       value: progress,
                       minHeight: 2.2,
-                      backgroundColor: Colors.white.withValues(alpha: 0.08),
+                      backgroundColor: AppPalette.trackFill,
                       valueColor: AlwaysStoppedAnimation<Color>(accent),
                     ),
                   ),
@@ -341,8 +346,8 @@ class GlobalMiniPlayer extends StatelessWidget {
                                 title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
+                                style: TextStyle(
+                                  color: AppPalette.textPrimary,
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -352,7 +357,7 @@ class GlobalMiniPlayer extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.65),
+                                  color: AppPalette.textSecondary,
                                   fontSize: 11,
                                 ),
                               ),
@@ -374,21 +379,21 @@ class GlobalMiniPlayer extends StatelessWidget {
                             isPlaying
                                 ? Icons.pause_rounded
                                 : Icons.play_arrow_rounded,
-                            color: Colors.white,
+                            color: AppPalette.textPrimary,
                             size: 26,
                           ),
                         ),
                         IconButton(
                           onPressed: onTrailing,
-                          icon: Icon(trailingIcon, color: Colors.white70, size: 24),
+                          icon: Icon(trailingIcon, color: AppPalette.textSecondary, size: 24),
                         ),
                         if (onClose != null)
                           IconButton(
                             tooltip: '隐藏播放条',
                             onPressed: onClose,
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.close_rounded,
-                              color: Colors.white54,
+                              color: AppPalette.textSecondary,
                               size: 20,
                             ),
                           ),
@@ -417,7 +422,7 @@ void showSleepTimerSheet(BuildContext context, AppState state) {
           children: [
             Row(
               children: [
-                const Icon(Icons.bedtime_rounded, color: Color(0xFFA78BFA)),
+                Icon(Icons.bedtime_rounded, color: AppPalette.lightMode ? const Color(0xFF7C3AED) : const Color(0xFFA78BFA)),
                 const SizedBox(width: 8),
                 const Text(
                   '定时关闭（音乐 / 听书）',
@@ -427,7 +432,7 @@ void showSleepTimerSheet(BuildContext context, AppState state) {
                 if (state.hasSleepTimer)
                   Text(
                     '剩余 ${(state.sleepTimerRemainingSeconds / 60).ceil()} 分钟',
-                    style: const TextStyle(color: Color(0xFFA78BFA), fontSize: 12),
+                    style: TextStyle(color: AppPalette.lightMode ? const Color(0xFF7C3AED) : const Color(0xFFA78BFA), fontSize: 12),
                   ),
               ],
             ),
@@ -594,7 +599,7 @@ class _GlobalSearchSheetState extends State<_GlobalSearchSheet> {
                 hintText: '搜索影视/音乐（在线）与书架/频道（本地），回车在线搜索…',
                 prefixIcon: const Icon(Icons.search_rounded),
                 filled: true,
-                fillColor: const Color(0xFF1F1F28),
+                fillColor: AppPalette.inputFill,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide.none,
@@ -607,27 +612,27 @@ class _GlobalSearchSheetState extends State<_GlobalSearchSheet> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               children: [
                 if (_q.trim().isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
                     child: Text(
                       '输入关键词后回车：影视走 Cinemeta 等片库插件在线搜索，音乐走酷我/网易云在线搜索；书架与 IPTV 频道搜本地已添加内容。',
-                      style: TextStyle(color: Colors.white60, height: 1.55),
+                      style: TextStyle(color: AppPalette.textSecondary, height: 1.55),
                     ),
                   ),
                 if (_searchingOnline)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
                     child: Row(children: [
-                      SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                      SizedBox(width: 10),
-                      Text('在线搜索中…', style: TextStyle(color: Colors.white60)),
+                      const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                      const SizedBox(width: 10),
+                      Text('在线搜索中…', style: TextStyle(color: AppPalette.textSecondary)),
                     ]),
                   ),
                 if (_onlineError != null)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Text(_onlineError!,
-                        style: const TextStyle(color: Colors.orangeAccent, height: 1.45, fontSize: 12)),
+                        style: TextStyle(color: AppPalette.warningText, height: 1.45, fontSize: 12)),
                   ),
                 if (_q.trim().isNotEmpty &&
                     !_searchingOnline &&
@@ -635,10 +640,10 @@ class _GlobalSearchSheetState extends State<_GlobalSearchSheet> {
                     tracks.isEmpty &&
                     books.isEmpty &&
                     channels.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 20),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 20),
                     child: Text('没有结果。按回车可在线搜影视与音乐；小说需先导入书源，频道需先添加 IPTV 订阅。',
-                        style: TextStyle(color: Colors.white60, height: 1.5)),
+                        style: TextStyle(color: AppPalette.textSecondary, height: 1.5)),
                   ),
                 if (movies.isNotEmpty) ...[
                   _sectionLabel('影视 (${movies.length})', AppPalette.netflixRed),
@@ -666,7 +671,7 @@ class _GlobalSearchSheetState extends State<_GlobalSearchSheet> {
                   ),
                 ],
                 if (tracks.isNotEmpty) ...[
-                  _sectionLabel('音乐 (${tracks.length})', const Color(0xFF1DB954)),
+                  _sectionLabel('音乐 (${tracks.length})', AppPalette.successText),
                   ...tracks.take(4).map(
                     (t) => ListTile(
                       contentPadding: EdgeInsets.zero,
@@ -691,7 +696,7 @@ class _GlobalSearchSheetState extends State<_GlobalSearchSheet> {
                   ),
                 ],
                 if (books.isNotEmpty) ...[
-                  _sectionLabel('小说 (${books.length})', const Color(0xFFF59E0B)),
+                  _sectionLabel('小说 (${books.length})', AppPalette.amberText),
                   ...books.take(3).map(
                     (b) => ListTile(
                       contentPadding: EdgeInsets.zero,
@@ -821,7 +826,7 @@ class OmniBottomNavBar extends StatelessWidget {
                             i == selectedIndex ? _items[i].$2 : _items[i].$1,
                             size: 24,
                             color:
-                                i == selectedIndex ? accent : Colors.white60,
+                                i == selectedIndex ? accent : AppPalette.textSecondary,
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -833,7 +838,7 @@ class OmniBottomNavBar extends StatelessWidget {
                                 ? FontWeight.w800
                                 : FontWeight.w500,
                             color:
-                                i == selectedIndex ? accent : Colors.white60,
+                                i == selectedIndex ? accent : AppPalette.textSecondary,
                           ),
                         ),
                       ],

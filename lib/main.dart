@@ -78,7 +78,7 @@ class _OmniVerseShell extends StatelessWidget {
         showModalBottomSheet<void>(
           context: context,
           isScrollControlled: true,
-          backgroundColor: const Color(0xFF14141C),
+          backgroundColor: AppPalette.sheetBg,
           builder: (_) => MovieDetailSheet(state: state, media: m),
         );
       },

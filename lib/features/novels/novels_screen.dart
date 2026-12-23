@@ -126,7 +126,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF14141C),
+      backgroundColor: AppPalette.sheetBg,
       builder: (_) => BookSourcesSheet(state: widget.state),
     );
   }
@@ -376,9 +376,9 @@ class _NovelsScreenState extends State<NovelsScreen> {
           ],
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           '榜单来自起点/纵横公开排行；点书名用你的书源跨源搜索阅读',
-          style: TextStyle(color: Colors.white38, fontSize: 11.5),
+          style: TextStyle(color: AppPalette.textSecondary, fontSize: 11.5),
         ),
         const SizedBox(height: 8),
         if (_chartLoading && chart == null)
@@ -394,8 +394,8 @@ class _NovelsScreenState extends State<NovelsScreen> {
                 Expanded(
                   child: Text(
                     _chartError!,
-                    style: const TextStyle(
-                      color: Colors.orangeAccent,
+                    style: TextStyle(
+                      color: AppPalette.warningText,
                       height: 1.45,
                     ),
                   ),
@@ -426,8 +426,8 @@ class _NovelsScreenState extends State<NovelsScreen> {
                         fontSize: 15,
                         fontWeight: FontWeight.w900,
                         color: e.rank <= 3
-                            ? const Color(0xFFF59E0B)
-                            : Colors.white54,
+                            ? AppPalette.amberText
+                            : AppPalette.textSecondary,
                       ),
                     ),
                   ),
@@ -443,14 +443,14 @@ class _NovelsScreenState extends State<NovelsScreen> {
                             errorBuilder: (_, _, _) => Container(
                               width: 36,
                               height: 48,
-                              color: Colors.white10,
+                              color: AppPalette.trackFill,
                               child: const Icon(Icons.menu_book_rounded, size: 18),
                             ),
                           )
                         : Container(
                             width: 36,
                             height: 48,
-                            color: Colors.white10,
+                            color: AppPalette.trackFill,
                             child: const Icon(Icons.menu_book_rounded, size: 18),
                           ),
                   ),
@@ -473,7 +473,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
                 ].where((x) => x.isNotEmpty).join(' · '),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11.5, color: Colors.white54),
+                style: TextStyle(fontSize: 11.5, color: AppPalette.textSecondary),
               ),
               trailing: opening
                   ? const SizedBox(
@@ -559,7 +559,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
                             prefixIcon: const Icon(Icons.search_rounded, size: 20),
                             isDense: true,
                             filled: true,
-                            fillColor: const Color(0xFF1A1920),
+                            fillColor: AppPalette.inputFill,
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                               borderSide: BorderSide.none,
@@ -608,8 +608,10 @@ class _NovelsScreenState extends State<NovelsScreen> {
                     child: Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF2B2111), Color(0xFF17161C)],
+                        gradient: LinearGradient(
+                          colors: AppPalette.lightMode
+                              ? const [Color(0xFFFFF3D6), Color(0xFFFFFFFF)]
+                              : const [Color(0xFF2B2111), Color(0xFF17161C)],
                         ),
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(
@@ -646,7 +648,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
                                   '支持 URL 订阅、JSON 粘贴、CSS 规则与净化正则；听书用 iOS 系统语音。含 JS 规则的书源可能无法解析。',
                                   style: TextStyle(
                                     fontSize: 11.5,
-                                    color: Colors.white.withValues(alpha: 0.68),
+                                    color: AppPalette.textSecondary,
                                   ),
                                 ),
                               ],
@@ -664,12 +666,12 @@ class _NovelsScreenState extends State<NovelsScreen> {
                   if (_searchProgress != null) ...[
                     const SizedBox(height: 14),
                     Text(_searchProgress!,
-                        style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
+                        style: TextStyle(color: AppPalette.textSecondary, fontSize: 12.5)),
                   ],
                   if (_searchError != null) ...[
                     const SizedBox(height: 14),
                     Text(_searchError!,
-                        style: const TextStyle(color: Colors.orangeAccent, height: 1.5, fontSize: 12.5)),
+                        style: TextStyle(color: AppPalette.warningText, height: 1.5, fontSize: 12.5)),
                     if (widget.state.bookSources.isNotEmpty &&
                         widget.state.bookSources.every((s) => !s.enabled))
                       Align(
@@ -689,7 +691,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
                       tilePadding: EdgeInsets.zero,
                       title: Text(
                         '各书源结果（${_sourceFailures.length} 个无结果/失败）',
-                        style: const TextStyle(fontSize: 12.5, color: Colors.white60),
+                        style: TextStyle(fontSize: 12.5, color: AppPalette.textSecondary),
                       ),
                       children: _sourceFailures
                           .map(
@@ -699,9 +701,9 @@ class _NovelsScreenState extends State<NovelsScreen> {
                                 padding: const EdgeInsets.only(bottom: 4),
                                 child: Text(
                                   f,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11.5,
-                                    color: Colors.white38,
+                                    color: AppPalette.textSecondary,
                                     height: 1.4,
                                   ),
                                 ),
@@ -723,7 +725,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
                     const SizedBox(height: 8),
                     ..._remoteResults.map(
                       (b) => Card(
-                        color: const Color(0xFF1A1920),
+                        color: AppPalette.card,
                         margin: const EdgeInsets.only(bottom: 8),
                         child: ListTile(
                           title: Text(b.title),
@@ -745,11 +747,11 @@ class _NovelsScreenState extends State<NovelsScreen> {
                   ),
                   const SizedBox(height: 12),
                   if (widget.state.books.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 24),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
                       child: Text(
                         '书架还是空的。先导入书源，再在上方搜书，点「加书架」即可阅读和听书。',
-                        style: TextStyle(color: Colors.white60, height: 1.55),
+                        style: TextStyle(color: AppPalette.textSecondary, height: 1.55),
                       ),
                     ),
                   ...widget.state.books.map(
@@ -759,10 +761,10 @@ class _NovelsScreenState extends State<NovelsScreen> {
                       margin: const EdgeInsets.only(bottom: 14),
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF18171F),
+                        color: AppPalette.card,
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.08),
+                          color: AppPalette.hairline,
                         ),
                       ),
                       child: Row(
@@ -810,10 +812,10 @@ class _NovelsScreenState extends State<NovelsScreen> {
                                       visualDensity: VisualDensity.compact,
                                       onPressed: () =>
                                           _confirmRemoveBook(book),
-                                      icon: const Icon(
+                                      icon: Icon(
                                         Icons.delete_outline_rounded,
                                         size: 19,
-                                        color: Colors.white54,
+                                        color: AppPalette.textSecondary,
                                       ),
                                     ),
                                   ],
@@ -823,7 +825,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
                                   '${book.author} · ${book.category} · ${book.wordCountLabel}',
                                   style: TextStyle(
                                     fontSize: 11.5,
-                                    color: Colors.white.withValues(alpha: 0.6),
+                                    color: AppPalette.textSecondary,
                                   ),
                                 ),
                                 const SizedBox(height: 6),
@@ -833,7 +835,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 12,
-                                    color: Colors.white.withValues(alpha: 0.78),
+                                    color: AppPalette.textSecondary,
                                     height: 1.35,
                                   ),
                                 ),
@@ -843,14 +845,13 @@ class _NovelsScreenState extends State<NovelsScreen> {
                                     Expanded(
                                       child: OutlinedButton.icon(
                                         style: OutlinedButton.styleFrom(
-                                          foregroundColor: Colors.white,
+                                          foregroundColor: AppPalette.textPrimary,
                                           padding: const EdgeInsets.symmetric(
                                             vertical: 6,
                                           ),
                                           side: BorderSide(
-                                            color: Colors.white.withValues(
-                                              alpha: 0.28,
-                                            ),
+                                            color: AppPalette.textSecondary
+                                                .withValues(alpha: 0.4),
                                           ),
                                         ),
                                         onPressed: () => _openReader(book),

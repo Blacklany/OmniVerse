@@ -127,7 +127,7 @@ class _MusicScreenState extends State<MusicScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF14141C),
+      backgroundColor: AppPalette.sheetBg,
       builder: (_) => MusicPluginsSheet(state: widget.state),
     );
   }
@@ -136,7 +136,7 @@ class _MusicScreenState extends State<MusicScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF14141C),
+      backgroundColor: AppPalette.sheetBg,
       builder: (_) => PlaylistImportSheet(state: widget.state),
     );
   }
@@ -373,9 +373,9 @@ class _MusicScreenState extends State<MusicScreen> {
                         color: tokens.surface,
                         borderRadius: BorderRadius.circular(tokens.cardRadius),
                       ),
-                      child: const Text(
+                      child: Text(
                         '内置酷我 + 网易云已就绪，在上方搜索框输入歌名或歌手即可在线搜索播放；也可以导入歌单，或在插件管理里添加 Eclipse 插件。',
-                        style: TextStyle(height: 1.5, color: Colors.white70),
+                        style: TextStyle(height: 1.5, color: tokens.textSecondary),
                       ),
                     ),
                   )
@@ -413,11 +413,11 @@ class _MusicScreenState extends State<MusicScreen> {
                   ),
                 ),
                 if (widget.state.playlists.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     child: Text(
                       '还没有歌单。点「导入歌单」粘贴歌单文本或网易云歌单链接导入，导入后自动匹配酷我/网易云播放。',
-                      style: TextStyle(color: Colors.white54, height: 1.45),
+                      style: TextStyle(color: tokens.textSecondary, height: 1.45),
                     ),
                   )
                 else
@@ -538,17 +538,17 @@ class _MusicScreenState extends State<MusicScreen> {
                 if (_searchError != null)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    child: Text(_searchError!, style: const TextStyle(color: Colors.orangeAccent, height: 1.45)),
+                    child: Text(_searchError!, style: TextStyle(color: AppPalette.warningText, height: 1.45)),
                   )
                 else if (_searchResults != null && filteredTracks.isEmpty && !_searching)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    child: Text('没有搜到相关歌曲，换个关键词试试。', style: TextStyle(color: Colors.white54)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: Text('没有搜到相关歌曲，换个关键词试试。', style: TextStyle(color: tokens.textSecondary)),
                   )
                 else if (_searchResults == null && filteredTracks.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    child: Text('队列为空，搜索一首歌开始播放。', style: TextStyle(color: Colors.white54)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: Text('队列为空，搜索一首歌开始播放。', style: TextStyle(color: tokens.textSecondary)),
                   ),
                 ...filteredTracks.map((t) {
                   final active = widget.state.activeTrack?.id == t.id;
@@ -630,7 +630,7 @@ class _MusicScreenState extends State<MusicScreen> {
                         liked
                             ? Icons.favorite_rounded
                             : Icons.favorite_border_rounded,
-                        color: liked ? tokens.accent : Colors.white54,
+                        color: liked ? tokens.accent : tokens.textSecondary,
                         size: 20,
                       ),
                     ),
@@ -697,17 +697,17 @@ class _MusicScreenState extends State<MusicScreen> {
                 liked
                     ? Icons.favorite_rounded
                     : Icons.favorite_border_rounded,
-                color: liked ? tokens.accent : Colors.white54,
+                color: liked ? tokens.accent : tokens.textSecondary,
                 size: 19,
               ),
             ),
             IconButton(
               tooltip: '删除',
               onPressed: onDelete,
-              icon: const Icon(
+              icon: Icon(
                 Icons.close_rounded,
                 size: 17,
-                color: Colors.white54,
+                color: tokens.textSecondary,
               ),
             ),
           ],
@@ -867,8 +867,8 @@ class _MusicScreenState extends State<MusicScreen> {
                   Expanded(
                     child: Text(
                       _chartError!,
-                      style: const TextStyle(
-                        color: Colors.orangeAccent,
+                      style: TextStyle(
+                        color: AppPalette.warningText,
                         height: 1.45,
                       ),
                     ),
@@ -901,7 +901,7 @@ class _MusicScreenState extends State<MusicScreen> {
                           fontWeight: FontWeight.w900,
                           color: e.rank <= 3
                               ? tokens.accent
-                              : Colors.white54,
+                              : tokens.textSecondary,
                         ),
                       ),
                     ),
@@ -991,7 +991,7 @@ class _MusicScreenState extends State<MusicScreen> {
         decoration: BoxDecoration(
           color: tokens.surface,
           borderRadius: BorderRadius.circular(tokens.cardRadius),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+          border: Border.all(color: AppPalette.hairline),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1126,6 +1126,7 @@ class _MusicScreenState extends State<MusicScreen> {
                     style: const TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
+                      color: Colors.white,
                     ),
                   ),
                   Text(
@@ -1138,13 +1139,14 @@ class _MusicScreenState extends State<MusicScreen> {
                   const Spacer(),
                   Row(
                     children: [
-                      const Icon(Icons.play_circle_fill_rounded, size: 32),
+                      const Icon(Icons.play_circle_fill_rounded, size: 32, color: Colors.white),
                       const SizedBox(width: 8),
                       Text(
                         '播放歌单 (${pl.tracks.length} 首)',
                         style: const TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
+                          color: Colors.white,
                         ),
                       ),
                     ],
@@ -1168,7 +1170,7 @@ class _MusicScreenState extends State<MusicScreen> {
       child: Container(
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
-          color: const Color(0xFF0A0A0D),
+          color: tokens.surface,
           borderRadius: BorderRadius.circular(4),
           border: Border.all(color: tokens.accent.withValues(alpha: 0.55)),
         ),
@@ -1227,7 +1229,7 @@ class _MusicScreenState extends State<MusicScreen> {
                     '来源：${t.sourcePluginName}',
                     style: TextStyle(
                       fontSize: 10.5,
-                      color: Colors.white.withValues(alpha: 0.55),
+                      color: tokens.textSecondary,
                     ),
                   ),
                 ],

@@ -4,6 +4,7 @@ import '../../core/models/media_models.dart';
 import '../../core/responsive.dart';
 import '../../core/services/app_state.dart';
 import '../../core/services/tvbox_service.dart';
+import '../../core/theme/app_themes.dart';
 import 'tvbox_actions.dart';
 import 'video_player_screen.dart';
 
@@ -235,7 +236,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
                   [full.siteName, full.typeName, full.year, full.area, full.remarks]
                       .where((e) => e.isNotEmpty)
                       .join(' · '),
-                  style: const TextStyle(color: Colors.white60, fontSize: 12),
+                  style: TextStyle(color: AppPalette.textSecondary, fontSize: 12),
                 ),
                 if (full.content.isNotEmpty) ...[
                   const SizedBox(height: 10),
@@ -243,12 +244,12 @@ class _TvboxScreenState extends State<TvboxScreen> {
                     full.content,
                     maxLines: 4,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white70, height: 1.5),
+                    style: TextStyle(color: AppPalette.textPrimary, height: 1.5),
                   ),
                 ],
                 const SizedBox(height: 14),
                 if (full.playGroups.isEmpty)
-                  const Text('该条目没有播放地址', style: TextStyle(color: Colors.white60)),
+                  Text('该条目没有播放地址', style: TextStyle(color: AppPalette.textSecondary)),
                 ...full.playGroups.map(
                   (group) => Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -426,15 +427,15 @@ class _TvboxScreenState extends State<TvboxScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.live_tv_rounded, size: 52, color: Colors.white38),
+                        Icon(Icons.live_tv_rounded, size: 52, color: AppPalette.textSecondary),
                         const SizedBox(height: 14),
-                        const Text(
+                        Text(
                           '还没有 TVBox 配置。点右上角 +，或在影视页插件中心的「TVBox 配置」页签里，粘贴配置 URL 或 JSON 导入。\n'
                           '支持采集站（type 0/1/4）、drpy JS 站点（type 3，沙箱运行规则）、'
                           'JSON 解析与直播源；支持 CMS（type 0/1）、T4（type 4）、M3U/TXT 直播、'
                           '多仓与 Base64 加密配置；Python/JAR 站点 iOS 无运行时不支持。',
                           textAlign: TextAlign.center,
-                          style: TextStyle(color: Colors.white60, height: 1.6),
+                          style: TextStyle(color: AppPalette.textSecondary, height: 1.6),
                         ),
                         const SizedBox(height: 16),
                         FilledButton(
@@ -530,10 +531,10 @@ class _TvboxScreenState extends State<TvboxScreen> {
                             color: Colors.amber.withValues(alpha: 0.4),
                           ),
                         ),
-                        child: const Text(
+                        child: Text(
                           '这份配置没有可用站点（采集站或 drpy JS 站点），都是 Python/JAR 爬虫站，'
                           'iOS 无运行时不支持。请换一份含采集站（type 0/1/4）或 JS 站点的配置。',
-                          style: TextStyle(color: Colors.amber, height: 1.5),
+                          style: TextStyle(color: AppPalette.amberText, height: 1.5),
                         ),
                       ),
                     Padding(
@@ -619,15 +620,15 @@ class _TvboxScreenState extends State<TvboxScreen> {
                                     child: Text(
                                       _error!,
                                       textAlign: TextAlign.center,
-                                      style: const TextStyle(color: Colors.white60, height: 1.6),
+                                      style: TextStyle(color: AppPalette.textSecondary, height: 1.6),
                                     ),
                                   ),
                                 )
                               : _vods.isEmpty
-                                  ? const Center(
+                                  ? Center(
                                       child: Text(
                                         '暂无内容，换个站点或搜索试试',
-                                        style: TextStyle(color: Colors.white60),
+                                        style: TextStyle(color: AppPalette.textSecondary),
                                       ),
                                     )
                                   : GridView.builder(
@@ -657,10 +658,10 @@ class _TvboxScreenState extends State<TvboxScreen> {
                                                           fit: BoxFit.cover,
                                                           width: double.infinity,
                                                           errorBuilder: (_, _, _) =>
-                                                              Container(color: Colors.white10),
+                                                              Container(color: AppPalette.trackFill),
                                                         )
                                                       : Container(
-                                                          color: Colors.white10,
+                                                          color: AppPalette.trackFill,
                                                           child: const Center(
                                                             child: Icon(Icons.movie_rounded),
                                                           ),
@@ -683,9 +684,9 @@ class _TvboxScreenState extends State<TvboxScreen> {
                                                     .join(' · '),
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontSize: 11,
-                                                  color: Colors.white54,
+                                                  color: AppPalette.textSecondary,
                                                 ),
                                               ),
                                             ],

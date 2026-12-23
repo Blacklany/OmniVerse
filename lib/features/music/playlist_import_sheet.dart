@@ -117,24 +117,24 @@ class _PlaylistImportSheetState extends State<PlaylistImportSheet> {
             width: 40,
             height: 4,
             decoration: BoxDecoration(
-              color: Colors.white24,
+              color: AppPalette.dragHandle,
               borderRadius: BorderRadius.circular(99),
             ),
           ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(18, 14, 18, 6),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
             child: Align(
               alignment: Alignment.centerLeft,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  const Text(
                     '跨平台歌单导入',
                     style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
                   ),
                   Text(
                     '网易云公开歌单链接可直接导入；其他平台请粘贴歌单文本/M3U/CSV/JSON，导入后自动匹配酷我/网易云播放',
-                    style: TextStyle(fontSize: 11.5, color: Colors.white60),
+                    style: TextStyle(fontSize: 11.5, color: AppPalette.textSecondary),
                   ),
                 ],
               ),
@@ -156,7 +156,7 @@ class _PlaylistImportSheetState extends State<PlaylistImportSheet> {
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
-                          color: active ? Colors.black : Colors.white,
+                          color: active ? Colors.black : AppPalette.textPrimary,
                         ),
                       ),
                       backgroundColor: active
@@ -177,7 +177,7 @@ class _PlaylistImportSheetState extends State<PlaylistImportSheet> {
                     hintText:
                         '粘贴网易云公开歌单链接，或每行「歌名 - 歌手」的歌单文本 / M3U / CSV / JSON…',
                     filled: true,
-                    fillColor: const Color(0xFF1F1F28),
+                    fillColor: AppPalette.inputFill,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
                       borderSide: BorderSide.none,
@@ -255,8 +255,8 @@ class _PlaylistImportSheetState extends State<PlaylistImportSheet> {
                         style: TextStyle(
                           fontSize: 11.5,
                           color: c.matchedTrack != null
-                              ? Colors.greenAccent
-                              : Colors.white60,
+                              ? AppPalette.successText
+                              : AppPalette.textSecondary,
                         ),
                       ),
                       onChanged: (v) {
@@ -269,8 +269,8 @@ class _PlaylistImportSheetState extends State<PlaylistImportSheet> {
                   const SizedBox(height: 14),
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: Colors.black,
+                      backgroundColor: AppPalette.textPrimary,
+                      foregroundColor: AppPalette.cinemaBg,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
                     onPressed: _confirmImport,

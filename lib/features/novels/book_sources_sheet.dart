@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../../core/services/app_state.dart';
+import '../../core/theme/app_themes.dart';
 import '../../widgets/shared_widgets.dart';
 
 class BookSourcesSheet extends StatefulWidget {
@@ -68,24 +69,24 @@ class _BookSourcesSheetState extends State<BookSourcesSheet> {
             width: 40,
             height: 4,
             decoration: BoxDecoration(
-              color: Colors.white24,
+              color: AppPalette.dragHandle,
               borderRadius: BorderRadius.circular(99),
             ),
           ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(18, 14, 18, 6),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
             child: Align(
               alignment: Alignment.centerLeft,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  const Text(
                     'Legado (阅读 3.0) 书源管理',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                   ),
                   Text(
                     '粘贴订阅链接或 JSON 书源数组，兼容 ruleSearch / ruleToc / ruleContent / replaceRegex',
-                    style: TextStyle(fontSize: 11.5, color: Colors.white60),
+                    style: TextStyle(fontSize: 11.5, color: AppPalette.textSecondary),
                   ),
                 ],
               ),
@@ -101,7 +102,7 @@ class _BookSourcesSheetState extends State<BookSourcesSheet> {
                   decoration: InputDecoration(
                     hintText: '输入书源 JSON 订阅 URL，或直接粘贴 [ { "bookSourceName": ... } ]',
                     filled: true,
-                    fillColor: const Color(0xFF1F1F28),
+                    fillColor: AppPalette.inputFill,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                       borderSide: BorderSide.none,
@@ -141,16 +142,16 @@ class _BookSourcesSheetState extends State<BookSourcesSheet> {
               padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
               children: [
                 if (widget.state.bookSources.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 28),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 28),
                     child: Text(
                       '还没有书源。粘贴 Legado（阅读 3.0）书源订阅链接或 JSON 数组导入，导入后即可搜书阅读。',
-                      style: TextStyle(color: Colors.white60, height: 1.55),
+                      style: TextStyle(color: AppPalette.textSecondary, height: 1.55),
                     ),
                   ),
                 ...widget.state.bookSources.map((src) {
                 return Card(
-                  color: const Color(0xFF1D1D24),
+                  color: AppPalette.elevated,
                   margin: const EdgeInsets.only(bottom: 10),
                   child: ListTile(
                     title: Row(
@@ -178,7 +179,7 @@ class _BookSourcesSheetState extends State<BookSourcesSheet> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 11,
-                        color: Colors.white.withValues(alpha: 0.62),
+                        color: AppPalette.textSecondary,
                       ),
                     ),
                     isThreeLine: true,

@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/models/media_models.dart';
 import '../../core/responsive.dart';
 import '../../core/services/app_state.dart';
@@ -109,7 +110,7 @@ class HubScreen extends StatelessWidget {
                   '默认不含书籍正文与 EPG（体积大、可重新拉取）。备份含你填的插件配置与账号信息，请勿公开分享。',
                   style: TextStyle(
                     fontSize: 12,
-                    color: Colors.white.withValues(alpha: 0.65),
+                    color: AppPalette.textSecondary,
                   ),
                 ),
                 if (busy) ...[
@@ -174,7 +175,7 @@ class HubScreen extends StatelessWidget {
                   decoration: InputDecoration(
                     hintText: '粘贴先前导出的 OmniVerse JSON 备份以恢复…',
                     filled: true,
-                    fillColor: const Color(0xFF1F1F28),
+                    fillColor: AppPalette.inputFill,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                       borderSide: BorderSide.none,
@@ -464,15 +465,29 @@ class HubScreen extends StatelessWidget {
                   subtitle: const Text('github.com/Blacklany/OmniVerse'),
                   trailing: const Icon(Icons.open_in_new_rounded, size: 16),
                   onTap: () async {
-                    await Clipboard.setData(
-                      const ClipboardData(
-                        text: 'https://github.com/Blacklany/OmniVerse',
-                      ),
+                    final uri = Uri.parse(
+                      'https://github.com/Blacklany/OmniVerse',
                     );
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('项目链接已复制')),
+                    var opened = false;
+                    try {
+                      opened = await launchUrl(
+                        uri,
+                        mode: LaunchMode.externalApplication,
                       );
+                    } catch (_) {
+                      opened = false;
+                    }
+                    if (!opened) {
+                      await Clipboard.setData(
+                        ClipboardData(text: uri.toString()),
+                      );
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('无法打开浏览器，项目链接已复制'),
+                          ),
+                        );
+                      }
                     }
                   },
                 ),
@@ -611,6 +626,7 @@ class HubScreen extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.w900,
+                            color: Colors.white,
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -683,14 +699,14 @@ class HubScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 10),
                   if (state.history.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                       child: Text('还没有使用记录。看一部片、听一首歌或读一章后会出现在这里。',
-                          style: TextStyle(color: Colors.white60, height: 1.5)),
+                          style: TextStyle(color: AppPalette.textSecondary, height: 1.5)),
                     ),
                   ...state.dedupedHistory.take(4).map(
                     (h) => Card(
-                      color: const Color(0xFF171720),
+                      color: AppPalette.card,
                       margin: const EdgeInsets.only(bottom: 8),
                       child: ListTile(
                         onTap: () => onNavigate(h.section),
@@ -724,15 +740,15 @@ class HubScreen extends StatelessWidget {
                           h.subtitle,
                           style: TextStyle(
                             fontSize: 11.5,
-                            color: Colors.white.withValues(alpha: 0.6),
+                            color: AppPalette.textSecondary,
                           ),
                         ),
                         trailing: IconButton(
                           tooltip: '删除这条记录',
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.close_rounded,
                             size: 17,
-                            color: Colors.white54,
+                            color: AppPalette.textSecondary,
                           ),
                           onPressed: () => state.removeHistoryItem(h),
                         ),
@@ -815,7 +831,7 @@ class HubScreen extends StatelessWidget {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 11,
-                        color: Colors.white.withValues(alpha: 0.42),
+                        color: AppPalette.textSecondary,
                       ),
                     ),
                   ),
@@ -868,15 +884,19 @@ class HubScreen extends StatelessWidget {
     child: Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF171720),
+        color: AppPalette.card,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        border: Border.all(color: AppPalette.hairline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Icon(icon, color: color, size: 22),
+          Icon(icon,
+              color: AppPalette.lightMode
+                  ? Color.lerp(color, Colors.black, 0.3)
+                  : color,
+              size: 22),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -891,7 +911,7 @@ class HubScreen extends StatelessWidget {
                 subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11, color: Colors.white54),
+                style: TextStyle(fontSize: 11, color: AppPalette.textSecondary),
               ),
             ],
           ),

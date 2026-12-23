@@ -150,7 +150,7 @@ class _IptvSourcesSheetState extends State<IptvSourcesSheet> {
             width: 40,
             height: 4,
             decoration: BoxDecoration(
-              color: Colors.white24,
+              color: AppPalette.dragHandle,
               borderRadius: BorderRadius.circular(99),
             ),
           ),
@@ -174,7 +174,7 @@ class _IptvSourcesSheetState extends State<IptvSourcesSheet> {
                   decoration: InputDecoration(
                     labelText: '订阅名称（可选）',
                     filled: true,
-                    fillColor: const Color(0xFF172033),
+                    fillColor: AppPalette.iptvInputFill,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                       borderSide: BorderSide.none,
@@ -189,7 +189,7 @@ class _IptvSourcesSheetState extends State<IptvSourcesSheet> {
                     decoration: InputDecoration(
                       labelText: 'M3U/M3U8 URL 或直接粘贴 #EXTINF 内容',
                       filled: true,
-                      fillColor: const Color(0xFF172033),
+                      fillColor: AppPalette.iptvInputFill,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide: BorderSide.none,
@@ -202,7 +202,7 @@ class _IptvSourcesSheetState extends State<IptvSourcesSheet> {
                     decoration: InputDecoration(
                       labelText: 'XMLTV EPG 节目单 URL（可选）',
                       filled: true,
-                      fillColor: const Color(0xFF172033),
+                      fillColor: AppPalette.iptvInputFill,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide: BorderSide.none,
@@ -230,7 +230,7 @@ class _IptvSourcesSheetState extends State<IptvSourcesSheet> {
                     decoration: InputDecoration(
                       labelText: '服务器地址（你的 Xtream 服务商地址，可带端口）',
                       filled: true,
-                      fillColor: const Color(0xFF172033),
+                      fillColor: AppPalette.iptvInputFill,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide: BorderSide.none,
@@ -243,7 +243,7 @@ class _IptvSourcesSheetState extends State<IptvSourcesSheet> {
                     decoration: InputDecoration(
                       labelText: '用户名',
                       filled: true,
-                      fillColor: const Color(0xFF172033),
+                      fillColor: AppPalette.iptvInputFill,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide: BorderSide.none,
@@ -257,7 +257,7 @@ class _IptvSourcesSheetState extends State<IptvSourcesSheet> {
                     decoration: InputDecoration(
                       labelText: '密码',
                       filled: true,
-                      fillColor: const Color(0xFF172033),
+                      fillColor: AppPalette.iptvInputFill,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide: BorderSide.none,
@@ -287,14 +287,14 @@ class _IptvSourcesSheetState extends State<IptvSourcesSheet> {
                 ),
                 const SizedBox(height: 8),
                 if (widget.state.iptvSources.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
                     child: Text('还没有订阅，在上方添加 M3U 或 Xtream。',
-                        style: TextStyle(color: Colors.white60)),
+                        style: TextStyle(color: AppPalette.textSecondary)),
                   ),
                 ...widget.state.iptvSources.map(
                   (s) => Card(
-                    color: const Color(0xFF151C2C),
+                    color: AppPalette.iptvCard,
                     child: ListTile(
                       title: Text(s.name),
                       subtitle: Text(

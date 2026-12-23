@@ -170,7 +170,7 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
             width: 40,
             height: 4,
             decoration: BoxDecoration(
-              color: Colors.white24,
+              color: AppPalette.dragHandle,
               borderRadius: BorderRadius.circular(99),
             ),
           ),
@@ -178,17 +178,17 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
             padding: const EdgeInsets.fromLTRB(18, 14, 12, 8),
             child: Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      const Text(
                         '音乐插件与媒体库生态',
                         style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                       ),
                       Text(
                         '内置酷我/网易云可直接搜播；也可添加 Eclipse / 8SPINE 插件',
-                        style: TextStyle(fontSize: 11.5, color: Colors.white60),
+                        style: TextStyle(fontSize: 11.5, color: AppPalette.textSecondary),
                       ),
                     ],
                   ),
@@ -218,7 +218,7 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
                       hintText: '粘贴 Eclipse manifest / SpotiFLAC registry / 8SPINE 模块链接',
                       isDense: true,
                       filled: true,
-                      fillColor: const Color(0xFF1F1F28),
+                      fillColor: AppPalette.inputFill,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide: BorderSide.none,
@@ -264,13 +264,13 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
                 ),
                 const SizedBox(height: 12),
                 if (widget.state.musicPlugins.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
-                    child: Text('还没有音源插件。点「恢复默认音源」加回酷我/网易云，或在上方粘贴 Eclipse 插件链接添加。', style: TextStyle(color: Colors.white60, height: 1.5)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Text('还没有音源插件。点「恢复默认音源」加回酷我/网易云，或在上方粘贴 Eclipse 插件链接添加。', style: TextStyle(color: AppPalette.textSecondary, height: 1.5)),
                   ),
                 ...widget.state.musicPlugins.map((p) {
                 return Card(
-                  color: const Color(0xFF1D1D24),
+                  color: AppPalette.elevated,
                   margin: const EdgeInsets.only(bottom: 12),
                   child: Padding(
                     padding: const EdgeInsets.all(14),
@@ -306,7 +306,7 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
                           p.description,
                           style: TextStyle(
                             fontSize: 12,
-                            color: Colors.white.withValues(alpha: 0.68),
+                            color: AppPalette.textSecondary,
                           ),
                         ),
                         const SizedBox(height: 10),
@@ -326,9 +326,9 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
                                   : p.format == MusicPluginFormat.spine8
                                       ? '已添加 · 解码引擎待支持'
                                       : (p.healthy ? '在线 · ${p.latencyMs}ms' : '未连接/测速失败'),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11,
-                                color: Colors.white70,
+                                color: AppPalette.textSecondary,
                               ),
                             ),
                             const Spacer(),
@@ -354,7 +354,7 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
                                   fontSize: 12,
                                   color: p.isDefaultPlayback
                                       ? tokens.accent
-                                      : Colors.white70,
+                                      : AppPalette.textSecondary,
                                 ),
                               ),
                             ),

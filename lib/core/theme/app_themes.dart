@@ -33,6 +33,34 @@ class AppPalette {
   static Color get hairline =>
       lightMode ? const Color(0x1F000000) : const Color(0x1FFFFFFF);
 
+  // Generic themed surfaces for cards/sheets/inputs. Dark values match
+  // the previously hard-coded hexes so dark mode is unchanged; light
+  // values pair with textPrimary/textSecondary above.
+  static Color get surface => cinemaSurface;
+  static Color get card => cinemaCard;
+  static Color get sheetBg =>
+      lightMode ? const Color(0xFFFFFFFF) : const Color(0xFF14141C);
+  static Color get inputFill =>
+      lightMode ? const Color(0xFFEEEEF2) : const Color(0xFF1F1F28);
+  static Color get elevated =>
+      lightMode ? const Color(0xFFE9E9EE) : const Color(0xFF23232C);
+  static Color get dragHandle =>
+      lightMode ? const Color(0x42000000) : Colors.white24;
+  static Color get trackFill =>
+      lightMode ? const Color(0x14000000) : Colors.white10;
+  static Color get iptvCard =>
+      lightMode ? const Color(0xFFE8EEF6) : const Color(0xFF151C2C);
+  // Accent-as-text colors: bright accents read fine on dark but wash
+  // out on light surfaces, so light mode uses darkened variants.
+  static Color get warningText =>
+      lightMode ? const Color(0xFFB45309) : Colors.orangeAccent;
+  static Color get amberText =>
+      lightMode ? const Color(0xFFB45309) : const Color(0xFFF59E0B);
+  static Color get successText =>
+      lightMode ? const Color(0xFF15803D) : Colors.greenAccent;
+  static Color get iptvInputFill =>
+      lightMode ? const Color(0xFFEEEEF2) : const Color(0xFF172033);
+
   static MusicThemeTokens forMusicStyle(MusicUiStyle style) {
     final dark = _darkMusicTokens(style);
     if (!lightMode) return dark;
@@ -41,8 +69,10 @@ class AppPalette {
       background: const Color(0xFFF4F4F6),
       surface: const Color(0xFFFFFFFF),
       elevatedSurface: const Color(0xFFE9E9EE),
-      accent: dark.accent,
-      accentSoft: dark.accentSoft,
+      // Darken bright accents (Spotify green / Tidal cyan) so accent
+      // text and icons stay legible on light surfaces.
+      accent: Color.lerp(dark.accent, Colors.black, 0.3)!,
+      accentSoft: Color.lerp(dark.accentSoft, Colors.black, 0.3)!,
       onAccent: dark.onAccent,
       textPrimary: const Color(0xFF141418),
       textSecondary: const Color(0xFF5B6472),

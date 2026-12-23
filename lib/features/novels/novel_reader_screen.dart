@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
+import '../../core/theme/app_themes.dart';
 import '../../widgets/shared_widgets.dart';
 
 class NovelReaderScreen extends StatefulWidget {
@@ -308,16 +309,16 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                             ch.title,
                             style: TextStyle(
                               color: cur
-                                  ? const Color(0xFFF59E0B)
-                                  : Colors.white,
+                                  ? AppPalette.amberText
+                                  : AppPalette.textPrimary,
                               fontWeight:
                                   cur ? FontWeight.w800 : FontWeight.w500,
                             ),
                           ),
                           trailing: cur
-                              ? const Icon(
+                              ? Icon(
                                   Icons.bookmark_rounded,
-                                  color: Color(0xFFF59E0B),
+                                  color: AppPalette.amberText,
                                 )
                               : null,
                           onTap: () {
