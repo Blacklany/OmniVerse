@@ -219,7 +219,10 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                       ),
                       const SizedBox(height: 8),
 
-                      if (widget.state.isResolvingTrack)
+                      // Load hints are mutually exclusive and never show
+                      // while actually playing.
+                      if (widget.state.isResolvingTrack &&
+                          !widget.state.isMusicPlaying)
                         const Padding(
                           padding: EdgeInsets.only(bottom: 8),
                           child: Row(
@@ -231,13 +234,39 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                             ],
                           ),
                         )
-                      else if (widget.state.musicError != null)
+                      else if (widget.state.isBufferingMusic &&
+                          !widget.state.isMusicPlaying)
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                              SizedBox(width: 8),
+                              Text('缓冲中…', style: TextStyle(color: Colors.white60, fontSize: 12)),
+                            ],
+                          ),
+                        )
+                      else if (widget.state.musicError != null &&
+                          !widget.state.isMusicPlaying)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
-                          child: Text(
-                            widget.state.musicError!,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(color: Colors.orangeAccent, fontSize: 12, height: 1.4),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  widget.state.musicError!,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(color: Colors.orangeAccent, fontSize: 12, height: 1.4),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () =>
+                                    widget.state.playTrack(track),
+                                child: const Text('重试'),
+                              ),
+                            ],
                           ),
                         ),
                       // Progress slider

@@ -254,6 +254,15 @@ class AppState extends ChangeNotifier {
   bool isMusicPlaying = false;
   bool isResolvingTrack = false;
 
+  /// Player processing state, for mutually exclusive load hints:
+  /// resolving (取链中) -> buffering (缓冲中) -> playing (无提示).
+  ProcessingState musicProcessingState = ProcessingState.idle;
+
+  bool get isBufferingMusic =>
+      !isResolvingTrack &&
+      (musicProcessingState == ProcessingState.loading ||
+          musicProcessingState == ProcessingState.buffering);
+
   /// User dismissed the mini player bar; it returns on next play.
   bool miniPlayerHidden = false;
   String? musicError;
@@ -1028,7 +1037,7 @@ class AppState extends ChangeNotifier {
       if (position > Duration.zero) await _audioPlayer!.seek(position);
       _applyQualityLabel(audio);
       activeTrack = track.copyWith(streamUrl: audio.url);
-      if (wasPlaying) await _audioPlayer!.play();
+      if (wasPlaying) unawaited(_audioPlayer!.play().catchError((_) {}));
     } catch (e) {
       musicError = '切换音质播放失败：$e';
     }
@@ -1188,6 +1197,14 @@ class AppState extends ChangeNotifier {
     });
     _stateSub = player.playerStateStream.listen((state) {
       isMusicPlaying = state.playing;
+      musicProcessingState = state.processingState;
+      if (state.playing ||
+          state.processingState == ProcessingState.ready) {
+        // Playback actually started: the resolving hint must clear even
+        // if some awaited future is still pending.
+        isResolvingTrack = false;
+        if (state.playing) musicError = null;
+      }
       if (state.processingState == ProcessingState.completed) {
         _onTrackCompleted();
       }
@@ -1317,9 +1334,21 @@ class AppState extends ChangeNotifier {
       if (generation != _playGeneration) return false;
       _applyQualityLabel(audio);
       activeTrack = track.copyWith(streamUrl: url);
+      // just_audio's play() future completes only when playback pauses
+      // or ends; awaiting it kept "正在取播放链接…" up for the whole
+      // song. Clear resolving now and fire play without awaiting.
+      isResolvingTrack = false;
+      musicError = null;
       isMusicPlaying = true;
       notifyListeners();
-      await _audioPlayer!.play();
+      unawaited(
+        _audioPlayer!.play().catchError((Object e) {
+          if (generation == _playGeneration) {
+            musicError = '播放失败：${humanizePlaybackError(e)}';
+            notifyListeners();
+          }
+        }),
+      );
       return true;
     } catch (e) {
       if (generation != _playGeneration) return false;
@@ -1362,7 +1391,7 @@ class AppState extends ChangeNotifier {
         await _audioPlayer?.pause();
       } else {
         miniPlayerHidden = false;
-        await _audioPlayer?.play();
+        unawaited(_audioPlayer?.play().catchError((_) {}) ?? Future.value());
       }
     } catch (e) {
       musicError = '播放失败：$e';
