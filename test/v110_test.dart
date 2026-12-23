@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -6,6 +7,8 @@ import 'package:http/testing.dart';
 import 'package:omniverse/core/data/app_defaults.dart';
 import 'package:omniverse/core/models/media_models.dart';
 import 'package:omniverse/core/services/app_state.dart';
+import 'package:omniverse/core/services/p2p_cache_service.dart';
+import 'package:omniverse/core/services/subtitle_service.dart';
 import 'package:omniverse/core/stream_ranking.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -443,6 +446,81 @@ void main() {
       state.clearHistory(section: AppSection.movies);
       expect(state.history.single.id, 'b1');
       state.dispose();
+    });
+  });
+
+  group('subtitle fallback & p2p cache', () {
+    test('providers queried concurrently, counts and skipped reported',
+        () async {
+      final client = MockClient((req) async {
+        if (req.url.host.contains('opensubtitles')) {
+          return http.Response(
+            jsonEncode({
+              'subtitles': [
+                {
+                  'id': 'os1',
+                  'lang': 'eng',
+                  'url': 'https://dl.test/a.srt',
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 404);
+      });
+      final svc = SubtitleService(client: client);
+      final detailed = await svc.searchSubtitlesDetailed(
+        query: 'Ray Gunn',
+        mediaId: 'tt18270542',
+        mediaType: 'movie',
+        providers: AppDefaults.defaultSubtitleProviders(),
+        year: 2026,
+      );
+      expect(detailed.items.length, 1);
+      expect(detailed.providerCounts.values.single, 1);
+      // ASSRT/SubDL have no key: skipped, not silently zero.
+      expect(detailed.skippedProviders.length, 2);
+      expect(detailed.errors, isEmpty);
+    });
+
+    test('empty library vs query failure wording', () async {
+      final emptySvc = SubtitleService(
+        client: MockClient(
+          (_) async => http.Response('{"subtitles":[]}', 200),
+        ),
+      );
+      final empty = await emptySvc.searchOnlineByTitle(
+        rawTitle: 'tt18270542',
+        providers: AppDefaults.defaultSubtitleProviders(),
+      );
+      expect(empty.message, contains('字幕库暂无'));
+      expect(empty.message, contains('内嵌字幕'));
+
+      final failSvc = SubtitleService(
+        client: MockClient((_) async => http.Response('err', 500)),
+      );
+      final failed = await failSvc.searchOnlineByTitle(
+        rawTitle: 'tt18270542',
+        providers: AppDefaults.defaultSubtitleProviders(),
+      );
+      expect(failed.message, contains('查询失败/超时'));
+      expect(failed.message, contains('不代表没有字幕'));
+    });
+
+    test('p2p cache size, clear, startup cleanup', () async {
+      final tmp = await Directory.systemTemp.createTemp('omni_p2p_test');
+      addTearDown(() => tmp.delete(recursive: true));
+      final svc = P2pCacheService(tempDir: () async => tmp);
+      final dir = await svc.cacheDir();
+      expect(dir.path, endsWith('omniverse_p2p'));
+      File('${dir.path}/movie.mkv').writeAsBytesSync(List.filled(2048, 1));
+      final sub = Directory('${dir.path}/sub')..createSync();
+      File('${sub.path}/part').writeAsBytesSync(List.filled(1024, 1));
+      expect(await svc.sizeBytes(), 3072);
+      expect(await svc.cleanupOnStartup(), 3072);
+      expect(await svc.sizeBytes(), 0);
+      expect(P2pCacheService.formatBytes(1536 * 1024), '1.5 MB');
     });
   });
 }

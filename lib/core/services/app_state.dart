@@ -14,6 +14,7 @@ import 'iptv_service.dart';
 import 'music_download_service.dart';
 import 'music_plugin_service.dart';
 import 'novel_chart_service.dart';
+import 'p2p_cache_service.dart';
 import 'music_source_service.dart';
 import 'playlist_import_service.dart';
 import 'stremio_service.dart';
@@ -226,6 +227,7 @@ class BackupData {
     this.musicUiStyle,
     this.musicQuality,
     this.isLightTheme,
+    this.p2pCacheLimitMb,
     this.readerThemeIndex,
     this.readerFontSize,
     this.readerLineHeight,
@@ -259,6 +261,7 @@ class BackupData {
   final MusicUiStyle? musicUiStyle;
   final MusicQuality? musicQuality;
   final bool? isLightTheme;
+  final int? p2pCacheLimitMb;
   final int? readerThemeIndex;
   final double? readerFontSize;
   final double? readerLineHeight;
@@ -512,6 +515,12 @@ BackupData _parseBackupRaw(String raw) {
     lightTheme = map['isLightTheme'] as bool;
     settingsCount++;
   }
+  int? p2pCacheMb;
+  final p2pRaw = (map['p2pCacheLimitMb'] as num?)?.toInt();
+  if (p2pRaw != null && [500, 1024, 2048].contains(p2pRaw)) {
+    p2pCacheMb = p2pRaw;
+    settingsCount++;
+  }
   int? readerThemeIndex;
   double? readerFontSize;
   double? readerLineHeight;
@@ -603,6 +612,7 @@ BackupData _parseBackupRaw(String raw) {
     musicUiStyle: uiStyle,
     musicQuality: quality,
     isLightTheme: lightTheme,
+    p2pCacheLimitMb: p2pCacheMb,
     readerThemeIndex: readerThemeIndex,
     readerFontSize: readerFontSize,
     readerLineHeight: readerLineHeight,
@@ -651,6 +661,18 @@ class AppState extends ChangeNotifier {
     _ => novelChartService.fetchQidian('yuepiao', '月票榜'),
   };
   final BookSourceService bookSourceService = BookSourceService();
+  final P2pCacheService p2pCacheService = P2pCacheService();
+
+  /// P2P streaming cache cap in MB (500 / 1024 / 2048), persisted and
+  /// passed to the engine as maxCacheBytes.
+  int p2pCacheLimitMb = 500;
+
+  void setP2pCacheLimitMb(int mb) {
+    if (![500, 1024, 2048].contains(mb)) return;
+    p2pCacheLimitMb = mb;
+    _persist(only: {'p2p_cache_limit_mb'});
+    notifyListeners();
+  }
   final TtsService ttsService = TtsService();
   final IptvService iptvService = IptvService();
   final http.Client _http;
@@ -934,6 +956,10 @@ class AppState extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       isLightTheme = prefs.getBool('app_theme_light') ?? false;
+      final cacheMb = prefs.getInt('p2p_cache_limit_mb') ?? 500;
+      p2pCacheLimitMb = [500, 1024, 2048].contains(cacheMb) ? cacheMb : 500;
+      // Force-kill residue: no torrent can be running at startup.
+      unawaited(p2pCacheService.cleanupOnStartup().catchError((_) => 0));
       musicUiStyle = MusicUiStyle.fromId(prefs.getString('music_ui_style'));
       musicQuality = MusicQuality.fromId(prefs.getString('music_quality'));
       downloadedTracks = DownloadedTrack.decodeMap(
@@ -1067,6 +1093,8 @@ class AppState extends ChangeNotifier {
         jsonEncode(list.map(f).toList());
     return {
       if (want('app_theme_light')) 'app_theme_light': isLightTheme,
+      if (want('p2p_cache_limit_mb'))
+        'p2p_cache_limit_mb': p2pCacheLimitMb,
       if (want('music_ui_style')) 'music_ui_style': musicUiStyle.id,
       if (want('music_quality')) 'music_quality': musicQuality.id,
       if (want('downloaded_tracks'))
@@ -2754,6 +2782,7 @@ class AppState extends ChangeNotifier {
       'musicUiStyle': musicUiStyle.id,
       'musicQuality': musicQuality.id,
       'isLightTheme': isLightTheme,
+      'p2pCacheLimitMb': p2pCacheLimitMb,
       'reader': {
         'theme': readerTheme.index,
         'fontSize': readerFontSize,
@@ -2877,6 +2906,9 @@ class AppState extends ChangeNotifier {
     if (data.musicUiStyle != null) musicUiStyle = data.musicUiStyle!;
     if (data.musicQuality != null) musicQuality = data.musicQuality!;
     if (data.isLightTheme != null) isLightTheme = data.isLightTheme!;
+    if (data.p2pCacheLimitMb != null) {
+      p2pCacheLimitMb = data.p2pCacheLimitMb!;
+    }
     if (data.readerThemeIndex != null) {
       readerTheme = ReaderThemeMode.values[data.readerThemeIndex!];
     }
@@ -2894,6 +2926,13 @@ class AppState extends ChangeNotifier {
       totalChaptersRead = data.stats!['chapters'] ?? totalChaptersRead;
     }
     await _persist();
+    if (_disposed) {
+      return BackupImportResult(
+        count: data.totalCount,
+        dropped: data.totalDropped,
+        summaryLines: data.summaryLines,
+      );
+    }
     notifyListeners();
     if (data.stremioAddons != null) {
       unawaited(loadMovieCatalog(force: true));

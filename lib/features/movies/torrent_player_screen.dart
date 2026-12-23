@@ -81,6 +81,33 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
     _player.stream.duration.listen((d) {
       if (mounted) setState(() => _duration = d);
     });
+    // Embedded subtitle tracks (mpv): many releases carry them, which
+    // is the fallback when online libraries have nothing.
+    _player.stream.tracks.listen((tracks) {
+      if (!mounted) return;
+      final subs = tracks.subtitle
+          .where((t) => t.id != 'no' && t.id != 'auto')
+          .toList();
+      _subtitles.setEmbeddedTracks(
+        subs
+            .map(
+              (t) =>
+                  t.title?.isNotEmpty == true
+                      ? t.title!
+                      : (t.language?.isNotEmpty == true
+                            ? t.language!
+                            : '内嵌字幕轨 ${t.id}'),
+            )
+            .toList(),
+        (index) {
+          _player.setSubtitleTrack(subs[index]);
+          _subtitles.noteEmbeddedSelected(
+            subs[index].title ?? subs[index].language ?? '内嵌字幕',
+          );
+        },
+      );
+      if (subs.isNotEmpty) setState(() {});
+    });
     _player.stream.error.listen((e) {
       if (mounted && !_started) {
         setState(() => _error = '播放器错误：$e');
@@ -107,7 +134,11 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
       try {
         engine.setUploadLimit(1536 * 1024);
       } catch (_) {}
-      final id = engine.addMagnet(magnet, null, true);
+      // Explicit cache directory (temp/omniverse_p2p) so usage can be
+      // measured/cleaned in settings; disposeTorrent deletes the
+      // files on exit, startup cleanup handles force-kill residue.
+      final cacheDir = await widget.state.p2pCacheService.cacheDir();
+      final id = engine.addMagnet(magnet, cacheDir.path, true);
       _torrentId = id;
       _streamSub = engine.streamUpdates.listen((streams) {
         if (!mounted || streams.isEmpty) return;
@@ -151,7 +182,7 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
             final info = engine.startStream(
               id,
               fileIndex: widget.stream.fileIdx ?? -1,
-              maxCacheBytes: 500 * 1024 * 1024,
+              maxCacheBytes: widget.state.p2pCacheLimitMb * 1024 * 1024,
             );
             _streamUrl = info.url;
           } catch (e) {

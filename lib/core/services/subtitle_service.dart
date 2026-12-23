@@ -13,12 +13,21 @@ class SubtitleSearchOutcome {
     this.matchedName,
     this.imdbId,
     this.errors = const [],
+    this.providerCounts = const {},
+    this.skippedProviders = const [],
   });
   final List<SubtitleItem> items;
   final String message;
   final String? matchedName;
   final String? imdbId;
   final List<String> errors;
+
+  /// Per-provider result counts, so "no subtitles" can be told apart
+  /// from "a provider failed / was never queried".
+  final Map<String, int> providerCounts;
+
+  /// Providers not queried (disabled or missing user key).
+  final List<String> skippedProviders;
   int get chineseCount =>
       items.where((i) => i.language.contains('中文')).length;
 }
@@ -118,115 +127,215 @@ class SubtitleService {
 
   /// Same search, but provider failures are reported instead of being
   /// silently swallowed, so the UI can say why nothing was found.
-  Future<({List<SubtitleItem> items, List<String> errors})>
+  /// All enabled providers are queried concurrently and merged with
+  /// dedupe; ASSRT/SubDL also try a title+year fuzzy variant.
+  Future<
+    ({
+      List<SubtitleItem> items,
+      List<String> errors,
+      Map<String, int> providerCounts,
+      List<String> skippedProviders,
+    })
+  >
   searchSubtitlesDetailed({
     required String query,
     required String mediaId,
     required String mediaType,
     required List<SubtitleProvider> providers,
     bool preferChinese = true,
+    int year = 0,
   }) async {
-    final results = <SubtitleItem>[];
-    final errors = <String>[];
-    for (final provider in providers) {
-      if (!provider.enabled) continue;
+    final skipped = <String>[];
+    final tasks = <Future<({String name, List<SubtitleItem> items, String? error})>>[];
+
+    Future<({String name, List<SubtitleItem> items, String? error})> run(
+      SubtitleProvider provider,
+      Future<List<SubtitleItem>> Function() body,
+    ) async {
       try {
-        if (provider.type == 'stremio' && mediaId.startsWith('tt')) {
-          final uri = Uri.parse(
-            '${provider.endpoint}/subtitles/$mediaType/${Uri.encodeComponent(mediaId)}.json',
-          );
-          final res = await _client.get(uri, headers: browserHeaders).timeout(_timeout);
-          if (res.statusCode != 200) {
-            errors.add('${provider.name}：HTTP ${res.statusCode}');
-            continue;
-          }
-          final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-          final list =
-              (data['subtitles'] as List?)?.whereType<Map<String, dynamic>>() ??
-              const [];
-          for (final sub in list) {
-            final lang = sub['lang']?.toString().toLowerCase() ?? 'und';
-            final url = sub['url']?.toString();
-            if (url == null || url.isEmpty) continue;
-            results.add(
-              SubtitleItem(
-                id: sub['id']?.toString() ?? 'os_${results.length}',
-                title: '$query [${_formatLang(lang)}]',
-                language: _formatLang(lang),
-                providerName: provider.name,
-                format: url.endsWith('.vtt') ? 'vtt' : 'srt',
-                url: url,
-              ),
-            );
-          }
-        } else if (provider.type == 'assrt' && provider.apiKey.isNotEmpty) {
-          final uri = Uri.parse(
-            '${provider.endpoint}?token=${Uri.encodeComponent(provider.apiKey)}&q=${Uri.encodeComponent(query)}&cnt=10',
-          );
-          final res = await _client.get(uri, headers: browserHeaders).timeout(_timeout);
-          if (res.statusCode != 200) {
-            errors.add('${provider.name}：HTTP ${res.statusCode}');
-            continue;
-          }
-          final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-          final subs =
-              ((data['sub'] as Map?)?['subs'] as List?)
-                  ?.whereType<Map<String, dynamic>>() ??
-              const [];
-          for (final s in subs) {
-            results.add(
-              SubtitleItem(
-                id: 'assrt_${s['id']}',
-                title:
-                    s['native_name']?.toString() ??
-                    s['videoname']?.toString() ??
-                    query,
-                language: ((s['lang'] as Map?)?['desc']?.toString()) ?? '简体中文',
-                providerName: provider.name,
-                format: (s['subtype']?.toString() ?? 'srt').toLowerCase(),
-                isBilingual: (s['native_name']?.toString() ?? '').contains('双语'),
-              ),
-            );
-          }
-        } else if (provider.type == 'subdl' && provider.apiKey.isNotEmpty) {
-          final uri = Uri.parse(
-            '${provider.endpoint}?api_key=${Uri.encodeComponent(provider.apiKey)}&film_name=${Uri.encodeComponent(query)}&languages=ZH,ZH_BG',
-          );
-          final res = await _client.get(uri, headers: browserHeaders).timeout(_timeout);
-          if (res.statusCode != 200) {
-            errors.add('${provider.name}：HTTP ${res.statusCode}');
-            continue;
-          }
-          final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-          final subs =
-              (data['subtitles'] as List?)?.whereType<Map<String, dynamic>>() ??
-              const [];
-          for (final s in subs) {
-            final rawUrl = s['url']?.toString();
-            results.add(
-              SubtitleItem(
-                id: 'subdl_${s['sd_id'] ?? results.length}',
-                title: s['release_name']?.toString() ?? query,
-                language: _formatLang(s['lang']?.toString() ?? 'zh'),
-                providerName: provider.name,
-                format: 'srt',
-                url: rawUrl == null
-                    ? null
-                    : (rawUrl.startsWith('http')
-                          ? rawUrl
-                          : 'https://dl.subdl.com$rawUrl'),
-              ),
-            );
-          }
-        }
+        final items = await body();
+        return (name: provider.name, items: items, error: null);
       } catch (e) {
-        errors.add('${provider.name}：$e');
+        final msg = '$e';
+        return (
+          name: provider.name,
+          items: const <SubtitleItem>[],
+          error: msg.contains('TimeoutException')
+              ? '${provider.name}：查询超时'
+              : '${provider.name}：$msg',
+        );
+      }
+    }
+
+    for (final provider in providers) {
+      if (!provider.enabled) {
+        skipped.add('${provider.name}（已禁用）');
         continue;
       }
+      if (provider.type == 'stremio') {
+        if (!mediaId.startsWith('tt')) {
+          skipped.add('${provider.name}（无 IMDb ID 未查询）');
+          continue;
+        }
+        tasks.add(
+          run(provider, () async {
+            final uri = Uri.parse(
+              '${provider.endpoint}/subtitles/$mediaType/${Uri.encodeComponent(mediaId)}.json',
+            );
+            final res = await _client
+                .get(uri, headers: browserHeaders)
+                .timeout(_timeout);
+            if (res.statusCode != 200) {
+              throw Exception('HTTP ${res.statusCode}');
+            }
+            final data =
+                jsonDecode(utf8.decode(res.bodyBytes))
+                    as Map<String, dynamic>;
+            final list =
+                (data['subtitles'] as List?)
+                    ?.whereType<Map<String, dynamic>>() ??
+                const [];
+            return [
+              for (final sub in list)
+                if ((sub['url']?.toString() ?? '').isNotEmpty)
+                  SubtitleItem(
+                    id: sub['id']?.toString() ?? 'os_${sub['url']}',
+                    title:
+                        '$query [${_formatLang(sub['lang']?.toString() ?? 'und')}]',
+                    language: _formatLang(sub['lang']?.toString() ?? 'und'),
+                    providerName: provider.name,
+                    format: sub['url'].toString().endsWith('.vtt')
+                        ? 'vtt'
+                        : 'srt',
+                    url: sub['url'].toString(),
+                  ),
+            ];
+          }),
+        );
+      } else if (provider.type == 'assrt') {
+        if (provider.apiKey.isEmpty) {
+          skipped.add('${provider.name}（未填 Key 未查询）');
+          continue;
+        }
+        tasks.add(
+          run(provider, () async {
+            final variants = <String>{
+              query,
+              if (year > 0) '$query $year',
+            };
+            final perVariant = await Future.wait(
+              variants.map((q) async {
+                final uri = Uri.parse(
+                  '${provider.endpoint}?token=${Uri.encodeComponent(provider.apiKey)}&q=${Uri.encodeComponent(q)}&cnt=15',
+                );
+                final res = await _client
+                    .get(uri, headers: browserHeaders)
+                    .timeout(_timeout);
+                if (res.statusCode != 200) {
+                  throw Exception('HTTP ${res.statusCode}');
+                }
+                final data =
+                    jsonDecode(utf8.decode(res.bodyBytes))
+                        as Map<String, dynamic>;
+                final subs =
+                    ((data['sub'] as Map?)?['subs'] as List?)
+                        ?.whereType<Map<String, dynamic>>() ??
+                    const [];
+                return [
+                  for (final s in subs)
+                    SubtitleItem(
+                      id: 'assrt_${s['id']}',
+                      title:
+                          s['native_name']?.toString() ??
+                          s['videoname']?.toString() ??
+                          query,
+                      language:
+                          ((s['lang'] as Map?)?['desc']?.toString()) ??
+                          '简体中文',
+                      providerName: provider.name,
+                      format: (s['subtype']?.toString() ?? 'srt')
+                          .toLowerCase(),
+                      isBilingual: (s['native_name']?.toString() ?? '')
+                          .contains('双语'),
+                    ),
+                ];
+              }),
+            );
+            return perVariant.expand((e) => e).toList();
+          }),
+        );
+      } else if (provider.type == 'subdl') {
+        if (provider.apiKey.isEmpty) {
+          skipped.add('${provider.name}（未填 Key 未查询）');
+          continue;
+        }
+        tasks.add(
+          run(provider, () async {
+            final uris = <Uri>[
+              if (mediaId.startsWith('tt'))
+                Uri.parse(
+                  '${provider.endpoint}?api_key=${Uri.encodeComponent(provider.apiKey)}'
+                  '&imdb_id=${Uri.encodeComponent(mediaId.split(':').first)}'
+                  '&languages=ZH,ZH_BG,EN&type=${mediaType == 'series' ? 'tv' : 'movie'}',
+                ),
+              Uri.parse(
+                '${provider.endpoint}?api_key=${Uri.encodeComponent(provider.apiKey)}'
+                '&film_name=${Uri.encodeComponent(year > 0 ? '$query $year' : query)}'
+                '&languages=ZH,ZH_BG,EN',
+              ),
+            ];
+            final perUri = await Future.wait(
+              uris.map((uri) async {
+                final res = await _client
+                    .get(uri, headers: browserHeaders)
+                    .timeout(_timeout);
+                if (res.statusCode != 200) {
+                  throw Exception('HTTP ${res.statusCode}');
+                }
+                final data =
+                    jsonDecode(utf8.decode(res.bodyBytes))
+                        as Map<String, dynamic>;
+                final subs =
+                    (data['subtitles'] as List?)
+                        ?.whereType<Map<String, dynamic>>() ??
+                    const [];
+                return [
+                  for (final s in subs)
+                    SubtitleItem(
+                      id: 'subdl_${s['sd_id'] ?? s['url']}',
+                      title: s['release_name']?.toString() ?? query,
+                      language: _formatLang(s['lang']?.toString() ?? 'zh'),
+                      providerName: provider.name,
+                      format: 'srt',
+                      url: s['url'] == null
+                          ? null
+                          : (s['url'].toString().startsWith('http')
+                                ? s['url'].toString()
+                                : 'https://dl.subdl.com${s['url']}'),
+                    ),
+                ];
+              }),
+            );
+            return perUri.expand((e) => e).toList();
+          }),
+        );
+      }
+    }
+
+    final outcomes = await Future.wait(tasks);
+    final results = <SubtitleItem>[];
+    final errors = <String>[];
+    final counts = <String, int>{};
+    for (final o in outcomes) {
+      counts[o.name] = o.items.length;
+      results.addAll(o.items);
+      if (o.error != null) errors.add(o.error!);
     }
     return (
       items: sortAndCap(results, preferChinese: preferChinese),
       errors: errors,
+      providerCounts: counts,
+      skippedProviders: skipped,
     );
   }
 
@@ -523,6 +632,27 @@ class SubtitleService {
     return out;
   }
 
+  static String _countsSummary(Map<String, int> counts) => counts.isEmpty
+      ? '无可用字幕源'
+      : counts.entries.map((e) => '${e.key} ${e.value} 条').join(' · ');
+
+  /// Distinguish "library genuinely has none" from "query failed".
+  static String _emptyMessage(
+    String prefix,
+    List<String> errors,
+    List<String> skipped,
+  ) {
+    final skippedNote = skipped.isEmpty
+        ? ''
+        : '；未查询：${skipped.join('、')}（填 Key 后可多源合并搜索）';
+    if (errors.isNotEmpty) {
+      return '$prefix，字幕查询失败/超时：${errors.join('；')}。'
+          '这不代表没有字幕，可稍后点「在线搜索字幕」重试$skippedNote';
+    }
+    return '$prefix，字幕库暂无这部片的字幕（新片常见）$skippedNote。'
+        '可换带内嵌字幕的线路、手动输入英文原名/IMDb ID、粘贴字幕链接导入，或过几天再试';
+  }
+
   /// Full by-title chain used by every player entry (Stremio / TVBox /
   /// IPTV / torrent): clean title -> Cinemeta match -> IMDb id ->
   /// OpenSubtitles; Assrt/SubDL (when the user filled a key) search by
@@ -553,12 +683,17 @@ class SubtitleService {
       return SubtitleSearchOutcome(
         items: detailed.items,
         message: detailed.items.isEmpty
-            ? 'IMDb $query 没有搜到字幕'
-                  '${detailed.errors.isEmpty ? '' : '：${detailed.errors.join('；')}'}'
+            ? _emptyMessage(
+                'IMDb $query',
+                detailed.errors,
+                detailed.skippedProviders,
+              )
             : 'IMDb $query 共 ${detailed.items.length} 条字幕'
-                  '（${_langSummary(detailed.items)}）',
+                  '（${_langSummary(detailed.items)}；${_countsSummary(detailed.providerCounts)}）',
         imdbId: query,
         errors: detailed.errors,
+        providerCounts: detailed.providerCounts,
+        skippedProviders: detailed.skippedProviders,
       );
     }
     final year =
@@ -580,6 +715,7 @@ class SubtitleService {
       mediaType: match?.type ?? 'movie',
       providers: providers,
       preferChinese: preferChinese,
+      year: year > 0 ? year : (match?.year ?? 0),
     );
     final zh = detailed.items.where((i) => i.language.contains('中文')).length;
     final summary = _langSummary(detailed.items);
@@ -590,13 +726,18 @@ class SubtitleService {
                 '可手动输入英文原名或 IMDb ID（如 tt0111161）再搜，或粘贴字幕链接导入'
           : '没在 Cinemeta 匹配到「$query」，已按片名从字幕库搜到 ${detailed.items.length} 条（$summary）';
     } else if (detailed.items.isEmpty) {
-      message = '已匹配《${match.name}》(${match.id})，但没有搜到字幕'
-          '${detailed.errors.isEmpty ? '' : '：${detailed.errors.join('；')}'}';
+      message = _emptyMessage(
+        '已匹配《${match.name}》(${match.id})',
+        detailed.errors,
+        detailed.skippedProviders,
+      );
     } else if (zh == 0) {
-      message = '已匹配《${match.name}》，共 ${detailed.items.length} 条字幕（$summary），'
-          'OpenSubtitles 没有中文字幕，已默认英文，可在下方按语言切换';
+      message = '已匹配《${match.name}》，共 ${detailed.items.length} 条字幕（$summary；'
+          '${_countsSummary(detailed.providerCounts)}），'
+          '没有中文字幕，已默认英文，可在下方按语言切换';
     } else {
-      message = '已匹配《${match.name}》，共 ${detailed.items.length} 条字幕（$summary，中文优先）';
+      message = '已匹配《${match.name}》，共 ${detailed.items.length} 条字幕（$summary，中文优先；'
+          '${_countsSummary(detailed.providerCounts)}）';
     }
     return SubtitleSearchOutcome(
       items: detailed.items,
@@ -604,6 +745,8 @@ class SubtitleService {
       matchedName: match?.name,
       imdbId: match?.id,
       errors: detailed.errors,
+      providerCounts: detailed.providerCounts,
+      skippedProviders: detailed.skippedProviders,
     );
   }
 

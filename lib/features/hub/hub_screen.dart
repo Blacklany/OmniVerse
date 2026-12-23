@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
+import '../../core/services/p2p_cache_service.dart';
 import '../../core/theme/app_themes.dart';
 import '../../widgets/shared_widgets.dart';
 
@@ -367,6 +368,66 @@ class HubScreen extends StatelessWidget {
                   ),
                   value: state.isLightTheme,
                   onChanged: state.setLightTheme,
+                ),
+                const Divider(),
+                const ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.storage_rounded),
+                  title: Text('P2P 边下边播缓存'),
+                  subtitle: Text(
+                    '存放在系统临时目录的 omniverse_p2p 子目录；退出播放自动删除，'
+                    '强杀残留会在下次启动时清理。与已下载音乐（文档目录，永久保留）无关。',
+                    style: TextStyle(height: 1.5, fontSize: 12),
+                  ),
+                ),
+                FutureBuilder<int>(
+                  future: state.p2pCacheService.sizeBytes(),
+                  builder: (context, snap) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      snap.hasData
+                          ? '当前占用 ${P2pCacheService.formatBytes(snap.data!)}'
+                              ' / 上限 ${state.p2pCacheLimitMb >= 1024 ? '${state.p2pCacheLimitMb ~/ 1024}GB' : '${state.p2pCacheLimitMb}MB'}'
+                          : '正在统计缓存占用…',
+                      style: const TextStyle(fontSize: 13.5),
+                    ),
+                    trailing: OutlinedButton.icon(
+                      onPressed: () async {
+                        final freed = await state.p2pCacheService.clear();
+                        state.setP2pCacheLimitMb(state.p2pCacheLimitMb);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                '已清理 P2P 缓存 ${P2pCacheService.formatBytes(freed)}'
+                                '（播放中请勿清理当前影片缓存）',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.cleaning_services_rounded, size: 16),
+                      label: const Text('清理缓存'),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      const Text('缓存上限', style: TextStyle(fontSize: 13.5)),
+                      const SizedBox(width: 12),
+                      for (final mb in const [500, 1024, 2048])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(mb >= 1024 ? '${mb ~/ 1024}GB' : '${mb}MB'),
+                            selected: state.p2pCacheLimitMb == mb,
+                            onSelected: (_) => state.setP2pCacheLimitMb(mb),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
                 const Divider(),
                 const ListTile(

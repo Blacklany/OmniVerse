@@ -32,6 +32,28 @@ class PlayerSubtitleController extends ChangeNotifier {
   bool _userTurnedOff = false;
   bool _disposed = false;
 
+  List<String> _embeddedTracks = const [];
+  void Function(int index)? _onSelectEmbedded;
+  List<String> get embeddedTracks => _embeddedTracks;
+
+  /// mpv embedded subtitle tracks detected by the torrent player.
+  void setEmbeddedTracks(
+    List<String> labels,
+    void Function(int index) onSelect,
+  ) {
+    _embeddedTracks = labels;
+    _onSelectEmbedded = onSelect;
+    if (!_disposed) notifyListeners();
+  }
+
+  void selectEmbedded(int index) => _onSelectEmbedded?.call(index);
+
+  void noteEmbeddedSelected(String label) {
+    _active = null;
+    _userTurnedOff = false;
+    _setStatus('已切换到内嵌字幕轨：$label（由播放器直接渲染）');
+  }
+
   List<SubtitleItem> get options => _options;
   SubtitleItem? get active => _active;
   String get status => _status;
@@ -278,6 +300,73 @@ class _SubtitlePanelSheetState extends State<SubtitlePanelSheet> {
                       ),
                     ],
                   ),
+                  if (controller.embeddedTracks.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF10261A),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.greenAccent),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            '这条线路自带内嵌字幕轨，可直接选：',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.greenAccent,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (var i = 0;
+                                  i < controller.embeddedTracks.length;
+                                  i++)
+                                ActionChip(
+                                  avatar: const Icon(
+                                    Icons.subtitles_rounded,
+                                    size: 15,
+                                  ),
+                                  label: Text(controller.embeddedTracks[i]),
+                                  onPressed: () =>
+                                      controller.selectEmbedded(i),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (controller.options.isEmpty &&
+                      !controller.searching &&
+                      controller.status.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1F1F28),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text(
+                        '搜不到字幕时可以：\n'
+                        '1. 换一条带内嵌字幕的线路（名称含中字/双语/CHS 的发布组通常自带）；\n'
+                        '2. 在插件中心给 ASSRT / SubDL 填自己的 Key 后多源合并搜索；\n'
+                        '3. 手动输入英文原名或 IMDb ID 再搜；\n'
+                        '4. 粘贴字幕直链导入；新片可能字幕库暂无，过几天再试。',
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.55,
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   // Language groups with counts: English tracks stay
                   // reachable instead of being buried past a flat
