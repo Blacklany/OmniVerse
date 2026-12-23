@@ -4,7 +4,6 @@ import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
 import '../../core/theme/app_themes.dart';
 import '../../widgets/shared_widgets.dart';
-import 'torrent_player_screen.dart';
 import 'video_player_screen.dart';
 
 class MovieDetailSheet extends StatefulWidget {
@@ -136,49 +135,20 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
         final action = await showDialog<String>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('种子流（infoHash）'),
+            title: const Text('种子流（P2P 引擎暂不可用）'),
             content: Text(
-              '可直接在 App 内 P2P 边下边播（libtorrent + mpv，支持 MKV/x265）。'
-              '速度取决于做种数与网络；配 debrid 后添加其 manifest 链接则可直链播放、更稳定。'
+              'P2P 引擎暂不可用（原生库打包问题，下一轮单独修），App 内暂时不能边下边播。'
+              '可复制 magnet 用外部下载器，或配 debrid 后添加其 manifest 链接直链播放、更稳定。'
               '${stream.seeders != null ? '\n\n做种数：${stream.seeders}' : ''}'
               '${stream.sizeLabel.isNotEmpty ? ' · 大小：${stream.sizeLabel}' : ''}',
             ),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, 'copy'), child: const Text('复制 magnet')),
-              FilledButton(onPressed: () => Navigator.pop(ctx, 'play'), child: const Text('P2P 播放')),
+              FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('知道了')),
             ],
           ),
         );
-        if (action == 'play' && mounted) {
-          final ep = episode ?? _selectedEpisode;
-          widget.state.recordHistory(
-            HistoryItem(
-              id: _media.id,
-              section: AppSection.movies,
-              title: _media.title,
-              subtitle: ep != null
-                  ? 'S${ep.season}E${ep.episode} ${ep.title} · ${stream.quality} · P2P'
-                  : '${stream.name} · ${stream.quality} · P2P',
-              progress: 0,
-              paletteStart: _media.paletteStart,
-              paletteEnd: _media.paletteEnd,
-              updatedAt: DateTime.now(),
-            ),
-          );
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => TorrentPlayerScreen(
-                state: widget.state,
-                title: ep != null
-                    ? '${_media.title} · S${ep.season}E${ep.episode} ${ep.title}'
-                    : _media.title,
-                stream: stream,
-                subtitle: _selectedSub,
-                availableSubtitles: _subtitles,
-              ),
-            ),
-          );
-        } else if (action == 'copy') {
+        if (action == 'copy') {
           await Clipboard.setData(ClipboardData(text: stream.magnetUrl!));
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
@@ -441,7 +411,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                   '${s.title}\n来源：${s.addonName} · ${s.codec}'
                   '${s.sizeLabel.isNotEmpty ? ' · ${s.sizeLabel}' : ''}'
                   '${s.seeders != null ? ' · 做种 ${s.seeders}' : ''}'
-                  '${s.isDirect ? ' · 直链可播' : (s.isTorrent ? ' · 种子流（P2P 可播）' : ' · 非直连流')}',
+                  '${s.isDirect ? ' · 直链可播' : (s.isTorrent ? ' · 种子流（P2P 引擎暂不可用，可复制 magnet）' : ' · 非直连流')}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
