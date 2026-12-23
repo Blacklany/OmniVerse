@@ -179,7 +179,7 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Video(controller: _controller, fit: BoxFit.cover),
+            Video(controller: _controller, fit: BoxFit.contain),
             if (!_started)
               Center(
                 child: Column(

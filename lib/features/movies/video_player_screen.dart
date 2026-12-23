@@ -47,6 +47,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   String? _error;
   bool _buffering = false;
   bool _landscape = true;
+  bool _fillScreen = false; // default: contain, full picture, no crop
   int _generation = 0;
   DateTime? _playStartedAt;
   int _watchedSeconds = 0;
@@ -210,11 +211,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           children: [
             // Video Surface
             if (_videoReady && _controller != null)
-              // Fill the screen keeping the video's aspect ratio
-              // (cover-fit, never stretched).
+              // Default contain: whole picture at native aspect ratio
+              // (letterbox), never cropped or stretched. User can opt
+              // into cover-fill via the 填充 toggle.
               SizedBox.expand(
                 child: FittedBox(
-                  fit: BoxFit.cover,
+                  fit: _fillScreen ? BoxFit.cover : BoxFit.contain,
                   child: SizedBox(
                     width: _controller!.value.size.width == 0
                         ? 1280
@@ -468,6 +470,20 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                             },
                             icon: const Icon(Icons.speed_rounded, size: 18),
                             label: Text('${_speed}x', style: const TextStyle(fontSize: 12)),
+                          ),
+                          TextButton.icon(
+                            onPressed: () =>
+                                setState(() => _fillScreen = !_fillScreen),
+                            icon: Icon(
+                              _fillScreen
+                                  ? Icons.fit_screen_rounded
+                                  : Icons.fullscreen_rounded,
+                              size: 18,
+                            ),
+                            label: Text(
+                              _fillScreen ? '适应' : '填充',
+                              style: const TextStyle(fontSize: 12),
+                            ),
                           ),
                           TextButton.icon(
                             onPressed: _toggleOrientation,
