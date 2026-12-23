@@ -220,6 +220,9 @@ class AppState extends ChangeNotifier {
   bool readerAutoScroll = false;
   /// Chapter list order in the TOC drawer (global preference).
   bool tocDescending = false;
+  /// IPTV channel layout: false = vertical single-column list (default),
+  /// true = two-column grid. Persisted user preference.
+  bool iptvGridView = false;
 
   // Data collections (empty until the user adds / catalog loads)
   late List<StremioAddon> stremioAddons;
@@ -355,6 +358,7 @@ class AppState extends ChangeNotifier {
       readerFontSize = prefs.getDouble('reader_font_size') ?? 18.0;
       readerLineHeight = prefs.getDouble('reader_line_height') ?? 1.75;
       tocDescending = prefs.getBool('reader_toc_descending') ?? false;
+      iptvGridView = prefs.getBool('iptv_grid_view') ?? false;
       webDavUrl = prefs.getString('webdav_url') ?? '';
       webDavUser = prefs.getString('webdav_user') ?? '';
       await prefs.remove('danmaku_enabled');
@@ -449,6 +453,7 @@ class AppState extends ChangeNotifier {
       await prefs.setDouble('reader_font_size', readerFontSize);
       await prefs.setDouble('reader_line_height', readerLineHeight);
       await prefs.setBool('reader_toc_descending', tocDescending);
+      await prefs.setBool('iptv_grid_view', iptvGridView);
       await prefs.setString('webdav_url', webDavUrl);
       await prefs.setString('webdav_user', webDavUser);
       await prefs.setString(
@@ -541,6 +546,12 @@ class AppState extends ChangeNotifier {
 
   void setTocDescending(bool descending) {
     tocDescending = descending;
+    _persist();
+    notifyListeners();
+  }
+
+  void setIptvGridView(bool grid) {
+    iptvGridView = grid;
     _persist();
     notifyListeners();
   }

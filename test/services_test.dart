@@ -1339,6 +1339,14 @@ https://stream.test/news.m3u8
       state.dispose();
     });
 
+    test('iptv layout defaults to vertical list, grid opt-in', () {
+      final state = AppState();
+      expect(state.iptvGridView, isFalse);
+      state.setIptvGridView(true);
+      expect(state.iptvGridView, isTrue);
+      state.dispose();
+    });
+
     test('mini player visibility drives bottom inset reservation', () {
       final state = AppState();
       expect(miniPlayerVisible(state), isFalse);

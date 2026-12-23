@@ -23,6 +23,7 @@ class IptvScreen extends StatefulWidget {
 
 class _IptvScreenState extends State<IptvScreen> {
   String _selectedGroup = '全部';
+  String _query = '';
   bool _testingLatency = false;
 
   List<String> get _groups {
@@ -35,9 +36,20 @@ class _IptvScreenState extends State<IptvScreen> {
 
   List<IptvChannel> get _filteredChannels {
     final all = widget.state.iptvChannels;
-    if (_selectedGroup == '全部') return all;
-    if (_selectedGroup == '收藏') return all.where((c) => c.isFavorite).toList();
-    return all.where((c) => c.group == _selectedGroup).toList();
+    final byGroup = switch (_selectedGroup) {
+      '全部' => all,
+      '收藏' => all.where((c) => c.isFavorite).toList(),
+      _ => all.where((c) => c.group == _selectedGroup).toList(),
+    };
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return byGroup;
+    return byGroup
+        .where(
+          (c) =>
+              c.name.toLowerCase().contains(q) ||
+              c.group.toLowerCase().contains(q),
+        )
+        .toList();
   }
 
   void _openSources() {
@@ -118,6 +130,178 @@ class _IptvScreenState extends State<IptvScreen> {
     );
   }
 
+
+  Color _latencyColor(IptvChannel ch) => ch.latencyMs <= 0
+      ? Colors.white38
+      : (ch.latencyMs < 300
+            ? Colors.greenAccent
+            : (ch.latencyMs < 1000 ? Colors.amber : Colors.redAccent));
+
+  String _latencyLabel(IptvChannel ch) => ch.latencyMs > 0
+      ? '${ch.latencyMs}ms'
+      : (ch.latencyMs < 0 ? '不可达' : '未测速');
+
+  Widget _favoriteButton(IptvChannel ch) => IconButton(
+    visualDensity: VisualDensity.compact,
+    onPressed: () => widget.state.toggleIptvFavorite(ch.id),
+    icon: Icon(
+      ch.isFavorite ? Icons.star_rounded : Icons.star_border_rounded,
+      color: ch.isFavorite ? Colors.amber : Colors.white38,
+      size: 20,
+    ),
+  );
+
+  /// Vertical single-column channel row (default layout): logo, name,
+  /// group / current program, latency and favorite on one line.
+  Widget _channelRow(IptvChannel ch, DateTime now) {
+    final cur = ch.currentProgram(now);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: AppPalette.iptvSurface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => _playChannel(ch),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 52,
+                height: 40,
+                child: ProceduralArtwork(
+                  title: ch.name,
+                  paletteStart: ch.paletteStart,
+                  paletteEnd: ch.paletteEnd,
+                  accentHex: ch.accentHex,
+                  icon: Icons.live_tv_rounded,
+                  borderRadius: 8,
+                  showTitle: false,
+                  imageUrl: ch.logoUrl,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            ch.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (ch.resolution.isNotEmpty)
+                          QualityBadge(
+                            label: ch.resolution,
+                            color: AppPalette.iptvAccent,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      cur != null
+                          ? '${ch.group} · 正在：${cur.title}'
+                          : ch.group,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: Colors.white.withValues(alpha: 0.65),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Icon(Icons.circle, size: 7, color: _latencyColor(ch)),
+              const SizedBox(width: 4),
+              Text(
+                _latencyLabel(ch),
+                style: TextStyle(fontSize: 10.5, color: _latencyColor(ch)),
+              ),
+              _favoriteButton(ch),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Two-column grid channel card (optional layout).
+  Widget _channelGridCard(IptvChannel ch, DateTime now) {
+    final cur = ch.currentProgram(now);
+    return Container(
+      decoration: BoxDecoration(
+        color: AppPalette.iptvSurface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => _playChannel(ch),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  SizedBox(
+                    width: 44,
+                    height: 34,
+                    child: ProceduralArtwork(
+                      title: ch.name,
+                      paletteStart: ch.paletteStart,
+                      paletteEnd: ch.paletteEnd,
+                      accentHex: ch.accentHex,
+                      icon: Icons.live_tv_rounded,
+                      borderRadius: 8,
+                      showTitle: false,
+                      imageUrl: ch.logoUrl,
+                    ),
+                  ),
+                  const Spacer(),
+                  _favoriteButton(ch),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                ch.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                cur != null ? '正在：${cur.title}' : ch.group,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Colors.white.withValues(alpha: 0.65),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
@@ -166,6 +350,16 @@ class _IptvScreenState extends State<IptvScreen> {
                 tooltip: '管理 M3U / Xtream / EPG',
                 onPressed: _openSources,
                 icon: const Icon(Icons.add_to_queue_rounded),
+              ),
+              IconButton(
+                tooltip: widget.state.iptvGridView ? '切换竖直列表' : '切换网格',
+                onPressed: () =>
+                    widget.state.setIptvGridView(!widget.state.iptvGridView),
+                icon: Icon(
+                  widget.state.iptvGridView
+                      ? Icons.view_list_rounded
+                      : Icons.grid_view_rounded,
+                ),
               ),
               IconButton(
                 tooltip: '全局搜索',
@@ -289,6 +483,25 @@ class _IptvScreenState extends State<IptvScreen> {
                   ),
                 ),
 
+                // Channel search
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: TextField(
+                    onChanged: (v) => setState(() => _query = v),
+                    decoration: InputDecoration(
+                      hintText: '搜索频道名或分组',
+                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                      isDense: true,
+                      filled: true,
+                      fillColor: AppPalette.iptvSurface,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                ),
+
                 // Group Tabs
                 SizedBox(
                   height: 38,
@@ -332,7 +545,7 @@ class _IptvScreenState extends State<IptvScreen> {
                 ),
                 const SizedBox(height: 16),
 
-                // Channel Grid / EPG Cards
+                // Channels: vertical list (default) or grid
                 Padding(
                   padding: EdgeInsets.fromLTRB(
                     16,
@@ -345,159 +558,26 @@ class _IptvScreenState extends State<IptvScreen> {
                       if (channels.isEmpty && widget.state.iptvChannels.isNotEmpty)
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 24),
-                          child: Text('这个分组下没有频道。收藏频道点星标后会出现在这里。',
+                          child: Text('没有符合条件的频道。换个分组或清空搜索试试；收藏频道点星标后会出现在这里。',
                               style: TextStyle(color: Colors.white60)),
                         ),
-                      ...channels.map((ch) {
-                      final cur = ch.currentProgram(now);
-                      final next = ch.nextProgram(now);
-                      final latencyColor = ch.latencyMs <= 0
-                          ? Colors.white38
-                          : (ch.latencyMs < 300
-                                ? Colors.greenAccent
-                                : (ch.latencyMs < 1000
-                                      ? Colors.amber
-                                      : Colors.redAccent));
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        decoration: BoxDecoration(
-                          color: AppPalette.iptvSurface,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.08),
-                          ),
-                        ),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () => _playChannel(ch),
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  width: 68,
-                                  height: 54,
-                                  child: ProceduralArtwork(
-                                    title: ch.name,
-                                    paletteStart: ch.paletteStart,
-                                    paletteEnd: ch.paletteEnd,
-                                    accentHex: ch.accentHex,
-                                    icon: Icons.live_tv_rounded,
-                                    borderRadius: 10,
-                                    showTitle: false,
-                                    imageUrl: ch.logoUrl,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              ch.name,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                            ),
-                                          ),
-                                          if (ch.resolution.isNotEmpty)
-                                            QualityBadge(
-                                              label: ch.resolution,
-                                              color: AppPalette.iptvAccent,
-                                            ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        cur != null
-                                            ? '正在：${cur.title}'
-                                            : ch.group,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          color: Colors.white.withValues(
-                                            alpha: 0.78,
-                                          ),
-                                        ),
-                                      ),
-                                      if (next != null)
-                                        Text(
-                                          '稍后：${fmt.format(next.start)} ${next.title}',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 10.5,
-                                            color: Colors.white.withValues(
-                                              alpha: 0.48,
-                                            ),
-                                          ),
-                                        ),
-                                      const SizedBox(height: 6),
-                                      Row(
-                                        children: [
-                                          Icon(
-                                            Icons.circle,
-                                            size: 7,
-                                            color: latencyColor,
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            ch.latencyMs > 0
-                                                ? '${ch.latencyMs}ms'
-                                                : (ch.latencyMs < 0 ? '不可达' : '未测速'),
-                                            style: TextStyle(
-                                              fontSize: 10.5,
-                                              color: latencyColor,
-                                            ),
-                                          ),
-                                          if (cur != null) ...[
-                                            const SizedBox(width: 10),
-                                            Expanded(
-                                              child: ClipRRect(
-                                                borderRadius:
-                                                    BorderRadius.circular(99),
-                                                child: LinearProgressIndicator(
-                                                  value: cur.progressAt(now),
-                                                  minHeight: 3,
-                                                  backgroundColor: Colors.white12,
-                                                  valueColor:
-                                                      const AlwaysStoppedAnimation<
-                                                        Color
-                                                      >(AppPalette.iptvAccent),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                IconButton(
-                                  onPressed: () =>
-                                      widget.state.toggleIptvFavorite(ch.id),
-                                  icon: Icon(
-                                    ch.isFavorite
-                                        ? Icons.star_rounded
-                                        : Icons.star_border_rounded,
-                                    color: ch.isFavorite
-                                        ? Colors.amber
-                                        : Colors.white38,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                      }),
+                      if (widget.state.iptvGridView)
+                        GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 2,
+                                crossAxisSpacing: 10,
+                                mainAxisSpacing: 10,
+                                childAspectRatio: 1.55,
+                              ),
+                          itemCount: channels.length,
+                          itemBuilder: (_, i) =>
+                              _channelGridCard(channels[i], now),
+                        )
+                      else
+                        ...channels.map((ch) => _channelRow(ch, now)),
                     ],
                   ),
                 ),
