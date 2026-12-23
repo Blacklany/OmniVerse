@@ -710,8 +710,33 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Identity for history dedupe. The same song played from different
+  /// sources (Kuwo vs Netease) has different track ids, so music entries
+  /// dedupe on normalized title + artist (subtitle is "artist · source").
+  static String historyKey(HistoryItem h) {
+    if (h.section == AppSection.music) {
+      final artist = h.subtitle.split('·').first.trim().toLowerCase();
+      return 'music|${h.title.trim().toLowerCase()}|$artist';
+    }
+    return '${h.section.name}|${h.id}';
+  }
+
+  /// History with same-song duplicates collapsed, newest first. Also
+  /// cleans up duplicates already stored by older versions at display.
+  List<HistoryItem> get dedupedHistory {
+    final seen = <String>{};
+    return [
+      for (final h in history)
+        if (seen.add(historyKey(h))) h,
+    ];
+  }
+
   void recordHistory(HistoryItem item) {
-    history.removeWhere((h) => h.id == item.id && h.section == item.section);
+    history.removeWhere(
+      (h) =>
+          (h.id == item.id && h.section == item.section) ||
+          historyKey(h) == historyKey(item),
+    );
     history.insert(0, item);
     if (history.length > 30) history = history.take(30).toList();
     _persist();

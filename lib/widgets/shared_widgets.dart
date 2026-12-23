@@ -3,6 +3,31 @@ import '../core/models/media_models.dart';
 import '../core/services/app_state.dart';
 import '../core/theme/app_themes.dart';
 
+/// Whether the mini player / audiobook bar is currently shown above the
+/// bottom navigation bar. Mirrors [GlobalMiniPlayer]'s visibility rules.
+bool miniPlayerVisible(AppState state) {
+  final isBook = state.isAudiobookPlaying ||
+      (state.activeListeningBook != null && !state.isMusicPlaying);
+  final bookBar = isBook &&
+      state.activeListeningBook != null &&
+      state.currentSection == AppSection.novels;
+  final musicBar = state.activeTrack != null &&
+      state.currentSection == AppSection.music &&
+      !state.miniPlayerHidden;
+  return bookBar || musicBar;
+}
+
+/// Bottom content inset for the five shell pages: the overlay navigation
+/// bar (64 + safe area) plus the mini player bar (58 + 8 margin) only
+/// while it is visible, plus a normal 16 content margin. Replaces the
+/// fixed 150 left over from the floating glass capsule era.
+double shellBottomContentInset(BuildContext context, AppState state) {
+  return 64 +
+      MediaQuery.paddingOf(context).bottom +
+      (miniPlayerVisible(state) ? 66 : 0) +
+      16;
+}
+
 /// Procedural cinematic poster/cover artwork that always looks crisp offline & online.
 class ProceduralArtwork extends StatelessWidget {
   const ProceduralArtwork({

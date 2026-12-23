@@ -212,7 +212,12 @@ class HubScreen extends StatelessWidget {
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 150),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                4,
+                16,
+                shellBottomContentInset(context, state),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -291,7 +296,7 @@ class HubScreen extends StatelessWidget {
                       child: Text('还没有使用记录。看一部片、听一首歌或读一章后会出现在这里。',
                           style: TextStyle(color: Colors.white60, height: 1.5)),
                     ),
-                  ...state.history.take(4).map(
+                  ...state.dedupedHistory.take(4).map(
                     (h) => Card(
                       color: const Color(0xFF171720),
                       margin: const EdgeInsets.only(bottom: 8),

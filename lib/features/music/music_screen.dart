@@ -566,7 +566,7 @@ class _MusicScreenState extends State<MusicScreen> {
                     ),
                   );
                 }),
-                const SizedBox(height: 150),
+                SizedBox(height: shellBottomContentInset(context, widget.state)),
               ],
             ),
           ),

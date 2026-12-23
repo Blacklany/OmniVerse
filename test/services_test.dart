@@ -21,6 +21,7 @@ import 'package:omniverse/core/services/playlist_import_service.dart';
 import 'package:omniverse/core/services/stremio_service.dart';
 import 'package:omniverse/core/services/subtitle_service.dart';
 import 'package:omniverse/core/services/tvbox_service.dart';
+import 'package:omniverse/widgets/shared_widgets.dart';
 
 http.Response jsonRes(Object body, [int status = 200]) => http.Response.bytes(
   utf8.encode(jsonEncode(body)),
@@ -1310,6 +1311,40 @@ https://stream.test/news.m3u8
           throwsA(isA<FormatException>()));
       state.dispose();
       restored.dispose();
+    });
+  });
+
+  group('history dedupe & shell bottom inset (v1.0.6)', () {
+    HistoryItem song(String id, String source) => HistoryItem(
+          id: id,
+          section: AppSection.music,
+          title: '葡萄成熟时',
+          subtitle: '陈奕迅 · $source',
+          progress: 0,
+          paletteStart: 0,
+          paletteEnd: 0,
+          updatedAt: DateTime(2026, 12, 23),
+        );
+
+    test('same song from Kuwo and Netease collapses to newest', () {
+      final state = AppState();
+      state.recordHistory(song('netease_1', '网易云'));
+      state.recordHistory(song('kuwo_9', '酷我'));
+      expect(state.history.length, 1);
+      expect(state.history.single.id, 'kuwo_9');
+      // Stored duplicates from older versions collapse at display too.
+      state.history = [song('kuwo_9', '酷我'), song('netease_1', '网易云')];
+      expect(state.dedupedHistory.length, 1);
+      expect(state.dedupedHistory.single.id, 'kuwo_9');
+      state.dispose();
+    });
+
+    test('mini player visibility drives bottom inset reservation', () {
+      final state = AppState();
+      expect(miniPlayerVisible(state), isFalse);
+      state.currentSection = AppSection.hub;
+      expect(miniPlayerVisible(state), isFalse);
+      state.dispose();
     });
   });
 }

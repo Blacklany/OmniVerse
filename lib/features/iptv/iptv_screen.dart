@@ -334,7 +334,12 @@ class _IptvScreenState extends State<IptvScreen> {
 
                 // Channel Grid / EPG Cards
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 150),
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    0,
+                    16,
+                    shellBottomContentInset(context, widget.state),
+                  ),
                   child: Column(
                     children: [
                       if (channels.isEmpty && widget.state.iptvChannels.isNotEmpty)

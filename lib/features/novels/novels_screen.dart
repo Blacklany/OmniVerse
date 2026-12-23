@@ -534,7 +534,12 @@ class _NovelsScreenState extends State<NovelsScreen> {
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 150),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                4,
+                16,
+                shellBottomContentInset(context, widget.state),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

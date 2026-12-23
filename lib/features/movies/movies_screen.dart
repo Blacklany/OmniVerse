@@ -431,7 +431,11 @@ class _MoviesScreenState extends State<MoviesScreen> {
               },
             ),
           ),
-          const SliverToBoxAdapter(child: SizedBox(height: 150)),
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: shellBottomContentInset(context, widget.state),
+            ),
+          ),
         ],
       ),
     );
