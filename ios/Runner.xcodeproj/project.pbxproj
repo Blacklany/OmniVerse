@@ -586,7 +586,37 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.omniverse.omniverse;
+								OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-Wl,-export_dynamic",
+					"-Wl,-u,_lt_add_magnet",
+					"-Wl,-u,_lt_add_torrent_file",
+					"-Wl,-u,_lt_create_session",
+					"-Wl,-u,_lt_destroy_session",
+					"-Wl,-u,_lt_file_info",
+					"-Wl,-u,_lt_get_all_statuses",
+					"-Wl,-u,_lt_get_all_stream_statuses",
+					"-Wl,-u,_lt_get_file_count",
+					"-Wl,-u,_lt_get_files",
+					"-Wl,-u,_lt_get_status",
+					"-Wl,-u,_lt_get_stream_status",
+					"-Wl,-u,_lt_get_torrent_count",
+					"-Wl,-u,_lt_last_error",
+					"-Wl,-u,_lt_pause_torrent",
+					"-Wl,-u,_lt_poll_alerts",
+					"-Wl,-u,_lt_recheck_torrent",
+					"-Wl,-u,_lt_remove_torrent",
+					"-Wl,-u,_lt_resume_torrent",
+					"-Wl,-u,_lt_set_download_limit",
+					"-Wl,-u,_lt_set_file_priorities",
+					"-Wl,-u,_lt_set_upload_limit",
+					"-Wl,-u,_lt_start_stream",
+					"-Wl,-u,_lt_stop_stream",
+					"-Wl,-u,_lt_stream_status",
+					"-Wl,-u,_lt_torrent_status",
+					"-Wl,-u,_lt_version",
+				);
+PRODUCT_BUNDLE_IDENTIFIER = com.omniverse.omniverse;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
