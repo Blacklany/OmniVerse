@@ -134,6 +134,21 @@ class ChartEntry {
   );
 }
 
+
+/// Netease picUrl comes back as plain http on *.music.126.net and the
+/// full-size original (100+ KB each). Other charts are https, so on
+/// device only Netease covers failed/never finished. Force https and
+/// ask the CDN for a 200px thumbnail.
+String? normalizeNeteaseArtwork(String? raw) {
+  var url = (raw ?? '').trim();
+  if (url.isEmpty) return null;
+  if (url.startsWith('http://')) url = 'https://${url.substring(7)}';
+  if (url.contains('.music.126.net/') && !url.contains('?')) {
+    url = '$url?param=200y200';
+  }
+  return url;
+}
+
 class MusicChart {
   const MusicChart({required this.id, required this.name, required this.entries});
   final String id;
@@ -366,7 +381,7 @@ class BuiltinMusicService {
           .where((s) => s.isNotEmpty)
           .join('/');
       final al = it['al'] is Map ? (it['al'] as Map).cast<String, dynamic>() : const <String, dynamic>{};
-      final pic = (al['picUrl'] ?? '').toString();
+      final pic = normalizeNeteaseArtwork(al['picUrl']?.toString());
       tracks.add(
         MusicTrack(
           id: 'netease:$id',
@@ -377,7 +392,7 @@ class BuiltinMusicService {
           paletteStart: 0xFF7F1D1D,
           paletteEnd: 0xFF0F172A,
           accentHex: 0xFFC20C0C,
-          artworkUrl: pic.isEmpty ? null : pic,
+          artworkUrl: pic,
           codec: 'MP3',
           sampleRate: 44100,
           bitDepth: 16,
@@ -575,13 +590,13 @@ class BuiltinMusicService {
       final al = t['al'] is Map
           ? (t['al'] as Map).cast<String, dynamic>()
           : const <String, dynamic>{};
-      final pic = (al['picUrl'] ?? '').toString();
+      final pic = normalizeNeteaseArtwork(al['picUrl']?.toString());
       entries.add(
         ChartEntry(
           rank: entries.length + 1,
           title: title,
           artist: artists,
-          artworkUrl: pic.isEmpty ? null : pic,
+          artworkUrl: pic,
           neteaseId: id,
           durationSeconds: (((t['dt'] as num?) ?? 0) / 1000).round(),
         ),

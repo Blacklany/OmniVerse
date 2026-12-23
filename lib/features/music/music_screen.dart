@@ -150,6 +150,34 @@ class _MusicScreenState extends State<MusicScreen> {
     );
   }
 
+  Widget _chartArtworkFallback(ChartEntry e) {
+    final name = e.artist.isNotEmpty ? e.artist : e.title;
+    final initial = name.isEmpty ? '♪' : String.fromCharCode(name.runes.first);
+    final seed = name.codeUnits.fold<int>(0, (a, c) => a + c);
+    final hues = [0xFF7F1D1D, 0xFF1E3A8A, 0xFF065F46, 0xFF713F12, 0xFF581C87, 0xFF831843];
+    final base = Color(hues[seed % hues.length]);
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [base, const Color(0xFF0F172A)],
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        initial,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 17,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final style = widget.state.musicUiStyle;
@@ -886,19 +914,14 @@ class _MusicScreenState extends State<MusicScreen> {
                               width: 44,
                               height: 44,
                               fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => Container(
-                                width: 44,
-                                height: 44,
-                                color: Colors.white10,
-                                child: const Icon(Icons.music_note_rounded),
-                              ),
+                              cacheWidth: 132,
+                              headers: const {
+                                'Referer': 'https://music.163.com/',
+                              },
+                              errorBuilder: (_, _, _) =>
+                                  _chartArtworkFallback(e),
                             )
-                          : Container(
-                              width: 44,
-                              height: 44,
-                              color: Colors.white10,
-                              child: const Icon(Icons.music_note_rounded),
-                            ),
+                          : _chartArtworkFallback(e),
                     ),
                   ],
                 ),

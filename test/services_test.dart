@@ -746,13 +746,20 @@ https://stream.test/news.m3u8
               'id': 2163210456,
               'name': '两 难',
               'ar': [{'name': '加木'}],
-              'al': {'picUrl': 'https://p.test/x.jpg'},
+              'al': {
+                'picUrl':
+                    'http://p2.music.126.net/abc/109951169686160429.jpg'
+              },
               'dt': 200000,
             },
           ],
         },
       });
       expect(entries.single.neteaseId, '2163210456');
+      expect(
+        entries.single.artworkUrl,
+        'https://p2.music.126.net/abc/109951169686160429.jpg?param=200y200',
+      );
       expect(entries.single.toNeteaseTrack().source, 'netease');
       expect(entries.single.durationSeconds, 200);
     });
