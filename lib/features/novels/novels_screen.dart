@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../../core/models/media_models.dart';
+import '../../core/responsive.dart';
 import '../../core/services/app_state.dart';
 import '../../core/services/novel_chart_service.dart';
 import '../../core/theme/app_themes.dart';
@@ -504,7 +505,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
 
     return Scaffold(
       backgroundColor: AppPalette.cinemaBg,
-      body: CustomScrollView(
+      body: responsiveBody(CustomScrollView(
         slivers: [
           SliverAppBar(
             pinned: true,
@@ -905,7 +906,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 }

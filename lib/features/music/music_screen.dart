@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../../core/models/media_models.dart';
+import '../../core/responsive.dart';
 import '../../core/services/app_state.dart';
 import '../../core/theme/app_themes.dart';
 import '../../widgets/search_history_bar.dart';
@@ -159,7 +160,7 @@ class _MusicScreenState extends State<MusicScreen> {
 
     return Scaffold(
       backgroundColor: tokens.background,
-      body: CustomScrollView(
+      body: responsiveBody(CustomScrollView(
         slivers: [
           SliverAppBar(
             pinned: true,
@@ -612,7 +613,7 @@ class _MusicScreenState extends State<MusicScreen> {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 
@@ -1000,8 +1001,8 @@ class _MusicScreenState extends State<MusicScreen> {
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         itemCount: picks.length,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: cardColumns(MediaQuery.sizeOf(context).width),
           mainAxisSpacing: 8,
           crossAxisSpacing: 8,
           childAspectRatio: 3.1,

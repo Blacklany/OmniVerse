@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/media_models.dart';
+import '../../core/responsive.dart';
 import '../../core/services/app_state.dart';
 import '../../core/services/tvbox_service.dart';
 import 'tvbox_actions.dart';
@@ -569,8 +570,9 @@ class _TvboxScreenState extends State<TvboxScreen> {
                                   : GridView.builder(
                                       padding: const EdgeInsets.all(14),
                                       gridDelegate:
-                                          const SliverGridDelegateWithFixedCrossAxisCount(
-                                        crossAxisCount: 3,
+                                          SliverGridDelegateWithFixedCrossAxisCount(
+                                        crossAxisCount: posterColumns(
+                                            MediaQuery.sizeOf(context).width),
                                         mainAxisSpacing: 12,
                                         crossAxisSpacing: 12,
                                         childAspectRatio: 0.58,

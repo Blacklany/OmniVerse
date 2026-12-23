@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/models/media_models.dart';
+import '../../core/responsive.dart';
 import '../../core/services/app_state.dart';
 import '../../core/theme/app_themes.dart';
 import '../../widgets/shared_widgets.dart';
@@ -316,7 +317,7 @@ class _IptvScreenState extends State<IptvScreen> {
 
     return Scaffold(
       backgroundColor: AppPalette.iptvBg,
-      body: CustomScrollView(
+      body: responsiveBody(CustomScrollView(
         slivers: [
           SliverAppBar(
             pinned: true,
@@ -566,8 +567,9 @@ class _IptvScreenState extends State<IptvScreen> {
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
                           gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 2,
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: cardColumns(
+                                    MediaQuery.sizeOf(context).width),
                                 crossAxisSpacing: 10,
                                 mainAxisSpacing: 10,
                                 childAspectRatio: 1.55,
@@ -585,7 +587,7 @@ class _IptvScreenState extends State<IptvScreen> {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 }

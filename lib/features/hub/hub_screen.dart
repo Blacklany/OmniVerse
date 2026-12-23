@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/models/media_models.dart';
+import '../../core/responsive.dart';
 import '../../core/services/app_state.dart';
 import '../../core/services/p2p_cache_service.dart';
 import '../../core/theme/app_themes.dart';
@@ -473,7 +474,7 @@ class HubScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppPalette.cinemaBg,
-      body: CustomScrollView(
+      body: responsiveBody(CustomScrollView(
         slivers: [
           SliverAppBar(
             pinned: true,
@@ -681,7 +682,8 @@ class HubScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 10),
                   GridView.count(
-                    crossAxisCount: 2,
+                    crossAxisCount:
+                        cardColumns(MediaQuery.sizeOf(context).width),
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     mainAxisSpacing: 10,
@@ -756,7 +758,7 @@ class HubScreen extends StatelessWidget {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 

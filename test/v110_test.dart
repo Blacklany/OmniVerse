@@ -9,7 +9,10 @@ import 'package:omniverse/core/models/media_models.dart';
 import 'package:omniverse/core/services/app_state.dart';
 import 'package:omniverse/core/services/p2p_cache_service.dart';
 import 'package:omniverse/core/services/subtitle_service.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:omniverse/core/responsive.dart';
 import 'package:omniverse/core/stream_ranking.dart';
+import 'package:omniverse/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 MusicTrack track(String id) => MusicTrack(
@@ -43,6 +46,7 @@ StremioStream stream({
 );
 
 void main() {
+  responsiveTests();
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('backup v1.1.0', () {
@@ -523,4 +527,55 @@ void main() {
       expect(P2pCacheService.formatBytes(1536 * 1024), '1.5 MB');
     });
   });
+}
+
+MediaTitle movieItem(int i) => MediaTitle(
+  id: 'tt$i',
+  title: '片$i',
+  originalTitle: 'Movie $i',
+  type: 'movie',
+  year: 2024,
+  rating: 8,
+  durationLabel: '120分钟',
+  genres: const ['剧情'],
+  description: '',
+  paletteStart: 0xFF111111,
+  paletteEnd: 0xFF222222,
+  accentHex: 0xFFE50914,
+);
+
+void responsiveTests() {
+  test('poster/card columns scale with width (phone vs iPad)', () {
+    expect(posterColumns(390), 3);
+    expect(posterColumns(820), 5); // iPad portrait
+    expect(posterColumns(1180), 8); // iPad landscape
+    expect(cardColumns(390), 2);
+    expect(cardColumns(820), 3);
+    expect(cardColumns(1180), 4);
+    // Poster width stays capped on iPad (padding 32 + spacing).
+    expect((820 - 32 - 10 * 4) / 5, lessThanOrEqualTo(170));
+    expect((1180 - 32 - 10 * 7) / 8, lessThanOrEqualTo(170));
+  });
+
+  for (final (size, cols) in [
+    (const Size(820, 1180), 5),
+    (const Size(1180, 820), 8),
+    (const Size(390, 844), 3),
+  ]) {
+    testWidgets('movie poster grid uses $cols columns at $size', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final state = AppState();
+      state.mediaCatalog = [for (var i = 0; i < 16; i++) movieItem(i)];
+      await tester.pumpWidget(OmniVerseApp(state: state));
+      await tester.pump(const Duration(milliseconds: 300));
+      final grid = tester.widget<SliverGrid>(find.byType(SliverGrid).first);
+      final delegate =
+          grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
+      expect(delegate.crossAxisCount, cols);
+      expect(delegate.childAspectRatio, 0.68);
+      state.dispose();
+    });
+  }
 }

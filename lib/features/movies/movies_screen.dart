@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import '../../core/models/media_models.dart';
+import '../../core/responsive.dart';
 import '../../core/services/app_state.dart';
 import '../../core/theme/app_themes.dart';
 import '../../widgets/search_history_bar.dart';
@@ -554,8 +555,9 @@ class _MoviesScreenState extends State<MoviesScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             sliver: SliverGrid.builder(
               itemCount: items.length,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 3,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount:
+                    posterColumns(MediaQuery.sizeOf(context).width),
                 mainAxisSpacing: 12,
                 crossAxisSpacing: 10,
                 childAspectRatio: 0.68,
