@@ -51,7 +51,12 @@ post_install do |installer|
       target.build_configurations.each do |config|
         flags = config.build_settings['OTHER_LDFLAGS'] || ['$(inherited)']
         flags = [flags] if flags.is_a?(String)
-        force = '-force_load "$(PODS_ROOT)/libtorrent_flutter/ios/liblibtorrent_flutter.a"'
+        candidates = Dir.glob(File.join(installer.sandbox.root.to_s, '**', 'liblibtorrent_flutter.a')) +
+                     Dir.glob(File.expand_path('~/.pub-cache/**/liblibtorrent_flutter.a'))
+        Pod::UI.puts "libtorrent archive candidates: #{candidates.inspect}"
+        archive = candidates.first
+        raise 'liblibtorrent_flutter.a not found under Pods or pub-cache' if archive.nil?
+        force = "-force_load \"#{archive}\""
         flags << force unless flags.include?(force)
         config.build_settings['OTHER_LDFLAGS'] = flags
       end
