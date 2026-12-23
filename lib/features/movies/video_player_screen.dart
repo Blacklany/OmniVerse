@@ -209,7 +209,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         mk.Media(url, httpHeaders: widget.httpHeaders),
       );
       await player.setRate(_speed);
-      return ready.future.timeout(
+      return await ready.future.timeout(
         const Duration(seconds: 25),
         onTimeout: () => opened,
       );
