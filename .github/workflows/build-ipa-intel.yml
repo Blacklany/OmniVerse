@@ -42,7 +42,8 @@ jobs:
         run: |
           ls -lh build/ios/iphoneos/Runner.app/Runner
           ls -lh build/ios/iphoneos/Runner.app/Frameworks/ || true
-          if strings build/ios/iphoneos/Runner.app/Runner | grep -q lt_create_session; then
+          nm -gU build/ios/iphoneos/Runner.app/Runner | grep lt_ || true
+          if nm -gU build/ios/iphoneos/Runner.app/Runner | grep -q lt_create_session; then
             echo "lt_create_session found in Runner binary"
           else
             echo "::error::lt_create_session NOT packaged in Runner binary"
