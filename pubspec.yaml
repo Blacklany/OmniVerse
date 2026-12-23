@@ -29,11 +29,6 @@ environment:
 # versions available, run `flutter pub outdated`.
 dependencies:
   flutter:
-  config:
-    # libtorrent_flutter ships its native library via CocoaPods podspec
-    # (downloads XCFramework at pod install). SPM skips the podspec and
-    # the P2P engine symbol lt_create_session goes missing at runtime.
-    enable-swift-package-manager: false
     sdk: flutter
   material_ui: ^1.1.0
 
@@ -73,6 +68,11 @@ dev_dependencies:
 
 # The following section is specific to Flutter packages.
 flutter:
+  config:
+    # libtorrent_flutter ships its native library via CocoaPods podspec
+    # (downloads XCFramework at pod install). SPM skips the podspec and
+    # the P2P engine symbol lt_create_session goes missing at runtime.
+    enable-swift-package-manager: false
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
