@@ -208,13 +208,33 @@ class MusicPluginService {
         ? url
         : (url.endsWith('/') ? '${url}manifest.json' : '$url/manifest.json');
     final sw = Stopwatch()..start();
-    final http.Response res;
-    try {
-      res = await _client.get(Uri.parse(manifestUrl)).timeout(_timeout);
-    } catch (e) {
-      throw Exception('无法连接插件服务器（$manifestUrl）：$e');
+    http.Response? res;
+    Object? lastError;
+    // Retry once with a longer timeout: plugin hosts on dynamic-DNS
+    // domains (dpdns.org etc.) are often slow/blocked on direct
+    // connections, and a single 12s attempt read as "cannot install".
+    for (var attempt = 0; attempt < 2 && res == null; attempt++) {
+      try {
+        res = await _client.get(
+          Uri.parse(manifestUrl),
+          headers: const {
+            'User-Agent':
+                'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15',
+            'Accept': 'application/json',
+          },
+        ).timeout(const Duration(seconds: 20));
+      } catch (e) {
+        lastError = e;
+      }
     }
     sw.stop();
+    if (res == null) {
+      throw Exception(
+        '连不上插件服务器（已重试一次）：${Uri.parse(manifestUrl).host} '
+        '无响应。这类域名直连常被拦，开代理/VPN 后再点添加；'
+        '链接格式本身没问题。原始错误：$lastError',
+      );
+    }
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw Exception(
         'HTTP ${res.statusCode}：读不到 manifest.json，请确认链接是 Eclipse 插件地址（以 /manifest.json 结尾或插件根地址）',

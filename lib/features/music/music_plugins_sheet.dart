@@ -50,7 +50,10 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('插件拉取失败：$e')),
+        SnackBar(
+          content: Text('添加失败：${'$e'.replaceFirst('Exception: ', '')}'),
+          duration: const Duration(seconds: 6),
+        ),
       );
     } finally {
       if (mounted) setState(() => _installing = false);

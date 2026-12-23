@@ -1247,6 +1247,45 @@ https://stream.test/news.m3u8
       }
     });
 
+    test('tido manifest fixture installs, lists, persists', () async {
+      const manifest = r'''
+{"id":"com.yourname.tidal.hifi","name":"Tido","version":"1.5.0","description":"Direct Tidal search & streaming. Official Tidal API for metadata, hifi-api for Hi-Res FLAC + Dolby Atmos streams and full music videos.","icon":"https://play-lh.googleusercontent.com/6ugBVA_vv-I4Z_GQPE41eUx2f14pPO4HEj5UtCN72hIYBlPHMoiTM0YNTje20UAewYX9Ziivk0jSkKcaWaPJ-w","types":["track","album","artist","playlist"],"resources":["search","stream","settings","isrc","resolve","notifications"],"settings":[{"key":"quality","type":"select","label":"Audio quality","help":"\"Max\" is full Hi-Res (24-bit up to 192 kHz) with no Dolby Atmos. Pick \"Max + Atmos\" yourself below if you want Atmos mixes. Lower tiers save data on cellular.","default":"HIRES","perNetwork":true,"options":[{"value":"HIRES","label":"Max (Hi-Res 24-bit up to 192 kHz, no Atmos)"},{"value":"MAX","label":"Max + Dolby Atmos (Hi-Res 24-bit up to 192 kHz)"},{"value":"LOSSLESS","label":"Lossless 16-bit / 44.1 kHz FLAC"},{"value":"HIGH","label":"High (AAC 320 kbps)"},{"value":"LOW","label":"Low (AAC 96 kbps)"}]},{"key":"exactQuality","type":"toggle","label":"Exact quality only","help":"Off: falls back down the tiers when a track has no hi-res copy. On: skips the track instead.","default":false,"perNetwork":true},{"key":"hifiApiUrl","type":"text","label":"Custom HiFi-API URL","help":"Point this addon at your own self-hosted hifi-api instance FIRST, before the built-in fallback instances. Leave blank to use only the built-in ones.","placeholder":"https://your-hifi-api.example.com","default":""},{"key":"videosEnabled","type":"toggle","label":"Enable music videos","help":"Off: never look up or attach music videos to streams — audio-only, slightly faster to resolve, and cuts hifi-api traffic. On: attach the official music video when one exists for a track.","default":true,"perNetwork":true},{"key":"videoQuality","type":"select","label":"Video quality","help":"Resolution requested for attached music videos. Lower saves data on cellular.","default":"HIGH","perNetwork":true,"options":[{"value":"HIGH","label":"High (1080p)"},{"value":"MEDIUM","label":"Medium (720p)"},{"value":"LOW","label":"Low (480p)"}]},{"key":"hideExplicit","type":"toggle","label":"Hide explicit content","help":"On: filters out tracks and albums flagged explicit by Tidal from search, album, artist, and playlist results.","default":false,"perNetwork":false},{"key":"importsEnabled","type":"toggle","label":"Show imported music (untitled.stream)","help":"On: untitled.stream projects and audio files imported through this worker appear in search results — projects lead the playlists section. Off (default): imports are hidden from search entirely.","default":false,"perNetwork":false},{"key":"artistGridMode","type":"select","label":"Unreleased music (ArtistGrid)","help":"Off (default): Tidal results only. Alongside: unreleased trackers from artistgrid.cx are merged into search — matching artists lead the artists and playlists sections (their eras become albums on the artist page), and song-name matches from their trackers surface in tracks. ArtistGrid only: search answers from artistgrid alone — no Tidal calls at all. Everything is fetched live from artistgrid's public API; nothing is stored.","default":"off","perNetwork":false,"options":[{"value":"off","label":"Off — Tidal results only"},{"value":"alongside","label":"Show alongside Tidal results"},{"value":"only","label":"ArtistGrid only (replaces Tidal results)"}]}]}
+''';
+      final svc = MusicPluginService(client: MockClient((req) async {
+        expect(req.url.path, endsWith('/manifest.json'));
+        return http.Response.bytes(utf8.encode(manifest), 200);
+      }));
+      final plugin = await svc.installFromUrl(
+        'https://tido.tido.tido.rickyaddons.dpdns.org/'
+        'b358fb68ea7f41e3820f906ded97d029/manifest.json',
+      );
+      expect(plugin.name, 'Tido');
+      expect(plugin.version, '1.5.0');
+      expect(plugin.enabled, isTrue);
+      expect(plugin.settingsSchema.length, 8);
+      expect(plugin.settingsValues['quality'], 'HIRES');
+      expect(plugin.settingsValues['exactQuality'], isFalse);
+      expect(plugin.settingsValues['videosEnabled'], isTrue);
+      expect(plugin.baseUrl, endsWith('b358fb68ea7f41e3820f906ded97d029'));
+      // Persistence round-trip (settings schema + values survive).
+      final back = MusicPlugin.fromJson(plugin.toJson());
+      expect(back.settingsSchema.length, 8);
+      expect(back.settingsValues['artistGridMode'], 'off');
+      // Into the list, on top, deletable.
+      SharedPreferences.setMockInitialValues({});
+      final state = AppState(
+        stremio: StremioService(
+          client: MockClient((_) async => jsonRes({'metas': []})),
+        ),
+      );
+      await state.hydrate();
+      state.addMusicPlugin(plugin);
+      expect(state.musicPlugins.first.id, plugin.id);
+      state.removeMusicPlugin(plugin.id);
+      expect(state.musicPlugins.any((x) => x.id == plugin.id), isFalse);
+      state.dispose();
+    });
+
     test('backup export/import round-trip', () {
       final state = AppState();
       state.addBookSources([
