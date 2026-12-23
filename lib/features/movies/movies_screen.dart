@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import '../../core/catalog_organizer.dart';
 import '../../core/models/media_models.dart';
 import '../../core/responsive.dart';
 import '../../core/services/app_state.dart';
@@ -29,6 +30,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
   String _selectedCategory = '全部';
   final List<String> _categories = const ['全部', '电影', '剧集'];
   String? _selectedGenre;
+  String? _selectedSource;
   final TextEditingController _searchCtrl = TextEditingController();
   String _searchText = '';
   List<MediaTitle>? _searchResults;
@@ -103,23 +105,26 @@ class _MoviesScreenState extends State<MoviesScreen> {
     });
   }
 
-  List<String> get _genreTags {
-    final counts = <String, int>{};
-    for (final m in _searchResults ?? widget.state.mediaCatalog) {
-      for (final g in m.genres) {
-        final tag = g.trim();
-        if (tag.isNotEmpty) counts[tag] = (counts[tag] ?? 0) + 1;
-      }
-    }
-    final tags = counts.keys.toList()
-      ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
-    return tags.take(14).toList();
-  }
+  List<String> get _genreTags => CatalogOrganizer.genreTags(
+    _searchResults ?? widget.state.mediaCatalog,
+  );
+
+  List<String> get _sourceTags =>
+      CatalogOrganizer.sources(widget.state.mediaCatalog);
+
+  bool get _isFiltering =>
+      _searchResults != null ||
+      _selectedCategory != '全部' ||
+      _selectedGenre != null ||
+      _selectedSource != null;
 
   List<MediaTitle> get _filteredCatalog {
     var all = _searchResults ?? widget.state.mediaCatalog;
     if (_selectedGenre != null) {
       all = all.where((m) => m.genres.contains(_selectedGenre)).toList();
+    }
+    if (_selectedSource != null) {
+      all = all.where((m) => m.sourceAddon == _selectedSource).toList();
     }
     if (_selectedCategory == '全部') return all;
     return all.where((m) {
@@ -155,7 +160,9 @@ class _MoviesScreenState extends State<MoviesScreen> {
   @override
   Widget build(BuildContext context) {
     final items = _filteredCatalog;
-    final hero = items.isNotEmpty ? items.first : null;
+    final hero = _isFiltering
+        ? (items.isNotEmpty ? items.first : null)
+        : CatalogOrganizer.heroPick(widget.state.mediaCatalog);
     final historyIds = widget.state.history
         .where((h) => h.section == AppSection.movies)
         .map((h) => h.id)
@@ -306,7 +313,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                         final tag = _genreTags[idx];
                         final selected = tag == _selectedGenre;
                         return ChoiceChip(
-                          label: Text(tag),
+                          label: Text(CatalogOrganizer.genreLabel(tag)),
                           selected: selected,
                           selectedColor: AppPalette.netflixRed,
                           labelStyle: TextStyle(
@@ -318,6 +325,36 @@ class _MoviesScreenState extends State<MoviesScreen> {
                           ),
                           onSelected: (_) => setState(
                             () => _selectedGenre = selected ? null : tag,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                if (_sourceTags.length > 1)
+                  SizedBox(
+                    height: 40,
+                    child: ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _sourceTags.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (_, idx) {
+                        final source = _sourceTags[idx];
+                        final selected = source == _selectedSource;
+                        return ChoiceChip(
+                          avatar: const Icon(Icons.extension_rounded, size: 14),
+                          label: Text(source),
+                          selected: selected,
+                          selectedColor: AppPalette.iptvAccent,
+                          labelStyle: TextStyle(
+                            color: selected ? Colors.black : null,
+                            fontWeight: selected
+                                ? FontWeight.w800
+                                : FontWeight.w500,
+                            fontSize: 12.5,
+                          ),
+                          onSelected: (_) => setState(
+                            () => _selectedSource = selected ? null : source,
                           ),
                         );
                       },
@@ -525,29 +562,70 @@ class _MoviesScreenState extends State<MoviesScreen> {
                   const SizedBox(height: 24),
                 ],
 
-                // Top 10 Row (Netflix Iconic Ranked Strip)
-                if (widget.state.mediaCatalog.isNotEmpty) ...[
-                _sectionHeader('热门片库', '来自已启用插件的 catalog'),
-                SizedBox(
-                  height: 185,
-                  child: ListView.separated(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    scrollDirection: Axis.horizontal,
-                    itemCount: widget.state.mediaCatalog.length > 10
-                        ? 10
-                        : widget.state.mediaCatalog.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 10),
-                    itemBuilder: (_, i) {
-                      final m = widget.state.mediaCatalog[i];
-                      return _buildTopTenCard(m, i + 1);
-                    },
+                // Organized rows (only when not filtering/searching):
+                // rating-ranked Top 10, movies and series in separate
+                // rows, then one row per addon source. Any category /
+                // genre / source selection switches to a single
+                // filtered grid below so the filter truly applies.
+                if (!_isFiltering &&
+                    widget.state.mediaCatalog.isNotEmpty) ...[
+                  if (CatalogOrganizer.topRated(
+                    widget.state.mediaCatalog,
+                  ).isNotEmpty) ...[
+                    _sectionHeader('热门排行', '按 IMDb 评分排序 · Top 10'),
+                    SizedBox(
+                      height: 185,
+                      child: ListView.separated(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        scrollDirection: Axis.horizontal,
+                        itemCount: CatalogOrganizer.topRated(
+                          widget.state.mediaCatalog,
+                        ).length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 10),
+                        itemBuilder: (_, i) => _buildTopTenCard(
+                          CatalogOrganizer.topRated(
+                            widget.state.mediaCatalog,
+                          )[i],
+                          i + 1,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                  ],
+                  ..._catalogRow(
+                    '电影',
+                    CatalogOrganizer.byType(widget.state.mediaCatalog, 'movie'),
                   ),
-                ),
-                const SizedBox(height: 24),
+                  ..._catalogRow(
+                    '剧集',
+                    CatalogOrganizer.byType(
+                      widget.state.mediaCatalog,
+                      'series',
+                    ),
+                  ),
+                  if (_sourceTags.length > 1)
+                    for (final group in CatalogOrganizer.bySource(
+                      widget.state.mediaCatalog,
+                    ))
+                      ..._catalogRow(
+                        group.source,
+                        group.items,
+                        subtitle: '来自 ${group.source} 的片库',
+                      ),
                 ],
-                // Grid Rail header; the grid itself is a lazy SliverGrid
-                // below so 100 posters are not all built up front.
-                _sectionHeader(_searchResults != null ? '搜索结果' : '片库', '${items.length} 部影片'),
+                _sectionHeader(
+                  _searchResults != null
+                      ? '搜索结果'
+                      : _isFiltering
+                          ? [
+                              if (_selectedCategory != '全部') _selectedCategory,
+                              if (_selectedGenre != null)
+                                CatalogOrganizer.genreLabel(_selectedGenre!),
+                              if (_selectedSource != null) _selectedSource!,
+                            ].join(' · ')
+                          : '全部片库',
+                  '${items.length} 部影片',
+                ),
               ],
             ),
           ),
@@ -562,34 +640,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                 crossAxisSpacing: 10,
                 childAspectRatio: 0.68,
               ),
-              itemBuilder: (_, i) {
-                      final m = items[i];
-                      return GestureDetector(
-                        onTap: () => _openDetail(m),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            ProceduralArtwork(
-                              title: m.title,
-                              subtitle: '${m.year} · ★ ${m.rating}',
-                              paletteStart: m.paletteStart,
-                              paletteEnd: m.paletteEnd,
-                              accentHex: m.accentHex,
-                              imageUrl: m.posterUrl,
-                            ),
-                            Positioned(
-                              top: 6,
-                              right: 6,
-                              child: QualityBadge(
-                                label: m.isSeries ? '剧集' : '电影',
-                                color: AppPalette.netflixRed,
-                                filled: true,
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-              },
+              itemBuilder: (_, i) => _buildPosterCard(items[i]),
             ),
           ),
           SliverToBoxAdapter(
@@ -867,6 +918,57 @@ class _MoviesScreenState extends State<MoviesScreen> {
         ),
       ),
     );
+  }
+
+  Widget _buildPosterCard(MediaTitle m) {
+    return GestureDetector(
+      onTap: () => _openDetail(m),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ProceduralArtwork(
+            title: m.title,
+            subtitle: '${m.year} · ★ ${m.rating}',
+            paletteStart: m.paletteStart,
+            paletteEnd: m.paletteEnd,
+            accentHex: m.accentHex,
+            imageUrl: m.posterUrl,
+          ),
+          Positioned(
+            top: 6,
+            right: 6,
+            child: QualityBadge(
+              label: m.isSeries ? '剧集' : '电影',
+              color: AppPalette.netflixRed,
+              filled: true,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _catalogRow(
+    String title,
+    List<MediaTitle> rowItems, {
+    String? subtitle,
+  }) {
+    if (rowItems.isEmpty) return const [];
+    return [
+      _sectionHeader(title, subtitle ?? '${rowItems.length} 部'),
+      SizedBox(
+        height: 176,
+        child: ListView.separated(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          scrollDirection: Axis.horizontal,
+          itemCount: rowItems.length > 30 ? 30 : rowItems.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 10),
+          itemBuilder: (_, i) =>
+              SizedBox(width: 120, child: _buildPosterCard(rowItems[i])),
+        ),
+      ),
+      const SizedBox(height: 24),
+    ];
   }
 
   Widget _buildTopTenCard(MediaTitle m, int rank) {

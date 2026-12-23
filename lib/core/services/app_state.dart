@@ -9,6 +9,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/app_defaults.dart';
 import '../models/media_models.dart';
+import '../catalog_organizer.dart';
 import 'book_source_service.dart';
 import 'iptv_service.dart';
 import 'music_download_service.dart';
@@ -1303,28 +1304,32 @@ class AppState extends ChangeNotifier {
         mediaCatalog = [];
         return;
       }
-      // All addon x type catalogs in parallel (was serial: movie then
-      // series then next addon), each capped at 8s so one slow addon
-      // cannot hold the whole home page. Results render progressively
-      // as each catalog lands.
-      final merged = <String, MediaTitle>{};
+      // All addon x type catalogs in parallel, each capped at 8s so
+      // one slow addon cannot hold the whole home page. Results render
+      // progressively, but merging is deterministic: catalogs are
+      // folded in addon/type order (not arrival order) and duplicates
+      // (same IMDb id across addons) merge into the richer copy, so
+      // the home page layout is stable between loads.
+      final slots = <int, List<MediaTitle>>{};
       Object? lastError;
       final tasks = <Future<void>>[];
+      var slotIndex = 0;
+      List<MediaTitle> mergedSoFar() => CatalogOrganizer.dedupe([
+        for (var i = 0; i < slotIndex; i++) ...?slots[i],
+      ]);
       for (final addon in catalogAddons) {
         for (final type in const ['movie', 'series']) {
           if (!addon.types.contains(type)) continue;
+          final slot = slotIndex++;
           tasks.add(() async {
             try {
-              final items = await stremioService.fetchCatalog(
+              slots[slot] = await stremioService.fetchCatalog(
                 addon,
                 type: type,
                 timeout: const Duration(seconds: 8),
               );
-              for (final m in items) {
-                merged.putIfAbsent('${m.type}:${m.id}', () => m);
-              }
-              if (!_disposed && merged.isNotEmpty) {
-                mediaCatalog = merged.values.toList();
+              if (!_disposed && slots.isNotEmpty) {
+                mediaCatalog = mergedSoFar();
                 notifyListeners();
               }
             } catch (e) {
@@ -1334,8 +1339,9 @@ class AppState extends ChangeNotifier {
         }
       }
       await Future.wait(tasks);
+      final merged = mergedSoFar();
       if (merged.isNotEmpty) {
-        mediaCatalog = merged.values.toList();
+        mediaCatalog = merged;
         unawaited(_persist());
       } else if (mediaCatalog.isEmpty && lastError != null) {
         catalogError = '片库加载失败：$lastError';
@@ -1367,16 +1373,18 @@ class AppState extends ChangeNotifier {
       onPartial?.call(cached.results);
       return MovieSearchOutcome(cached.results, fromCache: true);
     }
-    final merged = <String, MediaTitle>{};
+    final collected = <MediaTitle>[];
     // Instant first paint from the already-loaded home catalog.
     final lower = q.toLowerCase();
     for (final m in mediaCatalog) {
       if (m.title.toLowerCase().contains(lower) ||
           m.originalTitle.toLowerCase().contains(lower)) {
-        merged['${m.type}:${m.id}'] = m;
+        collected.add(m);
       }
     }
-    if (merged.isNotEmpty) onPartial?.call(merged.values.toList());
+    if (collected.isNotEmpty) {
+      onPartial?.call(CatalogOrganizer.dedupe(collected));
+    }
     Object? lastError;
     var pending = 0;
     final tasks = <Future<void>>[];
@@ -1394,13 +1402,10 @@ class AppState extends ChangeNotifier {
               search: q,
               timeout: const Duration(seconds: 6),
             );
-            var changed = false;
-            for (final m in items) {
-              if (merged.putIfAbsent('${m.type}:${m.id}', () => m) == m) {
-                changed = true;
-              }
+            if (items.isNotEmpty) {
+              collected.addAll(items);
+              onPartial?.call(CatalogOrganizer.dedupe(collected));
             }
-            if (changed) onPartial?.call(merged.values.toList());
           } catch (e) {
             lastError = e;
           } finally {
@@ -1410,9 +1415,10 @@ class AppState extends ChangeNotifier {
       }
     }
     if (tasks.isEmpty) {
+      final local = CatalogOrganizer.dedupe(collected);
       return MovieSearchOutcome(
-        merged.values.toList(),
-        error: merged.isEmpty ? '没有启用的片库插件，请在插件中心添加' : null,
+        local,
+        error: local.isEmpty ? '没有启用的片库插件，请在插件中心添加' : null,
       );
     }
     var timedOut = false;
@@ -1421,7 +1427,7 @@ class AppState extends ChangeNotifier {
     } on TimeoutException {
       timedOut = pending > 0;
     }
-    final results = merged.values.toList();
+    final results = CatalogOrganizer.dedupe(collected);
     if (results.isNotEmpty) {
       _movieSearchCache[q.toLowerCase()] = (
         at: DateTime.now(),

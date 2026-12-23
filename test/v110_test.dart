@@ -85,7 +85,7 @@ void main() {
       final json = state.exportBackupJson();
       expect(json.contains('\n'), isFalse);
       final map = jsonDecode(json) as Map<String, dynamic>;
-      expect(map['version'], '1.1.0');
+      expect(map['version'], '1.2.0');
       expect(json.contains('正文正文正文'), isFalse);
       expect(json.contains('节目'), isFalse);
       final full = state.exportBackupJson(
@@ -133,7 +133,7 @@ void main() {
       final data = await state.previewBackupJson(
         jsonEncode({
           'app': 'OmniVerse',
-          'version': '1.1.0',
+          'version': '1.2.0',
           'playlists': [],
           'books': [],
           'likedTrackIds': ['kuwo:9'],
@@ -153,7 +153,7 @@ void main() {
         state.previewBackupJson(
           jsonEncode({
             'app': 'OmniVerse',
-            'version': '1.1.0',
+            'version': '1.2.0',
             'stremioAddons': [
               {
                 'id': 'x.addon',
@@ -192,7 +192,7 @@ void main() {
       final data = await state.previewBackupJson(
         jsonEncode({
           'app': 'OmniVerse',
-          'version': '1.1.0',
+          'version': '1.2.0',
           'iptvChannels': [
             {
               'id': 'ch_demo',
@@ -228,7 +228,7 @@ void main() {
       final data = await state.previewBackupJson(
         jsonEncode({
           'app': 'OmniVerse',
-          'version': '1.1.0',
+          'version': '1.2.0',
           'subtitleProviders': [
             {
               'id': 'opensubtitles_v3',

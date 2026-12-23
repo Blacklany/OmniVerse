@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:omniverse/core/catalog_organizer.dart';
 import 'package:omniverse/core/models/media_models.dart';
 import 'package:omniverse/core/services/app_state.dart';
 import 'package:omniverse/core/services/js_spider_prelude.dart';
@@ -327,8 +328,8 @@ void main() {
         client: MockClient((_) async => http.Response('', 404)),
         runner: (s, t) async => '{}',
       );
-      expect(
-        () => svc.categories(site(baseUrl: '')),
+      await expectLater(
+        svc.categories(site(baseUrl: '')),
         throwsA(
           predicate(
             (e) => '$e'.contains('相对路径') && '$e'.contains('重新导入'),
@@ -354,10 +355,104 @@ void main() {
         runner: (s, t) async =>
             jsonEncode({'ok': false, 'error': 'Cannot read properties'}),
       );
-      expect(
-        () => svc.categories(site()),
+      await expectLater(
+        svc.categories(site()),
         throwsA(predicate((e) => '$e'.contains('执行失败'))),
       );
+    });
+  });
+
+  group('catalog organizer', () {
+    MediaTitle title({
+      String id = 'tt1234567',
+      String type = 'movie',
+      double rating = 0,
+      String source = 'Cinemeta',
+      String? poster,
+      String description = '',
+      List<String> genres = const [],
+      int year = 2024,
+    }) => MediaTitle(
+      id: id,
+      title: '片$id',
+      originalTitle: '',
+      type: type,
+      year: year,
+      rating: rating,
+      durationLabel: '',
+      genres: genres,
+      description: description,
+      paletteStart: 0,
+      paletteEnd: 0,
+      accentHex: 0,
+      posterUrl: poster,
+      isSeries: type == 'series',
+      sourceAddon: source,
+    );
+
+    test('dedupe by IMDb id keeps richer copy and unions genres', () {
+      final poor = title(genres: ['Drama']);
+      final rich = title(
+        id: 'tt1234567:1',
+        source: 'Other',
+        poster: 'https://img.test/p.jpg',
+        description: '简介',
+        genres: ['Action'],
+        rating: 8.5,
+      );
+      final out = CatalogOrganizer.dedupe([poor, rich]);
+      expect(out.length, 1);
+      expect(out.single.posterUrl, 'https://img.test/p.jpg');
+      expect(out.single.rating, 8.5);
+      expect(out.single.genres, containsAll(['Action', 'Drama']));
+    });
+
+    test('dedupe preserves order and separates movie/series rows', () {
+      final items = CatalogOrganizer.dedupe([
+        title(id: 'tt0000001'),
+        title(id: 'tt0000002', type: 'series'),
+        title(id: 'tt0000003'),
+      ]);
+      expect(CatalogOrganizer.byType(items, 'movie').length, 2);
+      expect(CatalogOrganizer.byType(items, 'series').length, 1);
+    });
+
+    test('topRated ranks by rating, drops unrated', () {
+      final items = [
+        title(id: 'tt0000001', rating: 7),
+        title(id: 'tt0000002'),
+        title(id: 'tt0000003', rating: 9.1),
+      ];
+      final top = CatalogOrganizer.topRated(items);
+      expect(top.map((m) => m.id), ['tt0000003', 'tt0000001']);
+    });
+
+    test('genre tags by frequency with Chinese labels', () {
+      final items = [
+        title(id: 'tt0000001', genres: ['Action', 'Drama']),
+        title(id: 'tt0000002', genres: ['Action']),
+      ];
+      expect(CatalogOrganizer.genreTags(items).first, 'Action');
+      expect(CatalogOrganizer.genreLabel('Action'), '动作');
+      expect(CatalogOrganizer.genreLabel('未知'), '未知');
+    });
+
+    test('source groups need enough items', () {
+      final items = [
+        for (var i = 0; i < 7; i++) title(id: 'tt100000$i', source: 'A'),
+        title(id: 'tt2000001', source: 'B'),
+      ];
+      final groups = CatalogOrganizer.bySource(items);
+      expect(groups.single.source, 'A');
+      expect(CatalogOrganizer.sources(items), ['A', 'B']);
+    });
+
+    test('hero pick prefers rated title with artwork', () {
+      final items = [
+        title(id: 'tt0000001', rating: 9.9),
+        title(id: 'tt0000002', rating: 8, poster: 'https://img.test/x.jpg'),
+      ];
+      expect(CatalogOrganizer.heroPick(items)!.id, 'tt0000002');
     });
   });
 }
