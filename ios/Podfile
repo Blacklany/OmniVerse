@@ -51,7 +51,7 @@ post_install do |installer|
       target.build_configurations.each do |config|
         flags = config.build_settings['OTHER_LDFLAGS'] || ['$(inherited)']
         flags = [flags] if flags.is_a?(String)
-        force = '-force_load "$(PODS_ROOT)/libtorrent_flutter/liblibtorrent_flutter.a"'
+        force = '-force_load "$(PODS_ROOT)/libtorrent_flutter/ios/liblibtorrent_flutter.a"'
         flags << force unless flags.include?(force)
         config.build_settings['OTHER_LDFLAGS'] = flags
       end
