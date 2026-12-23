@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:material_ui/material_ui.dart';
 import '../core/models/media_models.dart';
 import '../core/services/app_state.dart';
@@ -127,6 +126,7 @@ class ProceduralArtwork extends StatelessWidget {
           ? Image.network(
               imageUrl!,
               fit: BoxFit.cover,
+              cacheWidth: 360,
               errorBuilder: (_, _, _) => fallback,
             )
           : fallback,
@@ -171,150 +171,6 @@ class QualityBadge extends StatelessWidget {
   }
 }
 
-
-/// Liquid-glass surface simulated in Flutter (BackdropFilter blur +
-/// translucent gradient + specular edge highlight), in the spirit of
-/// iOS 26 Liquid Glass — not the system material. Use sparingly on
-/// floating chrome (nav capsule, mini player, app bars, sheets);
-/// never per list item, for performance.
-class LiquidGlass extends StatelessWidget {
-  const LiquidGlass({
-    super.key,
-    required this.child,
-    this.borderRadius = 24,
-    this.blur = 24,
-    this.tint = const Color(0xFF14141C),
-    this.tintAlpha = 0.55,
-    this.padding,
-  });
-
-  final Widget child;
-  final double borderRadius;
-  final double blur;
-  final Color tint;
-  final double tintAlpha;
-  final EdgeInsetsGeometry? padding;
-
-  @override
-  Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(borderRadius);
-    return ClipRRect(
-      borderRadius: radius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Colors.white.withValues(alpha: 0.16),
-                tint.withValues(alpha: tintAlpha),
-                tint.withValues(alpha: tintAlpha + 0.18),
-              ],
-              stops: const [0, 0.45, 1],
-            ),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.22),
-              width: 0.8,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.35),
-                blurRadius: 24,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: Stack(
-            children: [
-              // Specular top highlight, the liquid-glass tell.
-              Positioned(
-                left: borderRadius * 0.6,
-                right: borderRadius * 0.6,
-                top: 0,
-                height: 1,
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        Colors.white.withValues(alpha: 0),
-                        Colors.white.withValues(alpha: 0.55),
-                        Colors.white.withValues(alpha: 0),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              child,
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Glass background for pinned SliverAppBars: content scrolls under it
-/// and its colors bleed through the blur.
-class GlassAppBarBackground extends StatelessWidget {
-  const GlassAppBarBackground({super.key, this.tint = const Color(0xFF0A0A0C)});
-
-  final Color tint;
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-        child: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Colors.white.withValues(alpha: 0.10),
-                tint.withValues(alpha: 0.55),
-              ],
-            ),
-            border: Border(
-              bottom: BorderSide(
-                color: Colors.white.withValues(alpha: 0.14),
-                width: 0.8,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class GlassPill extends StatelessWidget {
-  const GlassPill({
-    super.key,
-    required this.child,
-    this.padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-    this.borderRadius = 999,
-  });
-
-  final Widget child;
-  final EdgeInsetsGeometry padding;
-  final double borderRadius;
-
-  @override
-  Widget build(BuildContext context) {
-    return LiquidGlass(
-      borderRadius: borderRadius,
-      blur: 18,
-      tintAlpha: 0.35,
-      padding: padding,
-      child: child,
-    );
-  }
-}
 
 /// Floating mini-player bar. The music bar only shows inside the music
 /// section and the audiobook bar only inside novels — playback keeps
@@ -411,11 +267,14 @@ class GlobalMiniPlayer extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-        child: LiquidGlass(
-          borderRadius: 22,
-          blur: 26,
-          tintAlpha: 0.5,
+        margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1D1D24),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
           child: SizedBox(
             height: 58,
               child: Stack(

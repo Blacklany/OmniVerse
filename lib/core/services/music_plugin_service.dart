@@ -88,20 +88,51 @@ class MusicPluginService {
     // modules under category:* keys. Recognized and imported for
     // management; the JS execution engine is a later phase, so these
     // are labelled honestly instead of failing with a manifest error.
-    final lowerUrl = url.toLowerCase();
-    if (lowerUrl.endsWith('.8spine') ||
-        lowerUrl.endsWith('.js') ||
-        lowerUrl.endsWith('/index.json') ||
-        lowerUrl.endsWith('/source.json')) {
-      final res = await _client.get(Uri.parse(url)).timeout(_timeout);
+    // Detect by path so query strings / fragments / trailing slashes
+    // in pasted links still work; a bare module-source root
+    // (https://8spine-modules.pages.dev/) resolves to its index.json.
+    var fetchUrl = url;
+    var path = Uri.parse(url).path.toLowerCase();
+    if (path.isEmpty || path == '/') {
+      fetchUrl = '${url.replaceAll(RegExp(r'/+$'), '')}/index.json';
+      path = '/index.json';
+    }
+    final isSpine = path.endsWith('.8spine') ||
+        path.endsWith('.js') ||
+        path.endsWith('/index.json') ||
+        path.endsWith('/source.json');
+    if (isSpine) {
+      http.Response? res;
+      Object? lastError;
+      for (var attempt = 0; attempt < 2 && res == null; attempt++) {
+        try {
+          res = await _client.get(
+            Uri.parse(fetchUrl),
+            headers: const {
+              'User-Agent':
+                  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15',
+            },
+          ).timeout(const Duration(seconds: 20));
+        } catch (e) {
+          lastError = e;
+        }
+      }
+      if (res == null) {
+        throw Exception(
+          '连不上 8SPINE 模块服务器（已重试一次）：$lastError。'
+          '请检查网络/代理后重试，链接本身格式没问题',
+        );
+      }
       if (res.statusCode < 200 || res.statusCode >= 300) {
-        throw Exception('HTTP ${res.statusCode}：无法读取 8SPINE 模块');
+        throw Exception(
+          'HTTP ${res.statusCode}：读不到这个 8SPINE 模块，请确认链接完整',
+        );
       }
       final body = utf8.decode(res.bodyBytes, allowMalformed: true);
       final fileName = Uri.parse(url).pathSegments.isEmpty
           ? 'module'
           : Uri.parse(url).pathSegments.last;
-      if (lowerUrl.endsWith('.8spine')) {
+      if (path.endsWith('.8spine')) {
         final encoded = body.trimLeft().startsWith('8SM1.');
         return MusicPlugin(
           id: 'spine8_${url.hashCode}',
@@ -110,14 +141,14 @@ class MusicPluginService {
           url: url,
           format: MusicPluginFormat.spine8,
           description: encoded
-              ? '8SPINE 加密模块（8SM1 私有编码）已识别导入。解码与 JS 执行引擎待下一期，当前还不能用它搜歌，播放请用内置酷我/网易云。'
-              : '8SPINE 模块已识别导入。JS 执行引擎待下一期，当前还不能用它搜歌。',
+              ? '已添加。8SM1 加密模块的解码引擎待支持（公开渠道无解码算法），当前还不能用它搜歌，播放请用内置酷我/网易云。'
+              : '已添加。JS 执行引擎待支持，当前还不能用它搜歌。',
           resources: const ['metadata'],
-          enabled: false,
+          enabled: true,
           healthy: true,
         );
       }
-      if (lowerUrl.endsWith('.js')) {
+      if (path.endsWith('.js')) {
         return MusicPlugin(
           id: 'spine8_${url.hashCode}',
           name: fileName.replaceAll('.js', ''),
@@ -125,9 +156,9 @@ class MusicPluginService {
           url: url,
           format: MusicPluginFormat.spine8,
           description:
-              '8SPINE JS 模块已识别导入。JS 执行引擎待下一期，当前还不能用它搜歌，播放请用内置酷我/网易云。',
+              '已添加。JS 执行引擎待支持，当前还不能用它搜歌，播放请用内置酷我/网易云。',
           resources: const ['metadata'],
-          enabled: false,
+          enabled: true,
           healthy: true,
         );
       }
@@ -166,9 +197,9 @@ class MusicPluginService {
         url: url,
         format: MusicPluginFormat.spine8,
         description:
-            '包含：$names 等。模块为 JS/8SM1 编码，执行引擎待下一期，当前还不能用它们搜歌，播放请用内置酷我/网易云。',
+            '已添加。包含：$names 等。模块为 JS/8SM1 编码，解码/执行引擎待支持，当前还不能用它们搜歌，播放请用内置酷我/网易云。',
         resources: const ['metadata'],
-        enabled: false,
+        enabled: true,
         healthy: true,
       );
     }

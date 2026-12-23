@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:material_ui/material_ui.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
@@ -56,14 +55,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                   : [Color(track.paletteStart), tokens.background],
             ),
           ),
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(
-                sigmaX: style == MusicUiStyle.appleMusic ? 30 : 0,
-                sigmaY: style == MusicUiStyle.appleMusic ? 30 : 0,
-              ),
-              child: SafeArea(
+          child: SafeArea(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(24, 10, 24, 20),
                   child: Column(
@@ -315,7 +307,10 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                           IconButton(
                             onPressed: widget.state.toggleMusicRepeat,
                             icon: Icon(
-                              Icons.repeat_rounded,
+                              widget.state.musicRepeatMode ==
+                                      MusicRepeatMode.one
+                                  ? Icons.repeat_one_rounded
+                                  : Icons.repeat_rounded,
                               color: widget.state.musicRepeat
                                   ? tokens.accent
                                   : Colors.white54,
@@ -370,8 +365,6 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                     ],
                   ),
                 ),
-              ),
-            ),
           ),
         );
       },

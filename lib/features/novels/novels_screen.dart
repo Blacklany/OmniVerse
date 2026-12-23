@@ -123,8 +123,35 @@ class _NovelsScreenState extends State<NovelsScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xE614141C),
+      backgroundColor: const Color(0xFF14141C),
       builder: (_) => BookSourcesSheet(state: widget.state),
+    );
+  }
+
+  Future<void> _confirmRemoveBook(BookItem book) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('从书架删除'),
+        content: Text('删除《${book.title}》？阅读进度会一并清除，书源不受影响。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    widget.state.removeBookFromShelf(book.id);
+    setState(() {});
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('已删除《${book.title}》')),
     );
   }
 
@@ -478,8 +505,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
         slivers: [
           SliverAppBar(
             pinned: true,
-            backgroundColor: Colors.transparent,
-            flexibleSpace: const GlassAppBarBackground(tint: Color(0xFF0E0D11)),
+            backgroundColor: const Color(0xFF0E0D11),
             title: Row(
               children: [
                 const Text(
@@ -508,7 +534,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 175),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 150),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -703,7 +729,9 @@ class _NovelsScreenState extends State<NovelsScreen> {
                       ),
                     ),
                   ...widget.state.books.map(
-                    (book) => Container(
+                    (book) => GestureDetector(
+                      onLongPress: () => _confirmRemoveBook(book),
+                      child: Container(
                       margin: const EdgeInsets.only(bottom: 14),
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
@@ -752,6 +780,17 @@ class _NovelsScreenState extends State<NovelsScreen> {
                                     QualityBadge(
                                       label: book.status,
                                       color: const Color(0xFFF59E0B),
+                                    ),
+                                    IconButton(
+                                      tooltip: '从书架删除',
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () =>
+                                          _confirmRemoveBook(book),
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 19,
+                                        color: Colors.white54,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -834,6 +873,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
                             ),
                           ),
                         ],
+                      ),
                       ),
                     ),
                   ),

@@ -329,6 +329,50 @@ class MediaTitle {
     episodes: episodes ?? this.episodes,
     sourceAddon: sourceAddon,
   );
+
+  /// Catalog cache (home page shows last result instantly, refreshes
+  /// in the background). Streams/episodes are re-fetched on demand.
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'originalTitle': originalTitle,
+    'type': type,
+    'year': year,
+    'rating': rating,
+    'durationLabel': durationLabel,
+    'genres': genres,
+    'description': description,
+    'paletteStart': paletteStart,
+    'paletteEnd': paletteEnd,
+    'accentHex': accentHex,
+    'posterUrl': posterUrl,
+    'backdropUrl': backdropUrl,
+    'maturityRating': maturityRating,
+    'progress': progress,
+    'isSeries': isSeries,
+    'sourceAddon': sourceAddon,
+  };
+
+  factory MediaTitle.fromJson(Map<String, dynamic> j) => MediaTitle(
+    id: j['id']?.toString() ?? '',
+    title: j['title']?.toString() ?? '未命名影片',
+    originalTitle: j['originalTitle']?.toString() ?? '',
+    type: j['type']?.toString() ?? 'movie',
+    year: (j['year'] as num?)?.toInt() ?? 0,
+    rating: (j['rating'] as num?)?.toDouble() ?? 0,
+    durationLabel: j['durationLabel']?.toString() ?? '',
+    genres: (j['genres'] as List?)?.map((e) => e.toString()).toList() ?? const [],
+    description: j['description']?.toString() ?? '',
+    paletteStart: (j['paletteStart'] as num?)?.toInt() ?? 0xFF1F2937,
+    paletteEnd: (j['paletteEnd'] as num?)?.toInt() ?? 0xFF09090B,
+    accentHex: (j['accentHex'] as num?)?.toInt() ?? 0xFFE50914,
+    posterUrl: j['posterUrl']?.toString(),
+    backdropUrl: j['backdropUrl']?.toString(),
+    maturityRating: j['maturityRating']?.toString() ?? 'PG-13',
+    progress: (j['progress'] as num?)?.toDouble() ?? 0,
+    isSeries: j['isSeries'] == true,
+    sourceAddon: j['sourceAddon']?.toString() ?? 'Cinemeta',
+  );
 }
 
 // ============================================================================

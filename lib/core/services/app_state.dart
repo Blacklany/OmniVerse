@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:audio_session/audio_session.dart';
@@ -163,6 +164,8 @@ class SeedMigration {
       .toList();
 }
 
+enum MusicRepeatMode { off, all, one }
+
 class AppState extends ChangeNotifier {
   AppState({
     BuiltinMusicService? musicService,
@@ -254,7 +257,14 @@ class AppState extends ChangeNotifier {
   Duration musicPosition = Duration.zero;
   Duration musicDuration = Duration.zero;
   bool musicShuffle = false;
-  bool musicRepeat = false;
+  MusicRepeatMode musicRepeatMode = MusicRepeatMode.all;
+  bool get musicRepeat => musicRepeatMode != MusicRepeatMode.off;
+  /// Index of the playing track inside [tracks]. Tracked separately
+  /// because source fallback swaps activeTrack for a different-id
+  /// track; looking the queue up by id then failed and auto-next
+  /// restarted from the first song (or appeared to do nothing).
+  int queueIndex = -1;
+  int _completedGeneration = -1;
   double musicSpeed = 1.0;
   List<MusicLyricLine> currentLyrics = const [];
 
@@ -403,17 +413,27 @@ class AppState extends ChangeNotifier {
       movieWatchlist
         ..clear()
         ..addAll(prefs.getStringList('movie_watchlist') ?? const []);
+      // Last catalog from cache: home page renders instantly, the
+      // network refresh below replaces it in the background.
+      mediaCatalog = _decodeList(
+        prefs.getString('movie_catalog_cache'),
+        MediaTitle.fromJson,
+      ).where((m) => m.id.isNotEmpty).toList();
       totalMusicMinutes = prefs.getInt('stat_music_minutes') ?? 0;
       totalVideoHours = prefs.getInt('stat_video_hours') ?? 0;
       totalChaptersRead = prefs.getInt('stat_chapters') ?? 0;
       await prefs.setInt('data_version', 2);
-      await _persist();
     } catch (_) {}
 
-    availableVoices = await ttsService.fetchVoices();
     if (_disposed) return;
     notifyListeners();
-    unawaited(loadMovieCatalog());
+    // Background refresh; cached catalog (if any) is already on screen.
+    unawaited(loadMovieCatalog(force: true));
+    unawaited(_persist());
+    unawaited(() async {
+      availableVoices = await ttsService.fetchVoices();
+      if (!_disposed) notifyListeners();
+    }());
   }
 
   Future<void> _persist() async {
@@ -474,6 +494,12 @@ class AppState extends ChangeNotifier {
         'history',
         jsonEncode(history.map((e) => e.toJson()).toList()),
       );
+      if (mediaCatalog.isNotEmpty) {
+        await prefs.setString(
+          'movie_catalog_cache',
+          jsonEncode(mediaCatalog.map((e) => e.toJson()).toList()),
+        );
+      }
       await prefs.setStringList('liked_tracks', likedTrackIds.toList());
       await prefs.setStringList('movie_watchlist', movieWatchlist.toList());
       await prefs.setInt('stat_music_minutes', totalMusicMinutes);
@@ -540,23 +566,41 @@ class AppState extends ChangeNotifier {
         mediaCatalog = [];
         return;
       }
+      // All addon x type catalogs in parallel (was serial: movie then
+      // series then next addon), each capped at 8s so one slow addon
+      // cannot hold the whole home page. Results render progressively
+      // as each catalog lands.
       final merged = <String, MediaTitle>{};
       Object? lastError;
+      final tasks = <Future<void>>[];
       for (final addon in catalogAddons) {
         for (final type in const ['movie', 'series']) {
           if (!addon.types.contains(type)) continue;
-          try {
-            final items = await stremioService.fetchCatalog(addon, type: type);
-            for (final m in items) {
-              merged.putIfAbsent('${m.type}:${m.id}', () => m);
+          tasks.add(() async {
+            try {
+              final items = await stremioService.fetchCatalog(
+                addon,
+                type: type,
+                timeout: const Duration(seconds: 8),
+              );
+              for (final m in items) {
+                merged.putIfAbsent('${m.type}:${m.id}', () => m);
+              }
+              if (!_disposed && merged.isNotEmpty) {
+                mediaCatalog = merged.values.toList();
+                notifyListeners();
+              }
+            } catch (e) {
+              lastError = e;
             }
-          } catch (e) {
-            lastError = e;
-          }
+          }());
         }
       }
-      mediaCatalog = merged.values.toList();
-      if (mediaCatalog.isEmpty && lastError != null) {
+      await Future.wait(tasks);
+      if (merged.isNotEmpty) {
+        mediaCatalog = merged.values.toList();
+        unawaited(_persist());
+      } else if (mediaCatalog.isEmpty && lastError != null) {
         catalogError = '片库加载失败：$lastError';
       }
     } finally {
@@ -570,25 +614,30 @@ class AppState extends ChangeNotifier {
     if (q.isEmpty) return const [];
     final merged = <String, MediaTitle>{};
     Object? lastError;
+    final tasks = <Future<void>>[];
     for (final addon in stremioAddons.where(
       (a) => a.enabled && a.resources.contains('catalog'),
     )) {
       for (final type in const ['movie', 'series']) {
         if (!addon.types.contains(type)) continue;
-        try {
-          final items = await stremioService.fetchCatalog(
-            addon,
-            type: type,
-            search: q,
-          );
-          for (final m in items) {
-            merged.putIfAbsent('${m.type}:${m.id}', () => m);
+        tasks.add(() async {
+          try {
+            final items = await stremioService.fetchCatalog(
+              addon,
+              type: type,
+              search: q,
+              timeout: const Duration(seconds: 8),
+            );
+            for (final m in items) {
+              merged.putIfAbsent('${m.type}:${m.id}', () => m);
+            }
+          } catch (e) {
+            lastError = e;
           }
-        } catch (e) {
-          lastError = e;
-        }
+        }());
       }
     }
+    await Future.wait(tasks);
     if (merged.isEmpty && lastError != null) throw Exception('$lastError');
     return merged.values.toList();
   }
@@ -688,7 +737,9 @@ class AppState extends ChangeNotifier {
 
   void addMusicPlugin(MusicPlugin plugin) {
     musicPlugins.removeWhere((p) => p.id == plugin.id || p.url == plugin.url);
-    musicPlugins.add(plugin);
+    // Newly added plugin goes first: appended at the end it looked
+    // like the add had failed (list not scrolled, switch off).
+    musicPlugins.insert(0, plugin);
     _persist();
     notifyListeners();
   }
@@ -789,30 +840,17 @@ class AppState extends ChangeNotifier {
   /// Plays a chart entry: Netease entries directly, other entries via
   /// strict title+artist match on Kuwo/Netease. Returns an error
   /// message when nothing matched, null on success.
-  Future<String?> playChartEntry(ChartEntry entry) async {
-    if (entry.neteaseId != null) {
-      final ok = await playTrack(entry.toNeteaseTrack());
-      return ok ? null : (musicError ?? '播放失败');
-    }
-    List<MusicTrack> candidates;
-    try {
-      candidates = await musicSourceService.searchAll(
-        '${entry.title} ${entry.artist}',
-        kuwoEnabled: kuwoEnabled,
-        neteaseEnabled: neteaseEnabled,
-      );
-    } catch (e) {
-      return '匹配音源失败：$e';
-    }
-    final match = BuiltinMusicService.strictMatch(
-      candidates,
-      entry.title,
-      entry.artist,
-    );
-    if (match == null) {
-      return '酷我/网易云没匹配到《${entry.title}》- ${entry.artist}，换一首试试';
-    }
-    final ok = await playTrack(match, queue: candidates);
+  Future<String?> playChartEntry(
+    ChartEntry entry, {
+    List<ChartEntry>? chartEntries,
+  }) async {
+    // Whole chart becomes the queue so finishing a song auto-advances
+    // to the next chart entry instead of stopping after one track.
+    final queue = (chartEntries ?? [entry])
+        .map((e) => e.toQueueTrack())
+        .toList();
+    final target = entry.toQueueTrack();
+    final ok = await playTrack(target, queue: queue);
     return ok ? null : (musicError ?? '播放失败');
   }
 
@@ -1098,6 +1136,12 @@ class AppState extends ChangeNotifier {
     _audioPlayer = player;
     _posSub = player.positionStream.listen((pos) {
       musicPosition = pos;
+      // Safety net: some streams end without a completed event.
+      if (isMusicPlaying &&
+          musicDuration > const Duration(seconds: 5) &&
+          pos >= musicDuration - const Duration(milliseconds: 250)) {
+        _onTrackCompleted();
+      }
       notifyListeners();
     });
     _durSub = player.durationStream.listen((dur) {
@@ -1109,11 +1153,7 @@ class AppState extends ChangeNotifier {
     _stateSub = player.playerStateStream.listen((state) {
       isMusicPlaying = state.playing;
       if (state.processingState == ProcessingState.completed) {
-        if (musicRepeat && activeTrack != null) {
-          unawaited(playTrack(activeTrack!, queue: tracks));
-        } else {
-          skipNextTrack();
-        }
+        _onTrackCompleted();
       }
       notifyListeners();
     });
@@ -1139,6 +1179,7 @@ class AppState extends ChangeNotifier {
     _fallbackTried = false;
     if (queue != null && queue.isNotEmpty) tracks = List.of(queue);
     if (!tracks.any((t) => t.id == track.id)) tracks = [track, ...tracks];
+    queueIndex = tracks.indexWhere((t) => t.id == track.id);
     activeTrack = track;
     miniPlayerHidden = false;
     musicPosition = Duration.zero;
@@ -1161,7 +1202,42 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     unawaited(_loadLyrics(track, generation));
 
-    final ok = await _playResolved(track, generation);
+    var toPlay = track;
+    if (track.source == 'chart') {
+      // Chart placeholder: strict-match to a real Kuwo/Netease track.
+      try {
+        final candidates = await musicSourceService.searchAll(
+          '${track.title} ${track.artist}',
+          kuwoEnabled: kuwoEnabled,
+          neteaseEnabled: neteaseEnabled,
+        );
+        final match = BuiltinMusicService.strictMatch(
+          candidates,
+          track.title,
+          track.artist,
+        );
+        if (match == null) {
+          if (generation == _playGeneration) {
+            musicError = '酷我/网易云没匹配到《${track.title}》- ${track.artist}';
+            isResolvingTrack = false;
+            notifyListeners();
+          }
+          return false;
+        }
+        toPlay = match;
+        activeTrack = match;
+        musicDuration = Duration(seconds: match.durationSeconds);
+        unawaited(_loadLyrics(match, generation));
+      } catch (e) {
+        if (generation == _playGeneration) {
+          musicError = '匹配音源失败：$e';
+          isResolvingTrack = false;
+          notifyListeners();
+        }
+        return false;
+      }
+    }
+    final ok = await _playResolved(toPlay, generation);
     if (generation == _playGeneration) {
       isResolvingTrack = false;
       notifyListeners();
@@ -1276,27 +1352,86 @@ class AppState extends ChangeNotifier {
   }
 
   void toggleMusicRepeat() {
-    musicRepeat = !musicRepeat;
+    musicRepeatMode = switch (musicRepeatMode) {
+      MusicRepeatMode.all => MusicRepeatMode.one,
+      MusicRepeatMode.one => MusicRepeatMode.off,
+      MusicRepeatMode.off => MusicRepeatMode.all,
+    };
     notifyListeners();
+  }
+
+  /// Pure queue-advance decision, unit-tested. Returns the next
+  /// index or null to stop. Manual skip always wraps; auto-advance
+  /// honours repeat-one / shuffle / repeat-all / stop-at-end.
+  static int? nextQueueIndex({
+    required int length,
+    required int current,
+    required bool shuffle,
+    required MusicRepeatMode repeatMode,
+    required bool manual,
+    Random? random,
+  }) {
+    if (length <= 0) return null;
+    if (length == 1) {
+      return (manual || repeatMode != MusicRepeatMode.off) ? 0 : null;
+    }
+    if (!manual && repeatMode == MusicRepeatMode.one) {
+      return current.clamp(0, length - 1);
+    }
+    if (shuffle) {
+      final rng = random ?? Random();
+      var next = rng.nextInt(length - 1);
+      if (next >= current) next += 1;
+      return next;
+    }
+    if (current + 1 < length) return current + 1;
+    if (manual || repeatMode == MusicRepeatMode.all) return 0;
+    return null;
+  }
+
+  void _onTrackCompleted() {
+    // Completed can fire twice (state + position safety net).
+    if (_completedGeneration == _playGeneration) return;
+    _completedGeneration = _playGeneration;
+    isMusicPlaying = false;
+    if (tracks.isEmpty) return;
+    final current = queueIndex >= 0
+        ? queueIndex
+        : tracks.indexWhere((t) => t.id == activeTrack?.id);
+    final next = nextQueueIndex(
+      length: tracks.length,
+      current: current < 0 ? 0 : current,
+      shuffle: musicShuffle,
+      repeatMode: musicRepeatMode,
+      manual: false,
+    );
+    if (next == null) {
+      musicPosition = Duration.zero;
+      notifyListeners();
+      return;
+    }
+    unawaited(playTrack(tracks[next], queue: tracks));
   }
 
   void skipNextTrack() {
     if (tracks.isEmpty) return;
-    final idx = activeTrack == null
-        ? -1
-        : tracks.indexWhere((t) => t.id == activeTrack!.id);
-    final nextIdx = musicShuffle && tracks.length > 1
-        ? (idx + 2) % tracks.length
-        : (idx + 1) % tracks.length;
-    unawaited(playTrack(tracks[nextIdx], queue: tracks));
+    final current = queueIndex >= 0
+        ? queueIndex
+        : tracks.indexWhere((t) => t.id == activeTrack?.id);
+    final next = nextQueueIndex(
+      length: tracks.length,
+      current: current < 0 ? -1 : current,
+      shuffle: musicShuffle,
+      repeatMode: musicRepeatMode,
+      manual: true,
+    );
+    if (next != null) unawaited(playTrack(tracks[next], queue: tracks));
   }
 
   void skipPreviousTrack() {
     if (tracks.isEmpty) return;
-    final idx = activeTrack == null
-        ? 0
-        : tracks.indexWhere((t) => t.id == activeTrack!.id);
-    final prevIdx = (idx - 1 + tracks.length) % tracks.length;
+    final current = queueIndex >= 0 ? queueIndex : 0;
+    final prevIdx = (current - 1 + tracks.length) % tracks.length;
     unawaited(playTrack(tracks[prevIdx], queue: tracks));
   }
 
@@ -1372,6 +1507,16 @@ class AppState extends ChangeNotifier {
 
   void removeBookFromShelf(String bookId) {
     books.removeWhere((b) => b.id == bookId);
+    // Reading progress lives on the shelf entry; also drop its
+    // history row and stop audiobook playback of the removed book.
+    history.removeWhere(
+      (h) => h.id == bookId && h.section == AppSection.novels,
+    );
+    if (activeListeningBook?.id == bookId) {
+      activeListeningBook = null;
+      isAudiobookPlaying = false;
+      unawaited(ttsService.stop());
+    }
     _persist();
     notifyListeners();
   }

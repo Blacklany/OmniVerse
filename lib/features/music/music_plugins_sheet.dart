@@ -38,7 +38,13 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
       _urlCtrl.clear();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已安装 ${plugin.format.label}：${plugin.name}')),
+        SnackBar(
+          content: Text(
+            plugin.format == MusicPluginFormat.spine8
+                ? '已添加 8SPINE 模块：${plugin.name}（解码引擎待支持，暂不能搜歌）'
+                : '已安装 ${plugin.format.label}：${plugin.name}',
+          ),
+        ),
       );
       setState(() {});
     } catch (e) {
@@ -313,7 +319,9 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
                             Text(
                               p.isBuiltin
                                   ? (p.enabled ? '内置音源 · 已开启' : '内置音源 · 已关闭')
-                                  : (p.healthy ? '在线 · ${p.latencyMs}ms' : '未连接/测速失败'),
+                                  : p.format == MusicPluginFormat.spine8
+                                      ? '已添加 · 解码引擎待支持'
+                                      : (p.healthy ? '在线 · ${p.latencyMs}ms' : '未连接/测速失败'),
                               style: const TextStyle(
                                 fontSize: 11,
                                 color: Colors.white70,

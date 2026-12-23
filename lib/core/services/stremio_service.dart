@@ -88,6 +88,7 @@ class StremioService {
     String type = 'movie',
     String? catalogId,
     String? search,
+    Duration timeout = _timeout,
   }) async {
     final id = _catalogIdFor(addon, type, catalogId);
     final path = (search != null && search.trim().isNotEmpty)
@@ -95,7 +96,7 @@ class StremioService {
         : '/catalog/$type/$id.json';
     final res = await _client
         .get(Uri.parse('${addon.baseUrl}$path'))
-        .timeout(_timeout);
+        .timeout(timeout);
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw Exception('${addon.name} 片库请求失败：HTTP ${res.statusCode}');
     }

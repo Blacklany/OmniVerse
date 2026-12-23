@@ -136,8 +136,7 @@ class _IptvScreenState extends State<IptvScreen> {
         slivers: [
           SliverAppBar(
             pinned: true,
-            backgroundColor: Colors.transparent,
-            flexibleSpace: const GlassAppBarBackground(tint: AppPalette.iptvBg),
+            backgroundColor: AppPalette.iptvBg,
             title: Row(
               children: [
                 const Text(
@@ -335,7 +334,7 @@ class _IptvScreenState extends State<IptvScreen> {
 
                 // Channel Grid / EPG Cards
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 175),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 150),
                   child: Column(
                     children: [
                       if (channels.isEmpty && widget.state.iptvChannels.isNotEmpty)

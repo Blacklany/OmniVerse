@@ -72,7 +72,7 @@ class _OmniVerseShell extends StatelessWidget {
         showModalBottomSheet<void>(
           context: context,
           isScrollControlled: true,
-          backgroundColor: const Color(0xE614141C),
+          backgroundColor: const Color(0xFF14141C),
           builder: (_) => MovieDetailSheet(state: state, media: m),
         );
       },
@@ -195,23 +195,19 @@ class _OmniVerseShell extends StatelessWidget {
                         );
                       },
                     ),
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        14,
-                        0,
-                        14,
-                        10 + MediaQuery.of(context).viewPadding.bottom * 0.4,
+                    Container(
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF141418),
+                        border: Border(
+                          top: BorderSide(color: Color(0x1FFFFFFF)),
+                        ),
                       ),
-                      child: LiquidGlass(
-                        borderRadius: 999,
-                        blur: 28,
-                        tintAlpha: 0.45,
-                        child: NavigationBarTheme(
-                          data: NavigationBarThemeData(
-                            backgroundColor: Colors.transparent,
-                            surfaceTintColor: Colors.transparent,
-                            indicatorColor:
-                                activeAccent.withValues(alpha: 0.28),
+                      child: NavigationBarTheme(
+                        data: NavigationBarThemeData(
+                          backgroundColor: const Color(0xFF141418),
+                          surfaceTintColor: Colors.transparent,
+                          indicatorColor:
+                              activeAccent.withValues(alpha: 0.20),
                           labelTextStyle: WidgetStateProperty.resolveWith(
                             (states) => TextStyle(
                               fontSize: 11,
@@ -232,7 +228,7 @@ class _OmniVerseShell extends StatelessWidget {
                           ),
                         ),
                         child: NavigationBar(
-                          height: 62,
+                          height: 64,
                           selectedIndex: state.currentSection.index,
                           onDestinationSelected: (idx) =>
                               state.setSection(AppSection.values[idx]),
@@ -263,7 +259,6 @@ class _OmniVerseShell extends StatelessWidget {
                               label: '中枢',
                             ),
                           ],
-                          ),
                         ),
                       ),
                     ),

@@ -93,6 +93,28 @@ class ChartEntry {
   final String? neteaseId;
   final int durationSeconds;
 
+  /// Queue entry for whole-chart playback: Netease entries play
+  /// directly; others are placeholders matched to Kuwo/Netease when
+  /// their turn comes, so auto-next walks the whole chart.
+  MusicTrack toQueueTrack() => neteaseId != null
+      ? toNeteaseTrack()
+      : MusicTrack(
+          id: 'chart:$rank:$title:$artist',
+          title: title,
+          artist: artist,
+          album: '',
+          durationSeconds: durationSeconds,
+          paletteStart: 0xFF1E293B,
+          paletteEnd: 0xFF09090B,
+          artworkUrl: artworkUrl,
+          codec: 'MP3',
+          sampleRate: 44100,
+          bitDepth: 16,
+          bitrateLabel: '',
+          sourcePluginName: '排行榜',
+          source: 'chart',
+        );
+
   MusicTrack toNeteaseTrack() => MusicTrack(
     id: 'netease:$neteaseId',
     title: title,

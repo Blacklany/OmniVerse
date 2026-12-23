@@ -1,6 +1,7 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -945,7 +946,9 @@ https://stream.test/news.m3u8
         'https://modules.test/tidals-morgk.8spine',
       );
       expect(single.format, MusicPluginFormat.spine8);
-      expect(single.description, contains('下一期'));
+      expect(single.enabled, isTrue);
+      expect(single.description, contains('已添加'));
+      expect(single.description, contains('解码引擎待支持'));
       final source = await svc.installFromUrl(
         'https://modules.test/index.json',
       );
@@ -1095,6 +1098,153 @@ https://stream.test/news.m3u8
       await again.hydrate();
       expect(again.bookSources, isEmpty);
       again.dispose();
+    });
+
+    test('8SPINE root url and query-string link install', () async {
+      final seen = <String>[];
+      final svc = MusicPluginService(client: MockClient((req) async {
+        seen.add(req.url.toString());
+        if (req.url.path.endsWith('.8spine')) {
+          return http.Response('8SM1.rkm8evhw', 200);
+        }
+        return http.Response.bytes(
+          utf8.encode(
+            '{"category:modules":[{"id":"tidals-morgk","name":"ASH BABY",'
+            '"download":"modules/tidals-morgk.8spine"}]}',
+          ),
+          200,
+        );
+      }));
+      final root = await svc.installFromUrl('https://8spine-modules.pages.dev/');
+      expect(root.name, contains('1 个模块'));
+      expect(seen.first, endsWith('/index.json'));
+      final single = await svc.installFromUrl(
+        'https://8spine-modules.pages.dev/modules/tidals-morgk.8spine?x=1',
+      );
+      expect(single.format, MusicPluginFormat.spine8);
+      expect(single.enabled, isTrue);
+    });
+
+    test('chapter url options suffix and bare href rule', () async {
+      // Sample from device: value was "第1章 梦醒,{'webView': true}".
+      final (url, options) = BookSourceService.parseUrlOptions(
+        "https://books.test/read/1,{'webView': true}",
+      );
+      expect(url, 'https://books.test/read/1');
+      expect(options['webView'], isTrue);
+      final (_, loose) =
+          BookSourceService.parseUrlOptions('/read/2,{webView:true}');
+      expect(loose['webView'], isTrue);
+      expect(BookSourceService.isLikelyUrl("第1章 梦醒,{'webView': true}"),
+          isFalse);
+      expect(BookSourceService.isLikelyUrl('/read/1'), isTrue);
+
+      final svc = BookSourceService(client: MockClient((req) async {
+        if (req.url.path == '/book/1') {
+          return textRes(
+              '<div class="toc"><a href="/book/1/1">第1章 梦醒</a></div>');
+        }
+        return textRes('<div id="content">正文内容</div>');
+      }));
+      final source = svc.parseLegadoJson(
+        '[{"bookSourceName":"源","bookSourceUrl":"https://books.test",'
+        '"ruleToc":{"chapterList":"class.toc@tag.a","chapterName":"text",'
+        '"chapterUrl":"href##\$##,{\'webView\': true}"},'
+        '"ruleContent":{"content":"id.content@text"}}]',
+      ).single;
+      const book = BookItem(
+        id: 'b1', title: '一枕温欢绝来生', author: 'x', category: '',
+        intro: '', sourceName: '源', paletteStart: 0, paletteEnd: 0,
+        bookUrl: 'https://books.test/book/1', chapters: [],
+      );
+      final detailed = await svc.fetchBookDetail(source, book);
+      expect(detailed.chapters.single.url, 'https://books.test/book/1/1');
+      final content =
+          await svc.fetchChapterContent(source, detailed.chapters.single);
+      expect(content, contains('正文内容'));
+      // Invalid stored chapter link: human error, no FormatException.
+      await expectLater(
+        svc.fetchChapterContent(
+          source,
+          const BookChapter(
+            index: 0, title: '第1章 梦醒', content: '',
+            url: "第1章 梦醒,{'webView': true}",
+          ),
+        ),
+        throwsA(predicate(
+          (e) => '$e'.contains('换一个书源') && !'$e'.contains('FormatException'),
+        )),
+      );
+    });
+
+    test('shelf delete clears book and history', () async {
+      SharedPreferences.setMockInitialValues({});
+      final state = AppState(
+        stremio: StremioService(
+          client: MockClient((_) async => jsonRes({'metas': []})),
+        ),
+      );
+      await state.hydrate();
+      const book = BookItem(
+        id: 'b-del', title: '待删书', author: 'x', category: '',
+        intro: '', sourceName: '源', paletteStart: 0, paletteEnd: 0,
+        chapters: [BookChapter(index: 0, title: '第一章', content: '')],
+        currentChapterIndex: 0,
+      );
+      state.addBookToShelf(book);
+      state.updateBookProgress('b-del', 0);
+      expect(state.books, isNotEmpty);
+      state.removeBookFromShelf('b-del');
+      expect(state.books.where((b) => b.id == 'b-del'), isEmpty);
+      expect(state.history.where((h) => h.id == 'b-del'), isEmpty);
+      state.dispose();
+    });
+
+    test('movie catalog cache round-trips for instant home page', () {
+      const m = MediaTitle(
+        id: 'tt1', title: '片', originalTitle: 'Movie', type: 'movie',
+        year: 2024, rating: 8.5, durationLabel: '2h', genres: ['剧情'],
+        description: 'd', paletteStart: 1, paletteEnd: 2, accentHex: 3,
+        posterUrl: 'https://img.test/p.jpg', isSeries: false,
+        sourceAddon: 'Cinemeta',
+      );
+      final back = MediaTitle.fromJson(m.toJson());
+      expect(back.id, 'tt1');
+      expect(back.posterUrl, 'https://img.test/p.jpg');
+      expect(back.rating, 8.5);
+    });
+
+    test('queue advance: next, repeat modes, shuffle, end stop', () {
+      int? next({
+        int length = 3,
+        int current = 0,
+        bool shuffle = false,
+        MusicRepeatMode mode = MusicRepeatMode.all,
+        bool manual = false,
+      }) => AppState.nextQueueIndex(
+        length: length,
+        current: current,
+        shuffle: shuffle,
+        repeatMode: mode,
+        manual: manual,
+        random: Random(7),
+      );
+      expect(next(current: 0), 1);
+      expect(next(current: 2), 0); // repeat all wraps
+      expect(next(current: 2, mode: MusicRepeatMode.off), isNull);
+      expect(next(current: 1, mode: MusicRepeatMode.one), 1);
+      expect(next(current: 2, mode: MusicRepeatMode.off, manual: true), 0);
+      expect(next(length: 1, current: 0, mode: MusicRepeatMode.off), isNull);
+      expect(next(length: 1, current: 0), 0);
+      for (var i = 0; i < 20; i++) {
+        final n = AppState.nextQueueIndex(
+          length: 5, current: 2, shuffle: true,
+          repeatMode: MusicRepeatMode.all, manual: false,
+          random: Random(i),
+        );
+        expect(n, isNot(2));
+        expect(n, inInclusiveRange(0, 4));
+      }
     });
 
     test('backup export/import round-trip', () {

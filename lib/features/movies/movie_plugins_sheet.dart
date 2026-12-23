@@ -111,10 +111,11 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return LiquidGlass(
-      borderRadius: 28,
-      blur: 28,
-      tintAlpha: 0.62,
+    return Container(
+      decoration: const BoxDecoration(
+        color: Color(0xFF14141C),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
       child: SizedBox(
         height: MediaQuery.of(context).size.height * 0.86,
       child: Column(

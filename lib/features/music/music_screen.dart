@@ -67,7 +67,10 @@ class _MusicScreenState extends State<MusicScreen> {
   Future<void> _playChartEntry(ChartEntry entry) async {
     final key = '${entry.rank}_${entry.title}';
     setState(() => _matchingChartKey = key);
-    final error = await widget.state.playChartEntry(entry);
+    final error = await widget.state.playChartEntry(
+      entry,
+      chartEntries: _charts[_chartIndex]?.entries,
+    );
     if (!mounted) return;
     setState(() => _matchingChartKey = null);
     if (error != null) {
@@ -111,7 +114,7 @@ class _MusicScreenState extends State<MusicScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xE614141C),
+      backgroundColor: const Color(0xFF14141C),
       builder: (_) => MusicPluginsSheet(state: widget.state),
     );
   }
@@ -120,7 +123,7 @@ class _MusicScreenState extends State<MusicScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xE614141C),
+      backgroundColor: const Color(0xFF14141C),
       builder: (_) => PlaylistImportSheet(state: widget.state),
     );
   }
@@ -148,8 +151,7 @@ class _MusicScreenState extends State<MusicScreen> {
         slivers: [
           SliverAppBar(
             pinned: true,
-            backgroundColor: Colors.transparent,
-            flexibleSpace: GlassAppBarBackground(tint: tokens.background),
+            backgroundColor: tokens.background,
             title: Row(
               children: [
                 Text(
@@ -361,6 +363,31 @@ class _MusicScreenState extends State<MusicScreen> {
                     itemBuilder: (_, i) {
                       final pl = widget.state.playlists[i];
                       return GestureDetector(
+                        onLongPress: () async {
+                          final ok = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: const Text('删除歌单'),
+                              content: Text('删除歌单《${pl.title}》？'),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx, false),
+                                  child: const Text('取消'),
+                                ),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: Colors.redAccent,
+                                  ),
+                                  onPressed: () => Navigator.pop(ctx, true),
+                                  child: const Text('删除'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (ok == true) {
+                            widget.state.removePlaylist(pl.id);
+                          }
+                        },
                         onTap: () {
                           if (pl.tracks.isNotEmpty) {
                             _play(pl.tracks.first, queue: pl.tracks);
@@ -539,7 +566,7 @@ class _MusicScreenState extends State<MusicScreen> {
                     ),
                   );
                 }),
-                const SizedBox(height: 175),
+                const SizedBox(height: 150),
               ],
             ),
           ),
@@ -777,7 +804,7 @@ class _MusicScreenState extends State<MusicScreen> {
           final t = picks[i];
           return InkWell(
             onTap: () {
-              widget.state.playTrack(t);
+              widget.state.playTrack(t, queue: picks);
               _openNowPlaying();
             },
             borderRadius: BorderRadius.circular(6),
@@ -836,7 +863,7 @@ class _MusicScreenState extends State<MusicScreen> {
           return GestureDetector(
             onTap: () {
               if (pl.tracks.isNotEmpty) {
-                widget.state.playTrack(pl.tracks.first);
+                widget.state.playTrack(pl.tracks.first, queue: pl.tracks);
                 _openNowPlaying();
               }
             },

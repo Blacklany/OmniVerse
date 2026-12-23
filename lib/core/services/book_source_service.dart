@@ -124,15 +124,10 @@ class BookSourceService {
     String rawUrl, {
     String? keyword,
   }) async {
-    var url = rawUrl.trim();
-    Map<String, dynamic>? options;
-    final comma = url.indexOf(',{');
-    if (comma != -1) {
-      try {
-        options = jsonDecode(url.substring(comma + 1)) as Map<String, dynamic>;
-        url = url.substring(0, comma);
-      } catch (_) {}
-    }
+    // Legado URL options suffix: url,{"method":"POST",...} or the
+    // JS-object form url,{'webView': true} / url,{webView:true}.
+    final (cleanUrl, options) = parseUrlOptions(rawUrl);
+    var url = cleanUrl;
     final charset = options?['charset']?.toString();
     if (keyword != null) {
       final encoded = _encodeKeyword(keyword, charset);
@@ -142,6 +137,9 @@ class BookSourceService {
           .replaceAll('searchKey', encoded);
     }
     final resolved = _resolveUrl(source.bookSourceUrl, url);
+    if (resolved.isEmpty) {
+      throw Exception('链接无效：书源规则提取到的不是网址，请换一个书源重试');
+    }
     final headers = _headersFor(source);
     final method = (options?['method']?.toString() ?? 'GET').toUpperCase();
     final http.Response res;
@@ -214,7 +212,7 @@ class BookSourceService {
       if (title.isEmpty) continue;
       final author = _extractRule(node, source.ruleSearch['author']?.toString());
       var bookUrl = _extractRule(node, source.ruleSearch['bookUrl']?.toString());
-      if (bookUrl.isEmpty) {
+      if (bookUrl.isEmpty || !isLikelyUrl(bookUrl)) {
         // Common variants: bookUrl rule missing/odd, but the title link
         // or first anchor in the result node points at the book page.
         bookUrl = _extractRule(node, 'a@href');
@@ -398,8 +396,13 @@ class BookSourceService {
       var name = _extractRule(node, source.ruleToc['chapterName']?.toString());
       if (name.isEmpty) name = node.text.replaceAll(RegExp(r'\s+'), ' ').trim();
       var url = _extractRule(node, source.ruleToc['chapterUrl']?.toString());
-      if (url.isEmpty) url = node.attributes['href'] ?? '';
-      if (name.isEmpty || url.isEmpty) continue;
+      if (url.isEmpty || !isLikelyUrl(url)) {
+        url = node.attributes['href'] ?? '';
+      }
+      if (url.isEmpty || !isLikelyUrl(url)) {
+        url = _extractRule(node, 'a@href');
+      }
+      if (name.isEmpty || !isLikelyUrl(url)) continue;
       chapters.add(
         BookChapter(
           index: chapters.length,
@@ -424,8 +427,18 @@ class BookSourceService {
     BookChapter chapter,
   ) async {
     final url = chapter.url ?? '';
-    if (url.isEmpty) throw Exception('章节没有链接');
-    final html = await _fetch(source, url);
+    if (url.isEmpty || !isLikelyUrl(url)) {
+      throw Exception('本章链接无效（书源规则提取到的不是网址），请换一个书源重新添加这本书');
+    }
+    // webView:true sources are fetched with a plain request first —
+    // most serve the same HTML; only JS-rendered ones will come back
+    // empty and surface the readable error below.
+    final String html;
+    try {
+      html = await _fetch(source, url);
+    } on FormatException {
+      throw Exception('本章链接无法解析，请换一个书源重新添加这本书');
+    }
     final doc = html_parser.parse(html);
     final contentRule = source.ruleContent['content']?.toString() ?? '';
     if (contentRule.isEmpty) {
@@ -630,11 +643,19 @@ class BookSourceService {
     final parts = cleaned.split('@');
     // Legado chains selectors with @ too: class.item@tag.a.1@href —
     // every segment except the last is a selector step, last is the attr.
-    final attr = parts.length > 1 ? parts.last.trim() : 'text';
-    final segments = parts.length > 1 ? parts.sublist(0, parts.length - 1) : parts;
+    // A bare attr rule ("href" alone, common for chapterUrl on <a>
+    // nodes) means that attribute of the node itself — treating it as
+    // text extracted the chapter title as the "URL".
+    const bareAttrs = {'href', 'src', 'text', 'html', 'textNodes'};
+    final attr = parts.length > 1
+        ? parts.last.trim()
+        : (bareAttrs.contains(cleaned) ? cleaned : 'text');
+    final segments = parts.length > 1
+        ? parts.sublist(0, parts.length - 1)
+        : (bareAttrs.contains(cleaned) ? const <String>[] : parts);
     final parsed = segments.map((seg) => _parseSelector(seg.trim())).toList();
     final selector = parsed.map((e) => e.$1).where((e) => e.isNotEmpty).join(' ');
-    final index = parsed.last.$2 ?? parsed.first.$2;
+    final index = parsed.isEmpty ? null : (parsed.last.$2 ?? parsed.first.$2);
     dom.Element? target;
     if (selector.isEmpty || selector == 'text' || selector == 'href' || selector == 'html') {
       target = root;
@@ -706,15 +727,76 @@ class BookSourceService {
     return output.trim();
   }
 
+  /// Splits a Legado URL options suffix. Handles strict JSON
+  /// ({"method":"POST"}), single-quoted ({'webView': true}) and
+  /// unquoted-key ({webView:true}) JS-object forms.
+  static (String, Map<String, dynamic>) parseUrlOptions(String raw) {
+    final trimmed = raw.trim();
+    final comma = trimmed.indexOf(',{');
+    if (comma == -1) return (trimmed, const {});
+    final url = trimmed.substring(0, comma).trim();
+    var suffix = trimmed.substring(comma + 1).trim();
+    Map<String, dynamic> options = const {};
+    try {
+      final decoded = jsonDecode(suffix);
+      if (decoded is Map<String, dynamic>) options = decoded;
+    } catch (_) {
+      // Loose JS object -> JSON: quote bare keys, single -> double.
+      suffix = suffix
+          .replaceAllMapped(
+            RegExp(r'([{,]\s*)([A-Za-z_]\w*)\s*:'),
+            (m) => '${m.group(1)}"${m.group(2)}":',
+          )
+          .replaceAll("'", '"');
+      try {
+        final decoded = jsonDecode(suffix);
+        if (decoded is Map<String, dynamic>) options = decoded;
+      } catch (_) {}
+    }
+    return (url, options);
+  }
+
+  /// A chapter/book link must look like a URL. Rule misfires can
+  /// extract the chapter *title* instead (e.g. "第1章 梦醒,{'webView':
+  /// true}"); that must be rejected, not fed to Uri.parse.
+  static bool isLikelyUrl(String raw) {
+    final (url, _) = parseUrlOptions(raw);
+    if (url.isEmpty || url.contains(RegExp(r'\s'))) return false;
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      final uri = Uri.tryParse(url);
+      return uri != null && uri.host.isNotEmpty;
+    }
+    if (url.startsWith('/') ||
+        url.startsWith('./') ||
+        url.startsWith('../') ||
+        url.startsWith('?') ||
+        url.startsWith('#')) {
+      return true;
+    }
+    // Relative path like read/123.html or 123.html; a bare title has
+    // neither a slash nor a dot and usually contains CJK.
+    if (!url.contains('/') && !url.contains('.')) return false;
+    if (RegExp(r'[\u4e00-\u9fff]').hasMatch(url) && !url.contains('/')) {
+      return false;
+    }
+    return true;
+  }
+
   String _resolveUrl(String base, String relative) {
-    if (relative.isEmpty) return '';
-    if (relative.startsWith('http://') || relative.startsWith('https://')) {
-      return relative;
+    final (url, _) = parseUrlOptions(relative);
+    if (!isLikelyUrl(url)) return '';
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      return url;
     }
     try {
-      return Uri.parse(base).resolve(relative).toString();
+      final resolved = Uri.parse(base).resolve(url);
+      if ((resolved.scheme != 'http' && resolved.scheme != 'https') ||
+          resolved.host.isEmpty) {
+        return '';
+      }
+      return resolved.toString();
     } catch (_) {
-      return relative;
+      return '';
     }
   }
 }

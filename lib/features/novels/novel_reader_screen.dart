@@ -77,7 +77,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
         });
         widget.state.updateBookInShelf(_book);
       } catch (e) {
-        if (mounted) setState(() => _error = '目录加载失败：$e');
+        if (mounted) setState(() => _error = '目录加载失败：${_humanError(e)}');
       } finally {
         if (mounted) setState(() => _loading = false);
       }
@@ -106,7 +106,102 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
       setState(() => _bookState = _book.copyWith(chapters: chapters));
       widget.state.updateBookInShelf(_book);
     } catch (e) {
-      if (mounted) setState(() => _error = '正文加载失败：$e');
+      if (mounted) {
+        setState(() => _error = '正文加载失败：${_humanError(e)}');
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  static String _humanError(Object e) {
+    final s = '$e'.replaceFirst('Exception: ', '');
+    if (s.contains('FormatException') || s.contains('Scheme not')) {
+      return '章节链接无法解析（书源规则问题），请换源重试';
+    }
+    return s;
+  }
+
+  /// Search the same title across other enabled sources and reopen
+  /// this book from the chosen one, keeping the chapter position.
+  Future<void> _switchSource() async {
+    final sources = widget.state.bookSources
+        .where((s) => s.enabled && s.bookSourceName != _book.sourceName)
+        .toList();
+    if (sources.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('没有其他启用的书源，先导入书源再换源')),
+      );
+      return;
+    }
+    setState(() { _loading = true; _error = null; });
+    final found = <BookItem>[];
+    var next = 0;
+    Future<void> worker() async {
+      while (next < sources.length) {
+        final src = sources[next++];
+        try {
+          final results = await widget.state.bookSourceService
+              .searchBooks(src, _book.title);
+          found.addAll(results.where((b) => b.title.trim() == _book.title.trim()));
+        } catch (_) {}
+      }
+    }
+
+    await Future.wait([
+      for (var i = 0; i < 8 && i < sources.length; i++) worker(),
+    ]);
+    if (!mounted) return;
+    setState(() => _loading = false);
+    if (found.isEmpty) {
+      setState(() => _error = '其他书源没搜到《${_book.title}》，可回书架删除后重新搜索添加。');
+      return;
+    }
+    final picked = await showDialog<BookItem>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('换源打开'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView.builder(
+            shrinkWrap: true,
+            itemCount: found.length,
+            itemBuilder: (_, i) => ListTile(
+              title: Text(found[i].title),
+              subtitle: Text('${found[i].author} · ${found[i].sourceName}'),
+              onTap: () => Navigator.pop(ctx, found[i]),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+        ],
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final source = widget.state.sourceForBook(picked);
+    if (source == null) return;
+    setState(() { _loading = true; _error = null; });
+    try {
+      final detailed = await widget.state.bookSourceService
+          .fetchBookDetail(source, picked);
+      if (!mounted) return;
+      widget.state.removeBookFromShelf(_book.id);
+      widget.state.addBookToShelf(
+        detailed.copyWith(currentChapterIndex: _chapterIdx),
+      );
+      setState(() {
+        _bookState = detailed.copyWith(currentChapterIndex: _chapterIdx);
+        _chapterIdx = _chapterIdx.clamp(0, _book.chapters.length - 1);
+      });
+      await _ensureChapterContent();
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = '换源目录加载失败：${_humanError(e)}');
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -408,7 +503,14 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                               Text(_error ?? '本章正文尚未加载。',
                                   style: TextStyle(color: fg.withValues(alpha: 0.75), height: 1.5)),
                               const SizedBox(height: 12),
-                              FilledButton(onPressed: _ensureChapterContent, child: const Text('加载正文')),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  FilledButton(onPressed: _ensureChapterContent, child: const Text('加载正文')),
+                                  const SizedBox(width: 12),
+                                  OutlinedButton(onPressed: _switchSource, child: const Text('换源')),
+                                ],
+                              ),
                             ],
                           ),
                         ),

@@ -73,7 +73,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xE614141C),
+      backgroundColor: const Color(0xFF14141C),
       builder: (_) => MovieDetailSheet(state: widget.state, media: item),
     );
   }
@@ -82,7 +82,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: const Color(0xFF14141C),
       builder: (_) => MoviePluginsSheet(state: widget.state),
     );
   }
@@ -108,8 +108,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
         slivers: [
           SliverAppBar(
             pinned: true,
-            backgroundColor: Colors.transparent,
-            flexibleSpace: const GlassAppBarBackground(),
+            backgroundColor: AppPalette.cinemaBg,
             title: Row(
               children: [
                 Container(
@@ -231,9 +230,29 @@ class _MoviesScreenState extends State<MoviesScreen> {
                 ),
                 const SizedBox(height: 14),
                 if (widget.state.isLoadingCatalog && items.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 48),
-                    child: Center(child: CircularProgressIndicator()),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          height: 410,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1D1D24),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          alignment: Alignment.center,
+                          child: const CircularProgressIndicator(
+                            color: AppPalette.netflixRed,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        const Text(
+                          '正在加载片库…',
+                          style: TextStyle(color: Colors.white54),
+                        ),
+                      ],
+                    ),
                   )
                 else if (hero == null)
                   Padding(
@@ -366,21 +385,23 @@ class _MoviesScreenState extends State<MoviesScreen> {
                 ),
                 const SizedBox(height: 24),
                 ],
-                // Grid Rail
+                // Grid Rail header; the grid itself is a lazy SliverGrid
+                // below so 100 posters are not all built up front.
                 _sectionHeader(_searchResults != null ? '搜索结果' : '片库', '${items.length} 部影片'),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: items.length,
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 3,
-                      mainAxisSpacing: 12,
-                      crossAxisSpacing: 10,
-                      childAspectRatio: 0.68,
-                    ),
-                    itemBuilder: (_, i) {
+              ],
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            sliver: SliverGrid.builder(
+              itemCount: items.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 10,
+                childAspectRatio: 0.68,
+              ),
+              itemBuilder: (_, i) {
                       final m = items[i];
                       return GestureDetector(
                         onTap: () => _openDetail(m),
@@ -407,13 +428,10 @@ class _MoviesScreenState extends State<MoviesScreen> {
                           ],
                         ),
                       );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 175),
-              ],
+              },
             ),
           ),
+          const SliverToBoxAdapter(child: SizedBox(height: 150)),
         ],
       ),
     );
@@ -449,6 +467,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                 child: Image.network(
                   hero.backdropUrl ?? hero.posterUrl!,
                   fit: BoxFit.cover,
+                  cacheWidth: 900,
                   errorBuilder: (_, _, _) => const SizedBox.shrink(),
                 ),
               ),
