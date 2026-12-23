@@ -226,7 +226,7 @@ void main() {
       expect(vods.single.siteName, '兔小贝');
     });
 
-    test('detail play groups parse $$$ / # / \$', () {
+    test('detail play groups parse separators', () {
       final vod = JsSpiderService.vodFromJson({
         'vod_id': '1',
         'vod_name': '片',
