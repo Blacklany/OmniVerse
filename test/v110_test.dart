@@ -570,6 +570,9 @@ void responsiveTests() {
       state.mediaCatalog = [for (var i = 0; i < 16; i++) movieItem(i)];
       await tester.pumpWidget(OmniVerseApp(state: state));
       await tester.pump(const Duration(milliseconds: 300));
+      await tester.scrollUntilVisible(find.byType(SliverGrid), 300,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pump(const Duration(milliseconds: 100));
       final grid = tester.widget<SliverGrid>(find.byType(SliverGrid).first);
       final delegate =
           grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
