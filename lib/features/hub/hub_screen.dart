@@ -431,6 +431,20 @@ class HubScreen extends StatelessWidget {
                   ),
                 ),
                 const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.sync_rounded),
+                  title: const Text('Trakt 同步'),
+                  subtitle: Text(
+                    state.traktClientId.isEmpty
+                        ? '未配置：Trakt 同步需要你自己的 API Client ID（免费申请），点这里填'
+                        : '已填 Client ID（${state.traktClientId.length} 位）；OAuth 授权与观看同步下一版接入',
+                    style: const TextStyle(height: 1.5, fontSize: 12),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+                  onTap: () => _showTraktDialog(context),
+                ),
+                const Divider(),
                 const ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.info_outline_rounded),
@@ -468,6 +482,58 @@ class HubScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _showTraktDialog(BuildContext context) async {
+    final ctrl = TextEditingController(text: state.traktClientId);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Trakt 同步'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Trakt 的 OAuth 需要每个应用自备 API 凭据，OmniVerse 不内置共享 key。'
+                '免费申请：浏览器打开 trakt.tv/oauth/applications，登录后 New Application，'
+                'Redirect URI 填 urn:ietf:wg:oauth:2.0:oob，保存后把 Client ID 粘到下面。'
+                '本版先保存 Client ID；OAuth 设备码授权与观看记录同步在下一版接入，填好后无需再填。',
+                style: TextStyle(height: 1.6, fontSize: 13),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: ctrl,
+                decoration: const InputDecoration(
+                  labelText: 'Trakt Client ID',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (saved == true) {
+      state.setTraktClientId(ctrl.text);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Trakt Client ID 已保存')),
+        );
+      }
+    }
   }
 
   @override

@@ -629,8 +629,8 @@ BackupData _parseBackupRaw(String raw) {
 }
 
 class AppState extends ChangeNotifier {
-  static const String appVersion = '1.1.0';
-  static const int appBuildNumber = 11;
+  static const String appVersion = '1.2.0';
+  static const int appBuildNumber = 12;
 
   AppState({
     BuiltinMusicService? musicService,
@@ -671,6 +671,18 @@ class AppState extends ChangeNotifier {
     if (![500, 1024, 2048].contains(mb)) return;
     p2pCacheLimitMb = mb;
     _persist(only: {'p2p_cache_limit_mb'});
+    notifyListeners();
+  }
+
+  /// Trakt sync needs the user's own Trakt API app (Client ID/Secret
+  /// from trakt.tv/oauth/applications); OmniVerse ships no shared key.
+  /// v1.2.0 stores the Client ID and explains the setup; OAuth device
+  /// flow + scrobble land once a key is present in a later version.
+  String traktClientId = '';
+
+  void setTraktClientId(String id) {
+    traktClientId = id.trim();
+    _persist(only: {'trakt_client_id'});
     notifyListeners();
   }
   final TtsService ttsService = TtsService();
@@ -958,6 +970,7 @@ class AppState extends ChangeNotifier {
       isLightTheme = prefs.getBool('app_theme_light') ?? false;
       final cacheMb = prefs.getInt('p2p_cache_limit_mb') ?? 500;
       p2pCacheLimitMb = [500, 1024, 2048].contains(cacheMb) ? cacheMb : 500;
+      traktClientId = prefs.getString('trakt_client_id') ?? '';
       // Force-kill residue: no torrent can be running at startup.
       unawaited(p2pCacheService.cleanupOnStartup().catchError((_) => 0));
       musicUiStyle = MusicUiStyle.fromId(prefs.getString('music_ui_style'));
@@ -1016,6 +1029,22 @@ class AppState extends ChangeNotifier {
       );
       tvboxConfigs = _decodeList(prefs.getString('tvbox_configs'), TvboxConfig.fromJson)
         .where((c) => c.sites.isNotEmpty)
+        .map((c) => c.url.isEmpty
+            ? c
+            : TvboxConfig(
+                id: c.id,
+                name: c.name,
+                url: c.url,
+                sites: c.sites
+                    .map((s) => s.baseUrl.isEmpty
+                        ? s.copyWith(baseUrl: c.url)
+                        : s)
+                    .toList(),
+                parses: c.parses,
+                lives: c.lives,
+                flags: c.flags,
+                skippedEntries: c.skippedEntries,
+              ))
         .toList();
     activeTvboxConfigId = prefs.getString('tvbox_active');
     if (activeTvboxConfigId != null &&
@@ -1095,6 +1124,7 @@ class AppState extends ChangeNotifier {
       if (want('app_theme_light')) 'app_theme_light': isLightTheme,
       if (want('p2p_cache_limit_mb'))
         'p2p_cache_limit_mb': p2pCacheLimitMb,
+      if (want('trakt_client_id')) 'trakt_client_id': traktClientId,
       if (want('music_ui_style')) 'music_ui_style': musicUiStyle.id,
       if (want('music_quality')) 'music_quality': musicQuality.id,
       if (want('downloaded_tracks'))

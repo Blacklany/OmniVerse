@@ -6,16 +6,21 @@ import 'package:http/http.dart' as http;
 import '../models/media_models.dart';
 import '../url_normalize.dart';
 import 'iptv_service.dart';
+import 'js_spider_service.dart';
 
 /// TVBox config compatibility for iOS-feasible parts:
 /// - config import (URL / JSON text, multi-warehouse `urls`)
 /// - type 0 XML / type 1,4 JSON AppleCMS collection sites
 /// - type 1 JSON parses; type 0 sniffing is NOT supported (labelled)
 /// - lives M3U/TXT import into IPTV
-/// - type 3 spider sites are labelled iOS-unsupported and never executed
+/// - type 3 drpy JS sites run in the JavaScriptCore sandbox
+///   (JsSpiderService); Python/JAR spiders stay labelled unsupported
 class TvboxService {
-  TvboxService({http.Client? client}) : _client = client ?? http.Client();
+  TvboxService({http.Client? client, JsSpiderService? jsSpider})
+    : _client = client ?? http.Client(),
+      jsSpider = jsSpider ?? JsSpiderService(client: client);
   final http.Client _client;
+  final JsSpiderService jsSpider;
 
   static const _headers = {
     'User-Agent':
@@ -170,7 +175,9 @@ class TvboxService {
       sitesRaw,
       TvboxSite.fromJson,
       (s) => s.api.isNotEmpty,
-    );
+    ).map((s) => s.baseUrl.isEmpty && url.isNotEmpty
+        ? s.copyWith(baseUrl: url)
+        : s).toList();
     if (sites.isEmpty) {
       throw const FormatException('配置里的站点都没有 api 地址');
     }
@@ -301,6 +308,7 @@ class TvboxService {
     if (!site.supported) {
       throw Exception('${site.name}：${site.supportLabel}');
     }
+    if (site.isJsSpider) return jsSpider.categories(site);
     final body = await _get(_apiUrl(site, {'ac': 'list'}));
     if (site.type == 0) return _parseXmlCategories(body);
     final decoded = jsonDecode(body);
@@ -325,6 +333,19 @@ class TvboxService {
     if (!site.supported) {
       throw Exception('${site.name}：${site.supportLabel}');
     }
+    if (site.isJsSpider) {
+      if (keyword != null && keyword.isNotEmpty) {
+        return jsSpider.search(site, keyword, page: page);
+      }
+      if (typeId != null && typeId.isNotEmpty) {
+        return jsSpider.category(site, typeId, page: page);
+      }
+      final home = await jsSpider.homeVods(site);
+      if (home.isNotEmpty) return home;
+      final cats = await jsSpider.categories(site);
+      if (cats.isEmpty) return const [];
+      return jsSpider.category(site, cats.first.id, page: page);
+    }
     final params = <String, String>{'ac': 'detail', 'pg': '$page'};
     if (keyword != null && keyword.isNotEmpty) {
       params['wd'] = keyword;
@@ -341,6 +362,7 @@ class TvboxService {
     if (!site.supported) {
       throw Exception('${site.name}：${site.supportLabel}');
     }
+    if (site.isJsSpider) return jsSpider.detail(site, vodId);
     final body = await _get(_apiUrl(site, {'ac': 'detail', 'ids': vodId}));
     final vods =
         site.type == 0 ? _parseXmlVods(body, site) : _parseJsonVods(body, site);
@@ -353,13 +375,24 @@ class TvboxService {
     List<TvboxSite> sites,
     String keyword,
   ) async {
-    final targets = sites.where((s) => s.supported && s.searchable).toList();
+    final all = sites.where((s) => s.supported && s.searchable).toList();
+    // JS spiders each spin up an engine; cap how many join one aggregate
+    // search so a config with dozens of JS sites cannot stall the UI.
+    final jsTargets = all.where((s) => s.isJsSpider).take(12).toList();
+    final targets = [
+      ...all.where((s) => !s.isJsSpider),
+      ...jsTargets,
+    ];
     final errors = <String>[];
+    if (all.where((s) => s.isJsSpider).length > jsTargets.length) {
+      errors.add('JS 站点较多，聚合搜索只查了前 ${jsTargets.length} 个');
+    }
     final results = await Future.wait(targets.map((site) async {
       try {
-        return await listVods(site, keyword: keyword);
+        return await listVods(site, keyword: keyword)
+            .timeout(const Duration(seconds: 50));
       } catch (e) {
-        errors.add('${site.name}：$e');
+        errors.add('${site.name}：${readableError(e)}');
         return const <TvboxVod>[];
       }
     }));

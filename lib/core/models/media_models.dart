@@ -1544,6 +1544,7 @@ class TvboxSite {
     this.quickSearch = false,
     this.playUrl = '',
     this.ext = '',
+    this.baseUrl = '',
   });
   final String key;
   final String name;
@@ -1554,23 +1555,44 @@ class TvboxSite {
   final String playUrl;
 
   /// T4 (type 4) extension payload, sent Base64-encoded as `ext=`.
+  /// For type 3 JS sites this is the drpy rule (URL / inline text / params).
   final String ext;
 
-  /// type 0 = XML CMS, 1/4 = JSON CMS. type 3 spiders (jar/js/py)
-  /// cannot run on iOS and are labelled unsupported, never executed.
-  bool get supported => type == 0 || type == 1 || type == 4;
+  /// Config URL the site came from; relative api/ext (./FTY/drpy2.min.js)
+  /// resolve against it.
+  final String baseUrl;
 
-  /// Honest per-runtime labels: JS spiders are planned (JavaScriptCore
-  /// bridge subset), Python/JAR have no iOS runtime at all.
+  TvboxSite copyWith({String? baseUrl}) => TvboxSite(
+    key: key,
+    name: name,
+    type: type,
+    api: api,
+    searchable: searchable,
+    quickSearch: quickSearch,
+    playUrl: playUrl,
+    ext: ext,
+    baseUrl: baseUrl ?? this.baseUrl,
+  );
+
+  /// type 3 drpy JS spider: api points at a .js engine (drpy2.min.js)
+  /// or at the rule file itself. Runs in the JavaScriptCore sandbox.
+  bool get isJsSpider {
+    if (type != 3) return false;
+    final a = api.toLowerCase().split('?').first;
+    return a.endsWith('.js');
+  }
+
+  bool get isPythonSpider =>
+      type == 3 && api.toLowerCase().split('?').first.endsWith('.py');
+
+  /// type 0 = XML CMS, 1/4 = JSON CMS, type 3 JS = drpy sandbox.
+  /// Python/JAR spiders have no iOS runtime and stay unsupported.
+  bool get supported => type == 0 || type == 1 || type == 4 || isJsSpider;
+
   String get supportLabel {
+    if (isJsSpider) return 'JS 站点（drpy）';
     if (supported) return type == 4 ? 'T4 采集站' : '采集站';
-    final a = api.toLowerCase();
-    if (a.endsWith('.js') || a.contains('.js?') || a.contains('/js/')) {
-      return 'JS 站点待支持（下一期）';
-    }
-    if (a.endsWith('.py') || a.contains('.py?')) {
-      return 'Python 站点 iOS 不支持';
-    }
+    if (isPythonSpider) return 'Python 站点 iOS 不支持';
     return 'JAR 爬虫 iOS 不支持';
   }
 
@@ -1583,6 +1605,7 @@ class TvboxSite {
         'quickSearch': quickSearch ? 1 : 0,
         'playUrl': playUrl,
         'ext': ext,
+        'baseUrl': baseUrl,
       };
   factory TvboxSite.fromJson(Map<String, dynamic> j) => TvboxSite(
         key: '${j['key'] ?? ''}',
@@ -1595,6 +1618,7 @@ class TvboxSite {
         ext: j['ext'] is String
             ? j['ext'] as String
             : (j['ext'] == null ? '' : jsonEncode(j['ext'])),
+        baseUrl: normalizeUrl('${j['baseUrl'] ?? ''}'),
       );
 }
 
@@ -1649,6 +1673,9 @@ class TvboxConfig {
   final int skippedEntries;
 
   int get supportedSites => sites.where((s) => s.supported).length;
+  int get jsSites => sites.where((s) => s.isJsSpider).length;
+  int get cmsSites =>
+      sites.where((s) => s.type == 0 || s.type == 1 || s.type == 4).length;
 
   Map<String, dynamic> toJson() => {
         'id': id,

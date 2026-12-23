@@ -187,7 +187,28 @@ class _TvboxScreenState extends State<TvboxScreen> {
     var full = vod;
     if (full.playGroups.isEmpty && site != null) {
       try {
-        full = await state.tvboxService.detail(site, vod.id) ?? vod;
+        final detail = await state.tvboxService.detail(site, vod.id);
+        if (detail != null) {
+          // drpy 二级:'*' rules return placeholder name/pic; keep the
+          // list item's real title and cover in that case.
+          full = TvboxVod(
+            id: vod.id,
+            name: detail.name.isEmpty || detail.name == '片名'
+                ? vod.name
+                : detail.name,
+            pic: detail.pic.isEmpty ? vod.pic : detail.pic,
+            remarks: detail.remarks,
+            year: detail.year,
+            area: detail.area,
+            actor: detail.actor,
+            director: detail.director,
+            content: detail.content,
+            typeName: detail.typeName,
+            siteKey: vod.siteKey,
+            siteName: vod.siteName,
+            playGroups: detail.playGroups,
+          );
+        }
       } catch (e) {
         _toast('详情加载失败：$e');
         return;
@@ -269,6 +290,39 @@ class _TvboxScreenState extends State<TvboxScreen> {
   ) async {
     var url = episode.url;
     var playGroup = group;
+    var playHeaders = const <String, String>{
+      'User-Agent':
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) '
+          'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 '
+          'Mobile/15E148 Safari/604.1',
+    };
+    // JS spider: run the rule's lazy/play first. parse=0 or a direct
+    // stream URL plays immediately; parse=1 falls through to the
+    // type 1 JSON parse path below (no WebView sniffer on iOS).
+    final jsSite = _config?.sites
+        .where((s) => s.key == vod.siteKey && s.isJsSpider)
+        .firstOrNull;
+    if (jsSite != null) {
+      _toast('正在用 JS 规则解析播放地址…');
+      try {
+        final resolved = await state.tvboxService.jsSpider.play(
+          jsSite,
+          group.from,
+          episode.url,
+        );
+        if (resolved.headers.isNotEmpty) {
+          playHeaders = {...playHeaders, ...resolved.headers};
+        }
+        if (resolved.isDirect) {
+          url = resolved.url;
+        } else if (resolved.jx == 1 || resolved.parse == 1) {
+          url = resolved.url;
+        }
+      } catch (e) {
+        _toast('JS 规则解析失败：$e');
+        return;
+      }
+    }
     if (!episode.isDirect) {
       // Many CMS sites list a share/play-page line first and the direct
       // m3u8 line second (e.g. liangzi + lzm3u8). Prefer the same
@@ -295,7 +349,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
           .where((p) => p.supported)
           .toList();
       if (parses.isEmpty) {
-        _toast('该线路是播放页地址，需要 type 1 JSON 解析；当前配置无可用解析（type 0 嗅探 iOS 不支持）');
+        _toast('该线路是播放页地址（parse=1 需嗅探），需要 type 1 JSON 解析；当前配置无可用解析（iOS 无 WebView 嗅探）');
         return;
       }
       _toast('正在解析播放地址…');
@@ -342,12 +396,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
             isDirect: true,
           ),
           availableStreams: const [],
-          httpHeaders: const {
-            'User-Agent':
-                'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) '
-                'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 '
-                'Mobile/15E148 Safari/604.1',
-          },
+          httpHeaders: playHeaders,
         ),
       ),
     );
@@ -381,8 +430,9 @@ class _TvboxScreenState extends State<TvboxScreen> {
                         const SizedBox(height: 14),
                         const Text(
                           '还没有 TVBox 配置。点右上角 +，或在影视页插件中心的「TVBox 配置」页签里，粘贴配置 URL 或 JSON 导入。\n'
-                          '支持采集站（type 0/1/4）、JSON 解析与直播源；'
-                          '支持 CMS（type 0/1）、T4（type 4）、M3U/TXT 直播、多仓与 Base64 加密配置；JS 站点待支持（下一期），Python/JAR 站点 iOS 无运行时不支持。',
+                          '支持采集站（type 0/1/4）、drpy JS 站点（type 3，沙箱运行规则）、'
+                          'JSON 解析与直播源；支持 CMS（type 0/1）、T4（type 4）、M3U/TXT 直播、'
+                          '多仓与 Base64 加密配置；Python/JAR 站点 iOS 无运行时不支持。',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: Colors.white60, height: 1.6),
                         ),
@@ -409,7 +459,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
                                   .map((c) => DropdownMenuItem(
                                         value: c.id,
                                         child: Text(
-                                          '${c.name}（采集 ${c.supportedSites}/${c.sites.length}）',
+                                          '${c.name}（可用 ${c.supportedSites}/${c.sites.length}）',
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                       ))
@@ -421,6 +471,18 @@ class _TvboxScreenState extends State<TvboxScreen> {
                               },
                             ),
                           ),
+                          if (_site?.isJsSpider ?? false)
+                            IconButton(
+                              tooltip: '更新 JS 规则（清缓存重拉）',
+                              onPressed: () async {
+                                final site = _site!;
+                                await state.tvboxService.jsSpider
+                                    .refreshSite(site);
+                                _toast('已清 JS 规则缓存，重新加载中…');
+                                _selectSite(site);
+                              },
+                              icon: const Icon(Icons.refresh_rounded),
+                            ),
                           if (config.lives.isNotEmpty)
                             IconButton(
                               tooltip: '导入直播源到 IPTV',
@@ -469,9 +531,8 @@ class _TvboxScreenState extends State<TvboxScreen> {
                           ),
                         ),
                         child: const Text(
-                          '这份配置没有采集站，都是爬虫站，iOS 暂不支持 JS/JAR 站点。'
-                          '不是采集功能坏了——请换一份含采集站（type 0/1/4）的配置，'
-                          '或等 JS 引擎下一期。',
+                          '这份配置没有可用站点（采集站或 drpy JS 站点），都是 Python/JAR 爬虫站，'
+                          'iOS 无运行时不支持。请换一份含采集站（type 0/1/4）或 JS 站点的配置。',
                           style: TextStyle(color: Colors.amber, height: 1.5),
                         ),
                       ),
@@ -483,7 +544,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
                             child: TextField(
                               controller: _searchCtrl,
                               decoration: const InputDecoration(
-                                hintText: '聚合搜索（所有可搜索采集站）',
+                                hintText: '聚合搜索（采集站 + JS 站点）',
                                 border: OutlineInputBorder(),
                                 isDense: true,
                               ),
@@ -504,9 +565,11 @@ class _TvboxScreenState extends State<TvboxScreen> {
                             .map((site) => Padding(
                                   padding: const EdgeInsets.only(right: 8),
                                   child: ChoiceChip(
-                                    label: Text(site.supported
-                                        ? site.name
-                                        : '${site.name}（iOS 不支持）'),
+                                    label: Text(site.isJsSpider
+                                        ? '${site.name}（JS）'
+                                        : site.supported
+                                            ? site.name
+                                            : '${site.name}（iOS 不支持）'),
                                     selected: _site?.key == site.key,
                                     onSelected: site.supported
                                         ? (_) => _selectSite(site)

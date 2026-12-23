@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/models/media_models.dart';
@@ -142,6 +143,61 @@ class _IptvScreenState extends State<IptvScreen> {
       ? '${ch.latencyMs}ms'
       : (ch.latencyMs < 0 ? '不可达' : '未测速');
 
+  /// Schedule a local notification 1 minute before the next EPG
+  /// programme on this channel (native UNUserNotificationCenter).
+  Future<void> _remindNext(IptvChannel ch) async {
+    final now = DateTime.now();
+    final next = ch.nextProgram(now);
+    if (next == null || !next.start.isAfter(now)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('这个频道没有可预约的下一档节目（需要 EPG 节目单）')),
+      );
+      return;
+    }
+    final fireAt = next.start.subtract(const Duration(minutes: 1));
+    var ok = false;
+    try {
+      ok = await const MethodChannel('omniverse/reminders')
+              .invokeMethod<bool>('schedule', {
+            'id': 'iptv_${ch.id}_${next.start.millisecondsSinceEpoch}',
+            'title': '${ch.name} 即将播出',
+            'body':
+                '${DateFormat('HH:mm').format(next.start)} ${next.title}',
+            'epochSeconds': fireAt.millisecondsSinceEpoch / 1000,
+          }) ??
+          false;
+    } on MissingPluginException {
+      ok = false;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? '已预约：${DateFormat('HH:mm').format(next.start)} ${ch.name}《${next.title}》，开播前 1 分钟提醒'
+              : '预约失败：请在系统设置里允许 OmniVerse 通知后重试',
+        ),
+      ),
+    );
+  }
+
+  Widget _remindButton(IptvChannel ch, DateTime now) {
+    final next = ch.nextProgram(now);
+    if (next == null || !next.start.isAfter(now)) {
+      return const SizedBox.shrink();
+    }
+    return IconButton(
+      visualDensity: VisualDensity.compact,
+      tooltip: '预约下一档：${next.title}',
+      onPressed: () => _remindNext(ch),
+      icon: const Icon(
+        Icons.notifications_none_rounded,
+        color: Colors.white38,
+        size: 20,
+      ),
+    );
+  }
+
   Widget _favoriteButton(IptvChannel ch) => IconButton(
     visualDensity: VisualDensity.compact,
     onPressed: () => widget.state.toggleIptvFavorite(ch.id),
@@ -231,6 +287,7 @@ class _IptvScreenState extends State<IptvScreen> {
                 _latencyLabel(ch),
                 style: TextStyle(fontSize: 10.5, color: _latencyColor(ch)),
               ),
+              _remindButton(ch, now),
               _favoriteButton(ch),
             ],
           ),

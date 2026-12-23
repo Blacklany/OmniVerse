@@ -415,7 +415,7 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
         ),
         const SizedBox(height: 10),
         const Text(
-          '支持采集站（type 0/1/4）、JSON 解析与直播源；爬虫站（type 3，jar/js）在 iOS 上跑不了，会明确标注不支持。导入后点「进入站点浏览」选站、搜索、选集播放。',
+          '支持采集站（type 0/1/4）、drpy JS 站点（type 3，沙箱运行规则）、JSON 解析与直播源；Python/JAR 爬虫站 iOS 无运行时，会明确标注不支持。导入后点「进入站点浏览」选站、搜索、选集播放。',
           style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.45),
         ),
         const SizedBox(height: 16),
@@ -457,7 +457,7 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
                     ],
                   ),
                   Text(
-                    '站点 ${config.sites.length}（采集 ${config.supportedSites}，爬虫 iOS 不支持 ${config.sites.length - config.supportedSites}）'
+                    '站点 ${config.sites.length}（采集 ${config.cmsSites}，JS ${config.jsSites}，不支持 ${config.sites.length - config.supportedSites}）'
                     ' · 解析 ${config.parses.length} · 直播 ${config.lives.length}',
                     style: TextStyle(
                       fontSize: 12,

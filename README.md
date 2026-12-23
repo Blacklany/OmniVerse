@@ -6,7 +6,7 @@
 - Bundle ID：`com.omniverse.omniverse`
 - 最低系统：iOS 15.0（iPhone / iPad 通用）
 - 交付形式：未签名 IPA，需要用自己的证书签名后安装（LCSign、AltStore、SideStore 等均可）
-- 当前版本：v1.1.0（见 [Releases](https://github.com/Blacklany/OmniVerse/releases)）
+- 当前版本：v1.2.0（见 [Releases](https://github.com/Blacklany/OmniVerse/releases)）
 
 > 书架、书源、IPTV、歌单初始为空，按各页引导添加自己的内容即可。
 
@@ -19,7 +19,7 @@
 - **debrid 直链**：在 torrentio.strem.fun/configure 配好 RealDebrid/TorBox 等后，把生成的 manifest 链接加进插件中心，带直链的流直接播放。
 - **字幕中英双搜**：中文片名、英文原名都能搜到字幕，结果按简体/繁体/双语/English 分组带条数切换；默认自动选简体中文，没中文时明说并默认英文；也可手动输入英文原名或 IMDb 编号重试。播放页字幕面板可选轨、关闭、粘贴 SRT/VTT 链接导入，支持字号、偏移与双语。
 - **搜索渐进显示**：影视页输入即搜不用回车，结果到一批显一批不被最慢的插件拖住，重复搜走缓存秒显。
-- **TVBox 配置兼容**：采集站 type0（XML）/ type1、type4（JSON，含 T4 ext 传递）、JSON 解析、lives 直播导入 IPTV、多仓（urls）选择；加密配置自动识别解码（Base64、标记格式、hex、Base64+gzip）；配置里的注释（JSONC）、尾随逗号、中文域名（自动转 Punycode）都能容忍导入。
+- **TVBox 配置兼容**：采集站 type0（XML）/ type1、type4（JSON，含 T4 ext 传递）、drpy JS 站点 type3（系统 JavaScriptCore 沙箱运行规则，分类/推荐/搜索/详情/播放 lazy 解析全链路，引擎与规则按配置 api/ext 拉取并缓存 12 小时，可手动更新规则）、JSON 解析、lives 直播导入 IPTV、多仓（urls）选择；加密配置自动识别解码（Base64、标记格式、hex、Base64+gzip）；配置里的注释（JSONC）、尾随逗号、中文域名（自动转 Punycode）都能容忍导入。
 - 继续观看、收藏、倍速、横屏播放。
 
 ### 🎵 音乐
@@ -56,7 +56,7 @@
 
 诚实标注，不装能用：
 
-- **TVBox JS 爬虫站（drpy 等）待支持**，计划用系统 JavaScriptCore 接入；**Python / JAR 爬虫站在 iOS 上没有运行时，不支持**，不会下载执行 jar/py。配置里没有采集站时会明说。
+- **TVBox Python / JAR 爬虫站在 iOS 上没有运行时，不支持**，不会下载执行 jar/py，界面会明确标注。JS 站点在沙箱中运行（无文件访问、网络走宿主桥、超时熔断）；parse=1 需嗅探的播放地址仍需配置里的 type1 JSON 解析，iOS 无 WebView 嗅探。
 - **8SPINE 加密模块（8SM1 编码）解码待支持**：能识别导入并管理，但暂时不能用它们搜歌，播放请用内置酷我/网易云或 Eclipse 插件。
 - **Spotify 官方排行榜未接**（需要 OAuth 授权），音乐排行榜为 Apple / 网易云 / QQ / 酷狗四源。
 - 小说排行榜只提供榜单，阅读走你自己导入的书源，不提供付费正文。
