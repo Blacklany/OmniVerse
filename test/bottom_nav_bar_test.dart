@@ -24,7 +24,7 @@ void main() {
     final size = tester.getSize(
       find.byKey(const ValueKey('omni-bottom-nav-bar')),
     );
-    expect(size.height, 64 + 34);
+    expect(size.height, 64 + 34 + 1); // +1 top border
   });
 
   testWidgets('bottom nav bar height is 64 without safe area',
@@ -43,7 +43,7 @@ void main() {
     final size = tester.getSize(
       find.byKey(const ValueKey('omni-bottom-nav-bar')),
     );
-    expect(size.height, 64);
+    expect(size.height, 64 + 1); // +1 top border
     expect(find.text('影视'), findsOneWidget);
     expect(find.text('中枢'), findsOneWidget);
   });
