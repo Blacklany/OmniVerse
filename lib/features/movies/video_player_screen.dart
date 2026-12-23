@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:media_kit/media_kit.dart' as mk;
+import 'package:media_kit_video/media_kit_video.dart' as mkv;
 import 'package:video_player/video_player.dart';
 import '../../core/models/media_models.dart';
 import '../../core/orientation_policy.dart';
@@ -36,6 +40,12 @@ class VideoPlayerScreen extends StatefulWidget {
 
 class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   VideoPlayerController? _controller;
+  // mpv fallback: AVPlayer refuses servers without Range support /
+  // Content-Length (CoreMediaErrorDomain -12939) and MKV/x265.
+  mk.Player? _mpv;
+  mkv.VideoController? _mpvController;
+  bool _usingMpv = false;
+  final List<StreamSubscription<dynamic>> _mpvSubs = [];
   bool _videoReady = false;
   bool _showControls = true;
   bool _locked = false;
@@ -78,8 +88,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     final generation = ++_generation;
     final old = _controller;
     _controller = null;
+    _usingMpv = false;
     old?.removeListener(_onVideoTick);
     await old?.dispose();
+    await _disposeMpv();
     if (!mounted) return;
     setState(() {
       _videoReady = false;
@@ -114,19 +126,109 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       });
     } catch (e) {
       if (!mounted || generation != _generation) return;
-      setState(() {
-        _videoReady = false;
-        _isPlaying = false;
-        _error = '播放失败：$e\n可点重试，或换一条线路（右下角画质按钮）';
-      });
+      // AVPlayer cannot handle no-Range/no-Content-Length servers
+      // (-12939) or MKV/x265: retry once with mpv before giving up.
+      final ok = await _initMpv(stream, generation);
+      if (!ok && mounted && generation == _generation) {
+        setState(() {
+          _videoReady = false;
+          _isPlaying = false;
+          _error = '这条线路的服务器不支持断点播放，换播放器也没播起来。'
+              '请换一条线路（右下角画质按钮）';
+        });
+      }
+    }
+  }
+
+
+  Future<void> _disposeMpv() async {
+    for (final sub in _mpvSubs) {
+      await sub.cancel();
+    }
+    _mpvSubs.clear();
+    final mpv = _mpv;
+    _mpv = null;
+    _mpvController = null;
+    await mpv?.dispose();
+  }
+
+  Future<bool> _initMpv(StremioStream stream, int generation) async {
+    final url = stream.url;
+    if (url == null || !url.startsWith('http')) return false;
+    try {
+      await _disposeMpv();
+      final player = mk.Player(
+        configuration: const mk.PlayerConfiguration(
+          bufferSize: 64 * 1024 * 1024,
+        ),
+      );
+      _mpv = player;
+      _mpvController = mkv.VideoController(player);
+      var opened = false;
+      final ready = Completer<bool>();
+      _mpvSubs.add(
+        player.stream.duration.listen((d) {
+          if (!mounted || generation != _generation) return;
+          if (d > Duration.zero && !opened) {
+            opened = true;
+            if (!ready.isCompleted) ready.complete(true);
+            setState(() {
+              _usingMpv = true;
+              _videoReady = true;
+              _isPlaying = true;
+              _error = null;
+              _duration = d;
+            });
+            _playStartedAt ??= DateTime.now();
+          } else if (d > Duration.zero) {
+            setState(() => _duration = d);
+          }
+        }),
+      );
+      _mpvSubs.add(
+        player.stream.position.listen((pos) {
+          if (mounted && _usingMpv) setState(() => _position = pos);
+        }),
+      );
+      _mpvSubs.add(
+        player.stream.playing.listen((playing) {
+          if (mounted && _usingMpv) setState(() => _isPlaying = playing);
+        }),
+      );
+      _mpvSubs.add(
+        player.stream.buffering.listen((b) {
+          if (mounted && _usingMpv) setState(() => _buffering = b);
+        }),
+      );
+      _mpvSubs.add(
+        player.stream.error.listen((_) {
+          if (!ready.isCompleted) ready.complete(false);
+        }),
+      );
+      await player.open(
+        mk.Media(url, httpHeaders: widget.httpHeaders),
+      );
+      await player.setRate(_speed);
+      return ready.future.timeout(
+        const Duration(seconds: 25),
+        onTimeout: () => opened,
+      );
+    } catch (_) {
+      return false;
     }
   }
 
   void _onVideoTick() {
     if (!mounted || _controller == null) return;
     final val = _controller!.value;
-    if (val.hasError && _error == null) {
-      setState(() => _error = '播放出错：${val.errorDescription ?? '未知错误'}，可重试或换线路');
+    if (val.hasError && _error == null && !_usingMpv) {
+      _initMpv(_activeStream, _generation).then((ok) {
+        if (!ok && mounted) {
+          setState(
+            () => _error = '播放出错，换播放器也没播起来，请重试或换线路',
+          );
+        }
+      });
     }
     setState(() {
       _position = val.position;
@@ -156,10 +258,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     _subtitles.dispose();
     _controller?.removeListener(_onVideoTick);
     _controller?.dispose();
+    _disposeMpv();
     super.dispose();
   }
 
   void _togglePlay() {
+    if (_usingMpv) {
+      _mpv?.playOrPause();
+      return;
+    }
     if (_controller == null || !_videoReady) return;
     if (_controller!.value.isPlaying) {
       _controller!.pause();
@@ -173,7 +280,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         ? Duration.zero
         : (_duration > Duration.zero && target > _duration ? _duration : target);
     setState(() => _position = clamped);
-    if (_controller != null && _videoReady) {
+    if (_usingMpv) {
+      _mpv?.seek(clamped);
+    } else if (_controller != null && _videoReady) {
       _controller!.seekTo(clamped);
     }
   }
@@ -211,7 +320,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           fit: StackFit.expand,
           children: [
             // Video Surface
-            if (_videoReady && _controller != null)
+            if (_videoReady && _usingMpv && _mpvController != null)
+              mkv.Video(
+                controller: _mpvController!,
+                fit: _fillScreen ? BoxFit.cover : BoxFit.contain,
+              )
+            else if (_videoReady && _controller != null)
               // Default contain: whole picture at native aspect ratio
               // (letterbox), never cropped or stretched. User can opt
               // into cover-fill via the 填充 toggle.
@@ -468,6 +582,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                   (speeds.indexOf(_speed) + 1) % speeds.length];
                               setState(() => _speed = next);
                               _controller?.setPlaybackSpeed(next);
+                              _mpv?.setRate(next);
                             },
                             icon: const Icon(Icons.speed_rounded, size: 18),
                             label: Text('${_speed}x', style: const TextStyle(fontSize: 12)),

@@ -232,6 +232,13 @@ class StremioStream {
   /// Public trackers appended to every magnet as a fallback when the
   /// addon provides none (or dead ones). DHT/PEX still apply.
   static const publicTrackers = [
+    // HTTP(S) first: UDP tracker/DHT traffic is often dropped by
+    // carrier NAT and proxy TUN setups in China, leaving peer count
+    // at 0 even on well-seeded torrents. HTTP announce still returns
+    // peers, and peer connections themselves are TCP.
+    'http://tracker.opentrackr.org:1337/announce',
+    'https://open.ftorrent.com:443/announce',
+    'http://tracker.ipv6tracker.ru:80/announce',
     'udp://tracker.opentrackr.org:1337/announce',
     'udp://open.stealth.si:80/announce',
     'udp://tracker.torrent.eu.org:451/announce',

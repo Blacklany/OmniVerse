@@ -214,6 +214,19 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
           _player.open(Media(_streamUrl!));
         }
       });
+      // Peer-0 guidance: well-seeded but nobody connects usually
+      // means UDP/DHT is being dropped (carrier NAT / proxy TUN).
+      Future<void>.delayed(const Duration(seconds: 45), () {
+        if (mounted && !_started && _error == null &&
+            (_info?.numPeers ?? 0) == 0) {
+          setState(
+            () => _status =
+                '连不上做种者（peer 0）：多半是当前网络拦截了 P2P 的 UDP/DHT，'
+                '或代理 TUN 未转发。试试关代理、换 Wi-Fi/蜂窝网络，'
+                '或改用 debrid 直链线路',
+          );
+        }
+      });
       // Metadata timeout guidance.
       Future<void>.delayed(const Duration(seconds: 90), () {
         if (mounted && !_started && _error == null) {
