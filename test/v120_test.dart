@@ -278,23 +278,26 @@ void main() {
         fetched.add(req.url.toString());
         final path = req.url.path;
         if (path.endsWith('drpy2.min.js')) {
-          return http.Response(
-            'import { cheerio, 模板 } from "./drpy-core-lite.min.js";\n'
+          return http.Response.bytes(
+            utf8.encode('import { cheerio, 模板 } from "./drpy-core-lite.min.js";\n'
             'function init(ext) {}\n'
             'function home() { return JSON.stringify({class: []}); }\n'
             'function homeVod() {}\n'
-            'export default {init: init, home: home, homeVod: homeVod};',
+            'export default {init: init, home: home, homeVod: homeVod};'),
             200,
           );
         }
         if (path.endsWith('drpy-core-lite.min.js')) {
-          return http.Response(
-            'var y = {}; var i = {}; export{y as cheerio,i as 模板};',
+          return http.Response.bytes(
+            utf8.encode('var y = {}; var i = {}; export{y as cheerio,i as 模板};'),
             200,
           );
         }
         if (path.endsWith('.js')) {
-          return http.Response("var rule = {title:'x',一级:'json:list'};", 200);
+          return http.Response.bytes(
+            utf8.encode("var rule = {title:'x',一级:'json:list'};"),
+            200,
+          );
         }
         return http.Response('nf', 404);
       });
@@ -341,13 +344,18 @@ void main() {
     test('engine error envelope becomes human exception', () async {
       final client = MockClient((req) async {
         if (req.url.path.endsWith('drpy2.min.js')) {
-          return http.Response(
-            'function init(ext) {} function homeVod() {} '
-            'export default {init: init};',
+          return http.Response.bytes(
+            utf8.encode(
+              'function init(ext) {} function homeVod() {} '
+              'export default {init: init};',
+            ),
             200,
           );
         }
-        return http.Response("var rule = {一级:'x'};", 200);
+        return http.Response.bytes(
+          utf8.encode("var rule = {一级:'x'};"),
+          200,
+        );
       });
       final svc = JsSpiderService(
         client: client,
