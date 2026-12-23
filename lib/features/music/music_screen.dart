@@ -5,6 +5,7 @@ import '../../core/theme/app_themes.dart';
 import '../../widgets/shared_widgets.dart';
 import '../../core/services/music_download_service.dart';
 import '../../core/services/music_source_service.dart';
+import 'downloads_sheet.dart';
 import 'music_download_actions.dart';
 import 'music_player_sheet.dart';
 import 'music_plugins_sheet.dart';
@@ -173,6 +174,15 @@ class _MusicScreenState extends State<MusicScreen> {
               ],
             ),
             actions: [
+              IconButton(
+                tooltip: '已下载',
+                onPressed: () => showDownloadsSheet(context, widget.state),
+                icon: Badge(
+                  isLabelVisible: widget.state.downloadedTracks.isNotEmpty,
+                  label: Text('${widget.state.downloadedTracks.length}'),
+                  child: const Icon(Icons.download_done_rounded),
+                ),
+              ),
               IconButton(
                 tooltip: '跨平台导入歌单',
                 onPressed: _openImport,

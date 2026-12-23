@@ -5,6 +5,7 @@ import '../../core/theme/app_themes.dart';
 import '../../core/services/music_download_service.dart';
 import '../../core/services/music_source_service.dart';
 import '../../widgets/shared_widgets.dart';
+import 'downloads_sheet.dart';
 import 'music_download_actions.dart';
 
 class MusicPlayerSheet extends StatefulWidget {
@@ -449,12 +450,14 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
       ),
       TrackDownloadStatus.done => (Icons.download_done_rounded, '已下载'),
       TrackDownloadStatus.failed => (Icons.error_outline_rounded, '重试下载'),
-      TrackDownloadStatus.idle => (Icons.download_rounded, '下载分享'),
+      TrackDownloadStatus.idle => (Icons.download_rounded, '下载'),
     };
     return TextButton.icon(
       onPressed: status == TrackDownloadStatus.downloading
           ? null
-          : () => downloadAndShareTrack(context, widget.state, track),
+          : status == TrackDownloadStatus.done
+          ? () => showDownloadsSheet(context, widget.state)
+          : () => downloadTrackAction(context, widget.state, track),
       onLongPress: () => showTrackDownloadMenu(context, widget.state, track),
       icon: Icon(
         icon,

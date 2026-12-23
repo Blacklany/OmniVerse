@@ -1452,5 +1452,75 @@ https://stream.test/news.m3u8
       expect(miniPlayerVisible(state), isFalse);
       state.dispose();
     });
+
+    test('download scan adopts old files, drops vanished, skips .part',
+        () async {
+      final tmp = await Directory.systemTemp.createTemp('omni_dl_test');
+      addTearDown(() => tmp.delete(recursive: true));
+      final music = Directory('${tmp.path}/OmniVerseMusic')
+        ..createSync(recursive: true);
+      File('${music.path}/葡萄成熟时 - 陈奕迅.flac')
+          .writeAsBytesSync(List.filled(2048, 1));
+      File('${music.path}/半首歌 - 某歌手.mp3.part')
+          .writeAsBytesSync(List.filled(100, 1));
+      File('${music.path}/readme.txt').writeAsStringSync('x');
+      final service = MusicDownloadService(documentsDir: () async => tmp);
+      final known = {
+        'gone': const DownloadedTrack(
+          trackId: 'gone',
+          title: '已删除',
+          artist: 'x',
+          fileName: '已删除 - x.mp3',
+          bytes: 10,
+          qualityLabel: '320kbps',
+          downloadedAtMs: 1,
+        ),
+      };
+      final scanned = await service.scanDownloads(known);
+      expect(scanned.length, 1);
+      final adopted = scanned.values.single;
+      expect(adopted.title, '葡萄成熟时');
+      expect(adopted.artist, '陈奕迅');
+      expect(adopted.format, 'FLAC');
+      expect(adopted.bytes, 2048);
+      await service.deleteAllFiles();
+      expect(
+        music.listSync().where((e) => e.path.endsWith('.flac')),
+        isEmpty,
+      );
+    });
+
+    test('movie search progressive partials + repeat served from cache',
+        () async {
+      var calls = 0;
+      final client = MockClient((req) async {
+        calls++;
+        return jsonRes({
+          'metas': [
+            {
+              'id': 'tt1375666',
+              'type': req.url.path.contains('/series/')
+                  ? 'series'
+                  : 'movie',
+              'name': 'Inception',
+              'year': '2010',
+            },
+          ],
+        });
+      });
+      final state = AppState(stremio: StremioService(client: client));
+      final partials = <int>[];
+      final outcome = await state.searchMovies(
+        'Inception',
+        onPartial: (p) => partials.add(p.length),
+      );
+      expect(outcome.results, isNotEmpty);
+      expect(partials, isNotEmpty);
+      final callsAfterFirst = calls;
+      final again = await state.searchMovies('inception');
+      expect(again.fromCache, isTrue);
+      expect(calls, callsAfterFirst);
+      state.dispose();
+    });
   });
 }

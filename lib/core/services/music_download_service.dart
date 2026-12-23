@@ -29,6 +29,24 @@ class DownloadedTrack {
   final String qualityLabel;
   final int downloadedAtMs;
 
+  /// File extension (mp3 / flac / m4a ...), upper-cased for display.
+  String get format {
+    final i = fileName.lastIndexOf('.');
+    if (i < 0 || i == fileName.length - 1) return '';
+    return fileName.substring(i + 1).toUpperCase();
+  }
+
+  DownloadedTrack copyWith({int? bytes, int? downloadedAtMs}) =>
+      DownloadedTrack(
+        trackId: trackId,
+        title: title,
+        artist: artist,
+        fileName: fileName,
+        bytes: bytes ?? this.bytes,
+        qualityLabel: qualityLabel,
+        downloadedAtMs: downloadedAtMs ?? this.downloadedAtMs,
+      );
+
   Map<String, dynamic> toJson() => {
     'trackId': trackId,
     'title': title,
@@ -184,5 +202,66 @@ class MusicDownloadService {
   Future<void> delete(DownloadedTrack d) async {
     final f = await fileFor(d);
     if (await f.exists()) await f.delete();
+  }
+
+  static const audioExtensions = {'mp3', 'flac', 'm4a', 'aac', 'ogg', 'wav'};
+
+  /// Scans the music directory and reconciles it with [known] records:
+  /// records whose file vanished are dropped, files without a record
+  /// (downloaded by older versions, or copied in via the Files app)
+  /// get a record parsed from the "歌名 - 歌手.ext" file name.
+  Future<Map<String, DownloadedTrack>> scanDownloads(
+    Map<String, DownloadedTrack> known,
+  ) async {
+    final dir = await musicDir();
+    final byFileName = {for (final d in known.values) d.fileName: d};
+    final out = <String, DownloadedTrack>{};
+    await for (final entity in dir.list()) {
+      if (entity is! File) continue;
+      final name = entity.path.split('/').last;
+      if (name.endsWith('.part')) continue;
+      final dot = name.lastIndexOf('.');
+      if (dot <= 0) continue;
+      final ext = name.substring(dot + 1).toLowerCase();
+      if (!audioExtensions.contains(ext)) continue;
+      final stat = await entity.stat();
+      if (stat.size <= 0) continue;
+      final existing = byFileName[name];
+      if (existing != null) {
+        out[existing.trackId] = existing.copyWith(bytes: stat.size);
+        continue;
+      }
+      final base = name.substring(0, dot);
+      final sep = base.lastIndexOf(' - ');
+      final title = sep > 0 ? base.substring(0, sep).trim() : base.trim();
+      final artist = sep > 0 ? base.substring(sep + 3).trim() : '';
+      final record = DownloadedTrack(
+        trackId: 'local:$name',
+        title: title.isEmpty ? base : title,
+        artist: artist,
+        fileName: name,
+        bytes: stat.size,
+        qualityLabel: ext.toUpperCase(),
+        downloadedAtMs: stat.modified.millisecondsSinceEpoch,
+      );
+      out[record.trackId] = record;
+    }
+    return out;
+  }
+
+  /// Deletes every audio file in the music directory.
+  Future<void> deleteAllFiles() async {
+    final dir = await musicDir();
+    await for (final entity in dir.list()) {
+      if (entity is! File) continue;
+      final name = entity.path.split('/').last;
+      final dot = name.lastIndexOf('.');
+      final ext = dot > 0 ? name.substring(dot + 1).toLowerCase() : '';
+      if (audioExtensions.contains(ext) || name.endsWith('.part')) {
+        try {
+          await entity.delete();
+        } catch (_) {}
+      }
+    }
   }
 }

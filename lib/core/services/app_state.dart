@@ -20,6 +20,25 @@ import 'tvbox_service.dart';
 import 'subtitle_service.dart';
 import 'tts_service.dart';
 
+/// Result of a progressive movie search.
+class MovieSearchOutcome {
+  const MovieSearchOutcome(
+    this.results, {
+    this.timedOut = false,
+    this.fromCache = false,
+    this.error,
+  });
+
+  final List<MediaTitle> results;
+
+  /// Some addons were still pending at the total-wait cap.
+  final bool timedOut;
+  final bool fromCache;
+
+  /// Human-readable failure when there are no results at all.
+  final String? error;
+}
+
 /// Seed/demo identifiers shipped in v1.0.0; migration strips them from
 /// persisted data while keeping anything the user added themselves.
 class SeedMigration {
@@ -353,11 +372,13 @@ class AppState extends ChangeNotifier {
       downloadedTracks = DownloadedTrack.decodeMap(
         prefs.getString('downloaded_tracks'),
       );
-      // Prune records whose file is gone (e.g. deleted via Files app).
-      for (final id in downloadedTracks.keys.toList()) {
-        final f = await musicDownloadService.fileFor(downloadedTracks[id]!);
-        if (!await f.exists()) downloadedTracks.remove(id);
-      }
+      // Reconcile with the files on disk: drop records whose file is
+      // gone, adopt files downloaded by older versions / copied in.
+      try {
+        downloadedTracks = await musicDownloadService.scanDownloads(
+          downloadedTracks,
+        );
+      } catch (_) {}
       final readerIdx = prefs.getInt('reader_theme');
       if (readerIdx != null &&
           readerIdx >= 0 &&
@@ -629,37 +650,102 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<List<MediaTitle>> searchMovies(String query) async {
+  // Recent movie searches, so repeat queries render instantly.
+  final Map<String, ({DateTime at, List<MediaTitle> results})>
+  _movieSearchCache = {};
+
+  /// Movie search, progressive: local catalog matches and each addon's
+  /// results are pushed through [onPartial] as soon as they land
+  /// instead of waiting for the slowest addon (previously the whole
+  /// search blocked up to the 8s per-request timeout). Total wait is
+  /// capped; [MovieSearchOutcome.timedOut] says some addons were cut.
+  Future<MovieSearchOutcome> searchMovies(
+    String query, {
+    void Function(List<MediaTitle> partial)? onPartial,
+  }) async {
     final q = query.trim();
-    if (q.isEmpty) return const [];
+    if (q.isEmpty) return const MovieSearchOutcome([]);
+    final cached = _movieSearchCache[q.toLowerCase()];
+    if (cached != null &&
+        DateTime.now().difference(cached.at) < const Duration(minutes: 5)) {
+      onPartial?.call(cached.results);
+      return MovieSearchOutcome(cached.results, fromCache: true);
+    }
     final merged = <String, MediaTitle>{};
+    // Instant first paint from the already-loaded home catalog.
+    final lower = q.toLowerCase();
+    for (final m in mediaCatalog) {
+      if (m.title.toLowerCase().contains(lower) ||
+          m.originalTitle.toLowerCase().contains(lower)) {
+        merged['${m.type}:${m.id}'] = m;
+      }
+    }
+    if (merged.isNotEmpty) onPartial?.call(merged.values.toList());
     Object? lastError;
+    var pending = 0;
     final tasks = <Future<void>>[];
     for (final addon in stremioAddons.where(
       (a) => a.enabled && a.resources.contains('catalog'),
     )) {
       for (final type in const ['movie', 'series']) {
         if (!addon.types.contains(type)) continue;
+        pending++;
         tasks.add(() async {
           try {
             final items = await stremioService.fetchCatalog(
               addon,
               type: type,
               search: q,
-              timeout: const Duration(seconds: 8),
+              timeout: const Duration(seconds: 6),
             );
+            var changed = false;
             for (final m in items) {
-              merged.putIfAbsent('${m.type}:${m.id}', () => m);
+              if (merged.putIfAbsent('${m.type}:${m.id}', () => m) == m) {
+                changed = true;
+              }
             }
+            if (changed) onPartial?.call(merged.values.toList());
           } catch (e) {
             lastError = e;
+          } finally {
+            pending--;
           }
         }());
       }
     }
-    await Future.wait(tasks);
-    if (merged.isEmpty && lastError != null) throw Exception('$lastError');
-    return merged.values.toList();
+    if (tasks.isEmpty) {
+      return MovieSearchOutcome(
+        merged.values.toList(),
+        error: merged.isEmpty ? '没有启用的片库插件，请在插件中心添加' : null,
+      );
+    }
+    var timedOut = false;
+    try {
+      await Future.wait(tasks).timeout(const Duration(seconds: 5));
+    } on TimeoutException {
+      timedOut = pending > 0;
+    }
+    final results = merged.values.toList();
+    if (results.isNotEmpty) {
+      _movieSearchCache[q.toLowerCase()] = (
+        at: DateTime.now(),
+        results: results,
+      );
+      if (_movieSearchCache.length > 30) {
+        _movieSearchCache.remove(_movieSearchCache.keys.first);
+      }
+    }
+    return MovieSearchOutcome(
+      results,
+      timedOut: timedOut,
+      error: results.isEmpty
+          ? (timedOut
+                ? '搜索超时，插件没响应，检查网络或代理后重试'
+                : lastError != null
+                ? '搜索失败：$lastError'
+                : null)
+          : null,
+    );
   }
 
   void toggleWatchlist(String mediaId) {
@@ -944,6 +1030,15 @@ class AppState extends ChangeNotifier {
   }) async {
     final q = quality ?? musicQuality;
     switch (track.source) {
+      case 'local':
+        // Downloaded file on disk: streamUrl holds the absolute path.
+        if (track.streamUrl == null || track.streamUrl!.isEmpty) return null;
+        return ResolvedAudio(
+          url: track.streamUrl!,
+          qualityLabel: track.bitrateLabel,
+          format: track.codec.toLowerCase(),
+          degraded: false,
+        );
       case 'kuwo':
         return musicSourceService.resolveKuwoQuality(
           track.sourceTrackId,
@@ -995,6 +1090,11 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  AudioSource _audioSourceFor(String url, MusicTrack track) =>
+      url.startsWith('http')
+      ? AudioSource.uri(Uri.parse(url), headers: _headersFor(track))
+      : AudioSource.file(url);
+
   Map<String, String>? _headersFor(MusicTrack track) =>
       track.source == 'kuwo'
       ? BuiltinMusicService.kuwoHeaders
@@ -1031,7 +1131,7 @@ class AppState extends ChangeNotifier {
     }
     try {
       await _audioPlayer!.setAudioSource(
-        AudioSource.uri(Uri.parse(audio.url), headers: _headersFor(track)),
+        _audioSourceFor(audio.url, track),
       );
       await _audioPlayer!.setSpeed(musicSpeed);
       if (position > Duration.zero) await _audioPlayer!.seek(position);
@@ -1116,6 +1216,67 @@ class AppState extends ChangeNotifier {
     if (record != null) await musicDownloadService.delete(record);
     _persist();
     notifyListeners();
+  }
+
+  /// Downloaded records, newest first (for the 已下载 list).
+  List<DownloadedTrack> get downloadedList =>
+      downloadedTracks.values.toList()
+        ..sort((a, b) => b.downloadedAtMs.compareTo(a.downloadedAtMs));
+
+  int get downloadedTotalBytes =>
+      downloadedTracks.values.fold(0, (sum, d) => sum + d.bytes);
+
+  /// Re-scan the download directory (old files, Files-app changes).
+  Future<void> refreshDownloads() async {
+    try {
+      downloadedTracks = await musicDownloadService.scanDownloads(
+        downloadedTracks,
+      );
+      _persist();
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> clearAllDownloads() async {
+    await musicDownloadService.deleteAllFiles();
+    downloadedTracks = {};
+    downloadStatuses.clear();
+    downloadErrors.clear();
+    _persist();
+    notifyListeners();
+  }
+
+  MusicTrack _localTrackFor(DownloadedTrack d, String path) => MusicTrack(
+    id: d.trackId,
+    title: d.title,
+    artist: d.artist,
+    album: '已下载',
+    durationSeconds: 0,
+    paletteStart: 0xFF1F2937,
+    paletteEnd: 0xFF09090B,
+    streamUrl: path,
+    codec: d.format,
+    bitrateLabel: d.qualityLabel,
+    sourcePluginName: '本地文件',
+    source: 'local',
+  );
+
+  /// Plays a downloaded file from disk; the whole download list becomes
+  /// the queue so next/previous walk local files.
+  Future<bool> playDownloaded(DownloadedTrack record) async {
+    final file = await musicDownloadService.fileFor(record);
+    if (!await file.exists()) {
+      musicError = '下载文件已不存在，请重新下载';
+      notifyListeners();
+      await refreshDownloads();
+      return false;
+    }
+    final queue = <MusicTrack>[];
+    for (final d in downloadedList) {
+      final f = await musicDownloadService.fileFor(d);
+      queue.add(_localTrackFor(d, f.path));
+    }
+    return playTrack(_localTrackFor(record, file.path), queue: queue);
   }
 
   void hideMiniPlayer() {
@@ -1328,7 +1489,7 @@ class AppState extends ChangeNotifier {
     final url = audio.url;
     try {
       await _audioPlayer!.setAudioSource(
-        AudioSource.uri(Uri.parse(url), headers: _headersFor(track)),
+        _audioSourceFor(url, track),
       );
       await _audioPlayer!.setSpeed(musicSpeed);
       if (generation != _playGeneration) return false;

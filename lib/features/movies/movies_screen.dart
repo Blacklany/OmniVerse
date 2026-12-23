@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
@@ -28,6 +30,9 @@ class _MoviesScreenState extends State<MoviesScreen> {
   List<MediaTitle>? _searchResults;
   bool _searching = false;
   String? _searchError;
+  String? _searchNote;
+  Timer? _debounce;
+  int _searchGeneration = 0;
 
   @override
   void initState() {
@@ -37,21 +42,57 @@ class _MoviesScreenState extends State<MoviesScreen> {
     });
   }
 
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  void _onSearchChanged(String v) {
+    _searchText = v;
+    _debounce?.cancel();
+    if (v.trim().isEmpty) {
+      _searchGeneration++;
+      setState(() {
+        _searchResults = null;
+        _searchError = null;
+        _searchNote = null;
+        _searching = false;
+      });
+      return;
+    }
+    // Type-and-go: search 500ms after the last keystroke.
+    _debounce = Timer(
+      const Duration(milliseconds: 500),
+      () => _runSearch(_searchText),
+    );
+  }
+
   Future<void> _runSearch(String q) async {
     final query = q.trim();
     if (query.isEmpty) {
-      setState(() { _searchResults = null; _searchError = null; });
+      setState(() { _searchResults = null; _searchError = null; _searchNote = null; });
       return;
     }
-    setState(() { _searching = true; _searchError = null; });
-    try {
-      final results = await widget.state.searchMovies(query);
-      if (!mounted) return;
-      setState(() { _searchResults = results; _searching = false; });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() { _searchResults = const []; _searchError = '$e'; _searching = false; });
-    }
+    final generation = ++_searchGeneration;
+    setState(() { _searching = true; _searchError = null; _searchNote = null; });
+    final outcome = await widget.state.searchMovies(
+      query,
+      onPartial: (partial) {
+        // Progressive: show each addon's results as they land.
+        if (!mounted || generation != _searchGeneration) return;
+        setState(() => _searchResults = partial);
+      },
+    );
+    if (!mounted || generation != _searchGeneration) return;
+    setState(() {
+      _searchResults = outcome.results;
+      _searching = false;
+      _searchError = outcome.error;
+      _searchNote = outcome.timedOut && outcome.results.isNotEmpty
+          ? '部分插件响应超时，已显示先到的结果'
+          : null;
+    });
   }
 
   List<MediaTitle> get _filteredCatalog {
@@ -203,11 +244,11 @@ class _MoviesScreenState extends State<MoviesScreen> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: TextField(
-                    onChanged: (v) => _searchText = v,
+                    onChanged: _onSearchChanged,
                     onSubmitted: _runSearch,
                     textInputAction: TextInputAction.search,
                     decoration: InputDecoration(
-                      hintText: '搜索电影 / 剧集（回车联网搜索）',
+                      hintText: '搜索电影 / 剧集（输入即搜）',
                       prefixIcon: const Icon(Icons.search_rounded, size: 20),
                       suffixIcon: _searching
                           ? const Padding(
@@ -228,6 +269,19 @@ class _MoviesScreenState extends State<MoviesScreen> {
                     ),
                   ),
                 ),
+                if (_searching || _searchNote != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                    child: Text(
+                      _searching
+                          ? '正在搜索插件片库，先到的结果会先显示…'
+                          : _searchNote!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.white54,
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 14),
                 if (widget.state.isLoadingCatalog && items.isEmpty)
                   Padding(
@@ -263,8 +317,10 @@ class _MoviesScreenState extends State<MoviesScreen> {
                         const SizedBox(height: 12),
                         Text(
                           _searchError ?? widget.state.catalogError ??
-                              (_searchResults != null
-                                  ? '没有搜到相关影片，换个关键词试试'
+                              (_searching
+                                  ? '正在搜索…'
+                                  : _searchResults != null
+                                  ? '没有搜到相关影片，换个关键词或英文原名试试'
                                   : '片库为空。点右上角插件图标，在插件中心添加 Stremio 插件或 TVBox 配置，或重新加载 Cinemeta 片库。'),
                           textAlign: TextAlign.center,
                           style: const TextStyle(color: Colors.white60),

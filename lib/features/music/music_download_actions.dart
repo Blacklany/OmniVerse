@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
 import '../../core/services/music_download_service.dart';
+import 'downloads_sheet.dart';
 
 void _toast(BuildContext context, String msg) {
   if (!context.mounted) return;
@@ -40,16 +41,40 @@ Future<void> shareDownloadedTrack(
   );
 }
 
-/// Download (at the selected quality) then immediately open the share
-/// sheet. Already-downloaded tracks share directly without re-fetching.
-Future<void> downloadAndShareTrack(
+void _downloadDoneToast(
   BuildContext context,
   AppState state,
-  MusicTrack track,
-) async {
+  DownloadedTrack record,
+) {
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text('已下载「${record.title}」（${record.qualityLabel}）'),
+      duration: const Duration(seconds: 6),
+      action: SnackBarAction(
+        label: '查看已下载',
+        onPressed: () => showDownloadsSheet(context, state),
+      ),
+    ),
+  );
+}
+
+/// Download (at the selected quality) into the 已下载 list. No share
+/// sheet unless [shareAfter]; already-downloaded tracks just point at
+/// the list (or share, when asked).
+Future<void> downloadTrackAction(
+  BuildContext context,
+  AppState state,
+  MusicTrack track, {
+  bool shareAfter = false,
+}) async {
   final existing = state.downloadedTracks[track.id];
   if (existing != null) {
-    await shareDownloadedTrack(context, state, existing);
+    if (shareAfter) {
+      await shareDownloadedTrack(context, state, existing);
+    } else {
+      _downloadDoneToast(context, state, existing);
+    }
     return;
   }
   _toast(context, '正在下载「${track.title}」（${state.musicQuality.label}）…');
@@ -59,9 +84,19 @@ Future<void> downloadAndShareTrack(
     _toast(context, state.downloadErrors[track.id] ?? '下载失败');
     return;
   }
-  _toast(context, '下载完成（${record.qualityLabel}），打开分享面板…');
-  await shareDownloadedTrack(context, state, record);
+  if (shareAfter) {
+    await shareDownloadedTrack(context, state, record);
+  } else {
+    _downloadDoneToast(context, state, record);
+  }
 }
+
+/// Back-compat name: download then share.
+Future<void> downloadAndShareTrack(
+  BuildContext context,
+  AppState state,
+  MusicTrack track,
+) => downloadTrackAction(context, state, track, shareAfter: true);
 
 /// Long-press / more menu for a track row.
 void showTrackDownloadMenu(
@@ -93,16 +128,34 @@ void showTrackDownloadMenu(
                   : '未下载 · 当前音质 ${state.musicQuality.label}',
             ),
           ),
-          if (record == null)
+          if (record == null) ...[
             ListTile(
               leading: const Icon(Icons.download_rounded),
+              title: const Text('下载'),
+              subtitle: const Text('按当前选定音质保存到「已下载」，可离线播放'),
+              onTap: () {
+                Navigator.pop(ctx);
+                downloadTrackAction(context, state, track);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.ios_share_rounded),
               title: const Text('下载并分享'),
-              subtitle: const Text('按当前选定音质下载，完成后直接弹分享面板'),
               onTap: () {
                 Navigator.pop(ctx);
                 downloadAndShareTrack(context, state, track);
               },
             ),
+          ],
+          ListTile(
+            leading: const Icon(Icons.folder_open_rounded),
+            title: const Text('查看已下载'),
+            subtitle: Text('共 ${state.downloadedTracks.length} 首，可播放 / 分享 / 删除'),
+            onTap: () {
+              Navigator.pop(ctx);
+              showDownloadsSheet(context, state);
+            },
+          ),
           if (record != null) ...[
             ListTile(
               leading: const Icon(Icons.ios_share_rounded),

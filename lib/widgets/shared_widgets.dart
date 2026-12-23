@@ -518,7 +518,9 @@ class _GlobalSearchSheetState extends State<_GlobalSearchSheet> {
     await Future.wait([
       () async {
         try {
-          movies = await widget.state.searchMovies(q);
+          final outcome = await widget.state.searchMovies(q);
+          movies = outcome.results;
+          if (outcome.error != null) errors.add('影视：${outcome.error}');
         } catch (e) {
           errors.add('影视：$e');
         }
