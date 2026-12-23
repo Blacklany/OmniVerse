@@ -395,7 +395,8 @@ void main() {
       );
       final magnet = s.magnetUrl!;
       expect(magnet, startsWith('magnet:?xt=urn:btih:abc'));
-      expect('opentrackr'.allMatches(magnet).length, 1);
+      expect('opentrackr'.allMatches(magnet).length, 2); // http + udp
+      expect(magnet, contains(Uri.encodeComponent('http://tracker.opentrackr.org:1337/announce')));
       expect(magnet, contains('open.stealth.si'));
     });
   });
