@@ -229,12 +229,30 @@ class StremioStream {
 
   bool get isTorrent => infoHash != null && infoHash!.isNotEmpty;
 
+  /// Public trackers appended to every magnet as a fallback when the
+  /// addon provides none (or dead ones). DHT/PEX still apply.
+  static const publicTrackers = [
+    'udp://tracker.opentrackr.org:1337/announce',
+    'udp://open.stealth.si:80/announce',
+    'udp://tracker.torrent.eu.org:451/announce',
+    'udp://tracker.bittor.pw:1337/announce',
+    'udp://public.popcorn-tracker.org:6969/announce',
+    'udp://tracker.dler.org:6969/announce',
+    'udp://exodus.desync.com:6969/announce',
+    'udp://open.demonii.com:1337/announce',
+  ];
+
   /// Magnet link for infoHash streams (Torrentio without debrid).
   String? get magnetUrl {
     if (!isTorrent) return null;
-    final trackers = sources
-        .where((t) => t.startsWith('tracker:'))
-        .map((t) => '&tr=${Uri.encodeComponent(t.substring(8))}')
+    final seen = <String>{};
+    final all = <String>[
+      for (final t in sources)
+        if (t.startsWith('tracker:')) t.substring(8),
+      ...publicTrackers,
+    ].where((t) => t.isNotEmpty && seen.add(t));
+    final trackers = all
+        .map((t) => '&tr=${Uri.encodeComponent(t)}')
         .join();
     return 'magnet:?xt=urn:btih:$infoHash$trackers';
   }

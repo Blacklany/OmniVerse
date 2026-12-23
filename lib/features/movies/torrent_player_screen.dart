@@ -9,6 +9,8 @@ import '../../core/models/media_models.dart';
 import '../../core/orientation_policy.dart';
 import '../../core/services/app_state.dart';
 import '../../core/services/subtitle_service.dart';
+import '../../core/stream_ranking.dart';
+import '../../widgets/search_history_bar.dart';
 import 'subtitle_panel.dart';
 
 /// P2P playback for Torrentio infoHash streams: libtorrent downloads
@@ -35,9 +37,20 @@ class TorrentPlayerScreen extends StatefulWidget {
 }
 
 class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
-  late final Player _player = Player();
+  late final Player _player = Player(
+    configuration: const PlayerConfiguration(
+      // 128MB demuxer cache (default 32MB) rides out P2P rate dips.
+      bufferSize: 128 * 1024 * 1024,
+    ),
+  );
   late final VideoController _controller = VideoController(_player);
   StreamSubscription<Map<int, TorrentInfo>>? _torrentSub;
+  StreamSubscription<Map<int, StreamInfo>>? _streamSub;
+  TorrentInfo? _info;
+  double _streamBufferPct = 0;
+  DateTime? _metadataAt;
+  String? _streamUrl;
+  bool _streamOpened = false;
   StreamSubscription<Duration>? _posSub;
   int? _torrentId;
   bool _started = false;
@@ -89,38 +102,118 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
     try {
       await LibtorrentFlutter.init();
       final engine = LibtorrentFlutter.instance;
+      // Cap upload at 1.5MB/s: enough to stay a good peer without
+      // saturating the uplink and starving download ACKs.
+      try {
+        engine.setUploadLimit(1536 * 1024);
+      } catch (_) {}
       final id = engine.addMagnet(magnet, null, true);
       _torrentId = id;
+      _streamSub = engine.streamUpdates.listen((streams) {
+        if (!mounted || streams.isEmpty) return;
+        final pct = streams.values.first.bufferPct.toDouble();
+        if ((pct - _streamBufferPct).abs() >= 1) {
+          setState(() => _streamBufferPct = pct);
+        }
+      });
       _torrentSub = engine.torrentUpdates.listen((torrents) {
         final t = torrents[id];
-        if (t == null || !mounted || _started) return;
+        if (t == null || !mounted) return;
+        // Keep consuming updates after playback starts: rate/peers/
+        // buffer drive the HUD and the too-slow warning.
+        setState(() => _info = t);
         if (!t.hasMetadata) {
-          setState(() => _status = '正在获取种子元数据…（做种 ${widget.stream.seeders ?? '?'}）');
+          if (!_started) {
+            setState(
+              () => _status =
+                  '正在获取种子元数据…（做种 ${widget.stream.seeders ?? '?'}，'
+                  '已连接 ${t.numPeers} 个 peer）',
+            );
+          }
           return;
         }
-        try {
-          final info = engine.startStream(
-            id,
-            fileIndex: widget.stream.fileIdx ?? -1,
-            maxCacheBytes: 500 * 1024 * 1024,
+        _metadataAt ??= DateTime.now();
+        if (_streamUrl == null) {
+          try {
+            // Multi-file torrent: download only the target file.
+            try {
+              final files = engine.getFiles(id);
+              if (files.length > 1) {
+                engine.setFilePriorities(
+                  id,
+                  filePrioritiesFor(
+                    files.length,
+                    widget.stream.fileIdx ?? -1,
+                  ),
+                );
+              }
+            } catch (_) {}
+            final info = engine.startStream(
+              id,
+              fileIndex: widget.stream.fileIdx ?? -1,
+              maxCacheBytes: 500 * 1024 * 1024,
+            );
+            _streamUrl = info.url;
+          } catch (e) {
+            setState(() => _error = '启动 P2P 流失败：$e');
+            return;
+          }
+        }
+        if (!_streamOpened) {
+          final waited = DateTime.now().difference(_metadataAt!);
+          final ready = prebufferReady(
+            downloadedBytes: t.totalDone,
+            rateBytesPerSec: t.downloadRate,
+            waited: waited,
           );
+          if (!ready) {
+            final pct = (prebufferPercent(t.totalDone) * 100).round();
+            setState(
+              () => _status =
+                  '预缓冲中 $pct% · ${formatRate(t.downloadRate)} · '
+                  'peer ${t.numPeers}（做种 ${t.numSeeds}）\n'
+                  '缓冲达标后自动开播，避免边播边卡',
+            );
+            return;
+          }
+          _streamOpened = true;
           _started = true;
           _playStartedAt = DateTime.now();
           setState(() => _status = '边下边播中');
-          _player.open(Media(info.url));
-        } catch (e) {
-          setState(() => _error = '启动 P2P 流失败：$e');
+          _player.open(Media(_streamUrl!));
         }
       });
       // Metadata timeout guidance.
       Future<void>.delayed(const Duration(seconds: 90), () {
         if (mounted && !_started && _error == null) {
-          setState(() => _status = '元数据获取较慢：可能做种少或网络受限，可返回换一条线路或配 debrid 直链');
+          setState(
+            () => _status =
+                '元数据/预缓冲较慢：可能做种少或网络受限，可返回换做种更多的 1080p 线路或配 debrid 直链',
+          );
         }
       });
     } catch (e) {
       if (mounted) setState(() => _error = 'P2P 引擎启动失败：$e');
     }
+  }
+
+  String get _hudStatus {
+    final t = _info;
+    if (t == null) return _status;
+    final buffer = _streamBufferPct > 0
+        ? ' · 缓冲 ${_streamBufferPct.round()}%'
+        : '';
+    return '${formatRate(t.downloadRate)} · peer ${t.numPeers}'
+        '（做种 ${t.numSeeds}）$buffer';
+  }
+
+  bool get _tooSlow {
+    final t = _info;
+    if (!_started || t == null || _playStartedAt == null) return false;
+    return streamTooSlow(
+      rateBytesPerSec: t.downloadRate,
+      playingFor: DateTime.now().difference(_playStartedAt!),
+    );
   }
 
   void _toggleOrientation() {
@@ -150,6 +243,7 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
     _subtitles.removeListener(_onSubtitleChanged);
     _subtitles.dispose();
     _torrentSub?.cancel();
+    _streamSub?.cancel();
     _posSub?.cancel();
     _player.dispose();
     final id = _torrentId;
@@ -186,6 +280,17 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (_error == null) const CircularProgressIndicator(),
+                    if (_error == null && _info?.hasMetadata == true) ...[
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        width: 240,
+                        child: LinearProgressIndicator(
+                          value: prebufferPercent(_info!.totalDone),
+                          minHeight: 5,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 14),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -219,6 +324,27 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
+                  ),
+                ),
+              ),
+            if (_tooSlow && _showControls)
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: 130,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xE62A2410),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.amber),
+                  ),
+                  child: const Text(
+                    '当前源速度太慢，可能频繁卡顿。建议返回换做种更多的 1080p 线路，或配 debrid 直链播放。',
+                    style: TextStyle(color: Colors.amberAccent, fontSize: 12.5),
                   ),
                 ),
               ),
@@ -261,7 +387,7 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
                               ),
                             ),
                             Text(
-                              '${widget.stream.addonName} · ${widget.stream.quality} · P2P 边下边播',
+                              '${widget.stream.addonName} · ${widget.stream.quality} · P2P · $_hudStatus',
                               style: TextStyle(
                                 fontSize: 11,
                                 color: Colors.white.withValues(alpha: 0.65),
@@ -344,6 +470,7 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
                               style: const TextStyle(fontSize: 12),
                             ),
                           ),
+                          const AirPlayRouteButton(),
                           TextButton.icon(
                             onPressed: _toggleOrientation,
                             icon: Icon(

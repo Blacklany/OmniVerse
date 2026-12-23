@@ -17,168 +17,392 @@ class HubScreen extends StatelessWidget {
   final VoidCallback onOpenSearch;
   final void Function(AppSection) onNavigate;
 
+  Future<bool> _confirmRestore(
+    BuildContext context,
+    BackupData data,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('覆盖恢复？'),
+        content: SingleChildScrollView(
+          child: Text(
+            '备份版本 ${data.version ?? '旧版（未标注）'}，共 ${data.totalCount} 项，'
+            '将覆盖当前对应数据（备份中没有/为空的类别保持不变）：\n\n'
+            '${data.summaryLines.join('\n')}',
+            style: const TextStyle(height: 1.55, fontSize: 13),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('覆盖恢复'),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
   void _showBackupSheet(BuildContext context) {
     final importCtrl = TextEditingController();
     final davUrlCtrl = TextEditingController(text: state.webDavUrl);
     final davUserCtrl = TextEditingController(text: state.webDavUser);
     final davPassCtrl = TextEditingController();
+    var busy = false;
+    var busyLabel = '';
+    var includeBookContent = false;
+    var includeEpg = false;
 
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) => SizedBox(
-        height: MediaQuery.of(context).size.height * 0.85,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-          children: [
-            const Text(
-              '配置备份 & WebDAV 同步中心',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '导出/恢复 Stremio 插件、字幕库、音乐插件与歌单、Legado 书源、书架与 IPTV 订阅。备份含你填的插件配置，请勿公开分享。',
-              style: TextStyle(
-                fontSize: 12,
-                color: Colors.white.withValues(alpha: 0.65),
-              ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: state.exportBackupJson()));
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('已复制完整 JSON 备份包到剪贴板')),
-                );
-              },
-              icon: const Icon(Icons.copy_all_rounded),
-              label: const Text('一键复制全部配置 JSON'),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: importCtrl,
-              maxLines: 4,
-              decoration: InputDecoration(
-                hintText: '粘贴先前导出的 OmniVerse JSON 备份以恢复…',
-                filled: true,
-                fillColor: const Color(0xFF1F1F28),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: () {
-                try {
-                  final count = state.importBackupJson(importCtrl.text);
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('恢复成功，已同步 $count 项源与插件')),
-                  );
-                } catch (e) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('JSON 解析失败：$e')),
-                  );
-                }
-              },
-              icon: const Icon(Icons.restore_rounded),
-              label: const Text('从 JSON 恢复全部配置'),
-            ),
-            const Divider(height: 32),
-            const Text(
-              'WebDAV 云端同步（支持坚果云 / Alist / Nextcloud）',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: davUrlCtrl,
-              decoration: const InputDecoration(
-                labelText: 'WebDAV 地址',
-                hintText: '你的 WebDAV 目录地址',
-              ),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: davUserCtrl,
-              decoration: const InputDecoration(labelText: '账号'),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: davPassCtrl,
-              obscureText: true,
-              decoration: const InputDecoration(
-                labelText: '密码（不保存，每次同步时填写）',
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          Future<void> runBusy(
+            String label,
+            Future<void> Function() task,
+          ) async {
+            if (busy) return;
+            setSheetState(() {
+              busy = true;
+              busyLabel = label;
+            });
+            try {
+              await task();
+            } finally {
+              if (ctx.mounted) {
+                setSheetState(() {
+                  busy = false;
+                  busyLabel = '';
+                });
+              }
+            }
+          }
+
+          void toast(String msg) {
+            if (context.mounted) {
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text(msg)));
+            }
+          }
+
+          return SizedBox(
+            height: MediaQuery.of(ctx).size.height * 0.85,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
               children: [
-                Expanded(
-                  child: FilledButton.tonal(
-                    onPressed: () {
-                      state.updateWebDav(davUrlCtrl.text, davUserCtrl.text);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('已保存 WebDAV 地址与账号')),
-                      );
-                    },
-                    child: const Text('保存设置'),
+                const Text(
+                  '配置备份 & WebDAV 同步中心',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '导出/恢复插件、字幕库、歌单与收藏、书源与书架、IPTV、TVBox、历史与偏好设置。'
+                  '默认不含书籍正文与 EPG（体积大、可重新拉取）。备份含你填的插件配置与账号信息，请勿公开分享。',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.white.withValues(alpha: 0.65),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: () async {
-                      state.updateWebDav(davUrlCtrl.text, davUserCtrl.text);
-                      try {
-                        await state.uploadBackupToWebDav(davPassCtrl.text);
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('备份已上传到 WebDAV')),
+                if (busy) ...[
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(busyLabel, style: const TextStyle(fontSize: 12.5)),
+                    ],
+                  ),
+                ],
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('包含书籍正文', style: TextStyle(fontSize: 13.5)),
+                  subtitle: const Text(
+                    '关：只备目录与进度，正文恢复后重新拉取',
+                    style: TextStyle(fontSize: 11.5),
+                  ),
+                  value: includeBookContent,
+                  onChanged: busy
+                      ? null
+                      : (v) => setSheetState(() => includeBookContent = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('包含 EPG 节目单', style: TextStyle(fontSize: 13.5)),
+                  subtitle: const Text(
+                    '关：只备频道，节目单恢复后重新拉取',
+                    style: TextStyle(fontSize: 11.5),
+                  ),
+                  value: includeEpg,
+                  onChanged: busy
+                      ? null
+                      : (v) => setSheetState(() => includeEpg = v),
+                ),
+                FilledButton.icon(
+                  onPressed: busy
+                      ? null
+                      : () => runBusy('正在生成备份…', () async {
+                          final json = await state.exportBackupJsonAsync(
+                            includeBookContent: includeBookContent,
+                            includeEpg: includeEpg,
                           );
-                        }
-                      } catch (e) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('$e')),
+                          await Clipboard.setData(ClipboardData(text: json));
+                          toast(
+                            '已复制 JSON 备份到剪贴板（${(json.length / 1024).toStringAsFixed(0)} KB）',
                           );
-                        }
-                      }
-                    },
-                    icon: const Icon(Icons.cloud_upload_rounded, size: 17),
-                    label: const Text('上传备份'),
+                        }),
+                  icon: const Icon(Icons.copy_all_rounded),
+                  label: const Text('一键复制全部配置 JSON'),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: importCtrl,
+                  maxLines: 4,
+                  enabled: !busy,
+                  decoration: InputDecoration(
+                    hintText: '粘贴先前导出的 OmniVerse JSON 备份以恢复…',
+                    filled: true,
+                    fillColor: const Color(0xFF1F1F28),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () async {
-                      state.updateWebDav(davUrlCtrl.text, davUserCtrl.text);
-                      try {
-                        final n = await state.downloadBackupFromWebDav(
-                          davPassCtrl.text,
-                        );
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('已从 WebDAV 恢复 $n 项')),
-                          );
-                        }
-                      } catch (e) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('$e')),
-                          );
-                        }
-                      }
-                    },
-                    icon: const Icon(Icons.cloud_download_rounded, size: 17),
-                    label: const Text('下载恢复'),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: busy
+                      ? null
+                      : () => runBusy('正在校验备份…', () async {
+                          try {
+                            final data = await state.previewBackupJson(
+                              importCtrl.text,
+                            );
+                            if (!ctx.mounted) return;
+                            if (!await _confirmRestore(ctx, data)) return;
+                            setSheetState(() => busyLabel = '正在恢复并保存…');
+                            final result = await state.applyBackup(data);
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            toast(
+                              '恢复成功，已同步 ${result.count} 项'
+                              '${result.dropped > 0 ? '，过滤丢弃 ${result.dropped} 项无效数据' : ''}',
+                            );
+                          } catch (e) {
+                            toast('$e'.replaceFirst('FormatException: ', ''));
+                          }
+                        }),
+                  icon: const Icon(Icons.restore_rounded),
+                  label: const Text('从 JSON 恢复全部配置'),
+                ),
+                const Divider(height: 32),
+                const Text(
+                  'WebDAV 云端同步（支持坚果云 / Alist / Nextcloud）',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: davUrlCtrl,
+                  enabled: !busy,
+                  decoration: const InputDecoration(
+                    labelText: 'WebDAV 地址',
+                    hintText: '你的 WebDAV 目录地址',
                   ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: davUserCtrl,
+                  enabled: !busy,
+                  decoration: const InputDecoration(labelText: '账号'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: davPassCtrl,
+                  enabled: !busy,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: '密码（不保存，每次同步时填写）',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.tonal(
+                        onPressed: busy
+                            ? null
+                            : () {
+                                state.updateWebDav(
+                                  davUrlCtrl.text,
+                                  davUserCtrl.text,
+                                );
+                                toast('已保存 WebDAV 地址与账号');
+                              },
+                        child: const Text('保存设置'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: busy
+                            ? null
+                            : () => runBusy('正在上传备份到 WebDAV…', () async {
+                                state.updateWebDav(
+                                  davUrlCtrl.text,
+                                  davUserCtrl.text,
+                                );
+                                try {
+                                  await state.uploadBackupToWebDav(
+                                    davPassCtrl.text,
+                                    includeBookContent: includeBookContent,
+                                    includeEpg: includeEpg,
+                                  );
+                                  toast('备份已上传到 WebDAV');
+                                } catch (e) {
+                                  toast(
+                                    '$e'.replaceFirst('Exception: ', ''),
+                                  );
+                                }
+                              }),
+                        icon: const Icon(
+                          Icons.cloud_upload_rounded,
+                          size: 17,
+                        ),
+                        label: const Text('上传备份'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: busy
+                            ? null
+                            : () => runBusy('正在从 WebDAV 下载校验…', () async {
+                                state.updateWebDav(
+                                  davUrlCtrl.text,
+                                  davUserCtrl.text,
+                                );
+                                try {
+                                  final data = await state
+                                      .downloadBackupFromWebDav(
+                                        davPassCtrl.text,
+                                      );
+                                  if (!ctx.mounted) return;
+                                  if (!await _confirmRestore(ctx, data)) {
+                                    return;
+                                  }
+                                  setSheetState(
+                                    () => busyLabel = '正在恢复并保存…',
+                                  );
+                                  final result = await state.applyBackup(
+                                    data,
+                                  );
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                  toast(
+                                    '已从 WebDAV 恢复 ${result.count} 项'
+                                    '${result.dropped > 0 ? '，过滤丢弃 ${result.dropped} 项' : ''}',
+                                  );
+                                } catch (e) {
+                                  toast(
+                                    '$e'
+                                        .replaceFirst('Exception: ', '')
+                                        .replaceFirst('FormatException: ', ''),
+                                  );
+                                }
+                              }),
+                        icon: const Icon(
+                          Icons.cloud_download_rounded,
+                          size: 17,
+                        ),
+                        label: const Text('下载恢复'),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _showSettingsSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => ListenableBuilder(
+        listenable: state,
+        builder: (ctx, _) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '设置',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 12),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: Icon(
+                    state.isLightTheme
+                        ? Icons.light_mode_rounded
+                        : Icons.dark_mode_rounded,
+                  ),
+                  title: const Text('浅色模式'),
+                  subtitle: Text(
+                    state.isLightTheme ? '当前：浅色（全 App 背景/导航生效）' : '当前：深色',
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
+                  value: state.isLightTheme,
+                  onChanged: state.setLightTheme,
+                ),
+                const Divider(),
+                const ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.info_outline_rounded),
+                  title: Text('OmniVerse'),
+                  subtitle: Text(
+                    '版本 ${AppState.appVersion} (${AppState.appBuildNumber})\n'
+                    '影视 / 音乐 / 小说 / IPTV 四合一：Stremio 与 TVBox 线路、'
+                    '酷我/网易云音乐、Legado 书源、M3U/Xtream 直播，'
+                    'P2P 边下边播与 WebDAV 备份。',
+                    style: TextStyle(height: 1.5, fontSize: 12),
+                  ),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.code_rounded),
+                  title: const Text('项目主页'),
+                  subtitle: const Text('github.com/Blacklany/OmniVerse'),
+                  trailing: const Icon(Icons.open_in_new_rounded, size: 16),
+                  onTap: () async {
+                    await Clipboard.setData(
+                      const ClipboardData(
+                        text: 'https://github.com/Blacklany/OmniVerse',
+                      ),
+                    );
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('项目链接已复制')),
+                      );
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -187,12 +411,12 @@ class HubScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0B0B10),
+      backgroundColor: AppPalette.cinemaBg,
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
             pinned: true,
-            backgroundColor: const Color(0xFF0B0B10),
+            backgroundColor: AppPalette.cinemaBg,
             title: const Text(
               '星幕中枢 · Hub',
               style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
@@ -285,9 +509,49 @@ class HubScreen extends StatelessWidget {
                   const SizedBox(height: 22),
 
                   // Unified Continue Across All 4 Media Types
-                  const Text(
-                    '跨媒体最近继续',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                  Row(
+                    children: [
+                      const Text(
+                        '跨媒体最近继续',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const Spacer(),
+                      if (state.history.isNotEmpty)
+                        TextButton.icon(
+                          onPressed: () async {
+                            final ok = await showDialog<bool>(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                title: const Text('清空最近继续？'),
+                                content: const Text(
+                                  '将删除全部播放/阅读历史记录（书架、收藏不受影响）。',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(ctx, false),
+                                    child: const Text('取消'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () =>
+                                        Navigator.pop(ctx, true),
+                                    child: const Text('清空'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (ok == true) state.clearHistory();
+                          },
+                          icon: const Icon(
+                            Icons.delete_sweep_rounded,
+                            size: 16,
+                          ),
+                          label: const Text('清空'),
+                        ),
+                    ],
                   ),
                   const SizedBox(height: 10),
                   if (state.history.isEmpty)
@@ -335,7 +599,15 @@ class HubScreen extends StatelessWidget {
                             color: Colors.white.withValues(alpha: 0.6),
                           ),
                         ),
-                        trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                        trailing: IconButton(
+                          tooltip: '删除这条记录',
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            size: 17,
+                            color: Colors.white54,
+                          ),
+                          onPressed: () => state.removeHistoryItem(h),
+                        ),
                       ),
                     ),
                   ),
@@ -397,13 +669,20 @@ class HubScreen extends StatelessWidget {
                           );
                         },
                       ),
+                      _toolCard(
+                        icon: Icons.settings_rounded,
+                        color: const Color(0xFF34D399),
+                        title: '设置',
+                        subtitle: state.isLightTheme ? '浅色模式 · 关于' : '深色模式 · 关于',
+                        onTap: () => _showSettingsSheet(context),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 22),
 
                   Center(
                     child: Text(
-                      'OmniVerse v1.0.3',
+                      'OmniVerse v${AppState.appVersion} (${AppState.appBuildNumber})',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 11,

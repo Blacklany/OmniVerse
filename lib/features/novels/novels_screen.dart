@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
 import '../../core/services/novel_chart_service.dart';
+import '../../core/theme/app_themes.dart';
+import '../../widgets/search_history_bar.dart';
 import '../../widgets/shared_widgets.dart';
 import 'book_sources_sheet.dart';
 import 'novel_reader_screen.dart';
@@ -174,6 +176,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
   Future<List<BookItem>> _searchAcrossSources({String? query}) async {
     final q = (query ?? _searchCtrl.text).trim();
     if (q.isEmpty) return const [];
+    widget.state.recordSearchHistory(AppSection.novels, q);
     final enabled = widget.state.bookSources.where((s) => s.enabled).toList();
     if (enabled.isEmpty) {
       setState(() {
@@ -500,12 +503,12 @@ class _NovelsScreenState extends State<NovelsScreen> {
         widget.state.bookSources.where((s) => s.enabled).length;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0E0D11),
+      backgroundColor: AppPalette.cinemaBg,
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
             pinned: true,
-            backgroundColor: const Color(0xFF0E0D11),
+            backgroundColor: AppPalette.cinemaBg,
             title: Row(
               children: [
                 const Text(
@@ -581,6 +584,21 @@ class _NovelsScreenState extends State<NovelsScreen> {
                     ],
                   ),
                   const SizedBox(height: 14),
+
+                  SearchHistoryBar(
+                    history: widget.state.novelSearchHistory,
+                    accent: const Color(0xFFF59E0B),
+                    onPick: (q) {
+                      _searchCtrl.text = q;
+                      _searchAcrossSources(query: q);
+                    },
+                    onRemove: (q) => widget.state.removeSearchHistory(
+                      AppSection.novels,
+                      q,
+                    ),
+                    onClear: () =>
+                        widget.state.clearSearchHistory(AppSection.novels),
+                  ),
 
                   // Quick Book Source Banner
                   InkWell(

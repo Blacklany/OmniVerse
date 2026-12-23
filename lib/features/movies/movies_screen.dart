@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
 import '../../core/theme/app_themes.dart';
+import '../../widgets/search_history_bar.dart';
 import '../../widgets/shared_widgets.dart';
 import 'movie_detail_sheet.dart';
 import 'movie_plugins_sheet.dart';
@@ -26,6 +27,8 @@ class MoviesScreen extends StatefulWidget {
 class _MoviesScreenState extends State<MoviesScreen> {
   String _selectedCategory = '全部';
   final List<String> _categories = const ['全部', '电影', '剧集'];
+  String? _selectedGenre;
+  final TextEditingController _searchCtrl = TextEditingController();
   String _searchText = '';
   List<MediaTitle>? _searchResults;
   bool _searching = false;
@@ -45,6 +48,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
@@ -68,7 +72,10 @@ class _MoviesScreenState extends State<MoviesScreen> {
     );
   }
 
-  Future<void> _runSearch(String q) async {
+  Future<void> _runSearch(String q, {bool record = false}) async {
+    if (record) {
+      widget.state.recordSearchHistory(AppSection.movies, q);
+    }
     final query = q.trim();
     if (query.isEmpty) {
       setState(() { _searchResults = null; _searchError = null; _searchNote = null; });
@@ -95,8 +102,24 @@ class _MoviesScreenState extends State<MoviesScreen> {
     });
   }
 
+  List<String> get _genreTags {
+    final counts = <String, int>{};
+    for (final m in _searchResults ?? widget.state.mediaCatalog) {
+      for (final g in m.genres) {
+        final tag = g.trim();
+        if (tag.isNotEmpty) counts[tag] = (counts[tag] ?? 0) + 1;
+      }
+    }
+    final tags = counts.keys.toList()
+      ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+    return tags.take(14).toList();
+  }
+
   List<MediaTitle> get _filteredCatalog {
-    final all = _searchResults ?? widget.state.mediaCatalog;
+    var all = _searchResults ?? widget.state.mediaCatalog;
+    if (_selectedGenre != null) {
+      all = all.where((m) => m.genres.contains(_selectedGenre)).toList();
+    }
     if (_selectedCategory == '全部') return all;
     return all.where((m) {
       switch (_selectedCategory) {
@@ -244,8 +267,9 @@ class _MoviesScreenState extends State<MoviesScreen> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: TextField(
+                    controller: _searchCtrl,
                     onChanged: _onSearchChanged,
-                    onSubmitted: _runSearch,
+                    onSubmitted: (v) => _runSearch(v, record: true),
                     textInputAction: TextInputAction.search,
                     decoration: InputDecoration(
                       hintText: '搜索电影 / 剧集（输入即搜）',
@@ -257,7 +281,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                             )
                           : IconButton(
                               icon: const Icon(Icons.arrow_forward_rounded),
-                              onPressed: () => _runSearch(_searchText),
+                              onPressed: () => _runSearch(_searchText, record: true),
                             ),
                       isDense: true,
                       filled: true,
@@ -268,6 +292,50 @@ class _MoviesScreenState extends State<MoviesScreen> {
                       ),
                     ),
                   ),
+                ),
+                if (_genreTags.isNotEmpty)
+                  SizedBox(
+                    height: 40,
+                    child: ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _genreTags.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (_, idx) {
+                        final tag = _genreTags[idx];
+                        final selected = tag == _selectedGenre;
+                        return ChoiceChip(
+                          label: Text(tag),
+                          selected: selected,
+                          selectedColor: AppPalette.netflixRed,
+                          labelStyle: TextStyle(
+                            color: selected ? Colors.white : null,
+                            fontWeight: selected
+                                ? FontWeight.w800
+                                : FontWeight.w500,
+                            fontSize: 12.5,
+                          ),
+                          onSelected: (_) => setState(
+                            () => _selectedGenre = selected ? null : tag,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                SearchHistoryBar(
+                  history: widget.state.movieSearchHistory,
+                  accent: AppPalette.netflixRed,
+                  onPick: (q) {
+                    _searchCtrl.text = q;
+                    _searchText = q;
+                    _runSearch(q, record: true);
+                  },
+                  onRemove: (q) => widget.state.removeSearchHistory(
+                    AppSection.movies,
+                    q,
+                  ),
+                  onClear: () =>
+                      widget.state.clearSearchHistory(AppSection.movies),
                 ),
                 if (_searching || _searchNote != null)
                   Padding(
@@ -407,7 +475,42 @@ class _MoviesScreenState extends State<MoviesScreen> {
 
                 // Continue Watching
                 if (continueWatching.isNotEmpty) ...[
-                  _sectionHeader('继续观看', '最近播放的影片'),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _sectionHeader('继续观看', '最近播放 · 长按卡片删除单条'),
+                      ),
+                      TextButton.icon(
+                        onPressed: () async {
+                          final ok = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: const Text('清空最近播放？'),
+                              content: const Text('将删除全部影视播放记录。'),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx, false),
+                                  child: const Text('取消'),
+                                ),
+                                FilledButton(
+                                  onPressed: () => Navigator.pop(ctx, true),
+                                  child: const Text('清空'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (ok == true) {
+                            widget.state.clearHistory(
+                              section: AppSection.movies,
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.delete_sweep_rounded, size: 16),
+                        label: const Text('清空'),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                  ),
                   SizedBox(
                     height: 158,
                     child: ListView.separated(
@@ -684,6 +787,21 @@ class _MoviesScreenState extends State<MoviesScreen> {
   Widget _buildContinueCard(MediaTitle m) {
     return GestureDetector(
       onTap: () => _openDetail(m),
+      onLongPress: () {
+        HistoryItem? item;
+        for (final h in widget.state.history) {
+          if (h.section == AppSection.movies && h.id == m.id) {
+            item = h;
+            break;
+          }
+        }
+        if (item != null) {
+          widget.state.removeHistoryItem(item);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('已删除「${m.title}」的播放记录')),
+          );
+        }
+      },
       child: SizedBox(
         width: 185,
         child: Column(

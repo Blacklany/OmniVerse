@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
+import '../../core/stream_ranking.dart';
 import '../../core/theme/app_themes.dart';
 import '../../widgets/shared_widgets.dart';
 import 'torrent_player_screen.dart';
@@ -79,7 +80,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
     if (!mounted) return;
     setState(() {
       _loadingStreams = false;
-      _streams = remote;
+      _streams = sortStreams(remote);
       if (remote.isEmpty) {
         _streamHint = _hasStreamAddon
             ? '已安装的插件没有返回这部影片的播放流，换个插件或稍后再试。'
@@ -331,14 +332,15 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                       borderRadius: BorderRadius.circular(10),
                     ),
                   ),
-                  onPressed: _streams.any((s) => s.isDirect)
-                      ? () => _play(
-                          _streams.firstWhere((s) => s.isDirect),
-                        )
-                      : null,
+                  onPressed: _streams.isEmpty
+                      ? null
+                      : () => _play(recommendedStream(_streams)!),
                   icon: const Icon(Icons.play_arrow_rounded),
-                  label: const Text(
-                    '立即播放',
+                  label: Text(
+                    _streams.isEmpty
+                        ? '立即播放'
+                        : '播放推荐线路（${recommendedStream(_streams)!.quality}'
+                              '${recommendedStream(_streams)!.seeders != null ? ' · 做种 ${recommendedStream(_streams)!.seeders}' : ''}）',
                     style: TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ),
@@ -418,48 +420,100 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                 style: const TextStyle(color: Colors.white60, height: 1.45),
               ),
             ),
-          ..._streams.map(
-            (s) => Card(
-              color: const Color(0xFF1D1D24),
-              margin: const EdgeInsets.only(bottom: 8),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+          ...groupStreams(_streams).entries.map((group) {
+            final recommended = recommendedStream(_streams);
+            final groupHasRecommended =
+                recommended != null && group.value.contains(recommended);
+            return ExpansionTile(
+              key: PageStorageKey('streams-${group.key}'),
+              initiallyExpanded: groupHasRecommended,
+              tilePadding: EdgeInsets.zero,
+              title: Text(
+                '${group.key}（${group.value.length} 条）',
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
-              child: ListTile(
-                onTap: () => _play(s),
-                leading: QualityBadge(
-                  label: s.quality,
-                  color: s.isHdr ? Colors.amber : AppPalette.netflixRed,
-                  filled: true,
-                ),
-                title: Text(
-                  s.name,
-                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
-                ),
-                subtitle: Text(
-                  '${s.title}\n来源：${s.addonName} · ${s.codec}'
-                  '${s.sizeLabel.isNotEmpty ? ' · ${s.sizeLabel}' : ''}'
-                  '${s.seeders != null ? ' · 做种 ${s.seeders}' : ''}'
-                  '${s.isDirect ? ' · 直链可播' : (s.isTorrent ? ' · 种子流（P2P 可播）' : ' · 非直连流')}',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: Colors.white.withValues(alpha: 0.65),
+              subtitle: groupHasRecommended
+                  ? const Text(
+                      '含推荐线路（做种最多的 1080p / 直链优先）',
+                      style: TextStyle(fontSize: 11, color: Colors.greenAccent),
+                    )
+                  : null,
+              children: group.value.map((s) {
+                final warning = streamWarning(s);
+                final isRecommended = identical(s, recommended);
+                return Card(
+                  color: isLowSeeder(s)
+                      ? const Color(0xFF2A2410)
+                      : const Color(0xFF1D1D24),
+                  margin: const EdgeInsets.only(bottom: 8),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                      color: isRecommended
+                          ? Colors.greenAccent
+                          : isLowSeeder(s)
+                          ? Colors.amber
+                          : Colors.white.withValues(alpha: 0.08),
+                    ),
                   ),
-                ),
-                isThreeLine: true,
-                trailing: Icon(
-                  s.isDirect
-                      ? Icons.play_circle_fill_rounded
-                      : Icons.content_copy_rounded,
-                  size: 28,
-                ),
-              ),
-            ),
-          ),
-
+                  child: ListTile(
+                    onTap: () => _play(s),
+                    leading: QualityBadge(
+                      label: s.quality,
+                      color: s.isHdr ? Colors.amber : AppPalette.netflixRed,
+                      filled: true,
+                    ),
+                    title: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            s.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (isRecommended)
+                          const QualityBadge(
+                            label: '推荐',
+                            color: Colors.greenAccent,
+                            filled: true,
+                          ),
+                      ],
+                    ),
+                    subtitle: Text(
+                      '${s.title}\n来源：${s.addonName} · ${s.codec}'
+                      '${s.sizeLabel.isNotEmpty ? ' · ${s.sizeLabel}' : ''}'
+                      '${s.seeders != null ? ' · 做种 ${s.seeders}' : ''}'
+                      '${s.isDirect ? ' · 直链可播' : (s.isTorrent ? ' · 种子流（P2P 可播）' : ' · 非直连流')}'
+                      '${warning != null ? '\n⚠ $warning' : ''}',
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: warning != null
+                            ? Colors.amberAccent
+                            : Colors.white.withValues(alpha: 0.65),
+                      ),
+                    ),
+                    isThreeLine: true,
+                    trailing: Icon(
+                      s.isDirect
+                          ? Icons.play_circle_fill_rounded
+                          : Icons.cloud_download_rounded,
+                      size: 28,
+                    ),
+                  ),
+                );
+              }).toList(),
+            );
+          }),
           // Episodes (for series)
           if (m.episodes.isNotEmpty) ...[
             const SizedBox(height: 18),

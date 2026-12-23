@@ -38,10 +38,15 @@ class _BookSourcesSheetState extends State<BookSourcesSheet> {
       widget.state.addBookSources(parsed);
       _inputCtrl.clear();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('成功导入 ${parsed.length} 个 Legado 书源（已全部启用，可直接搜书）')),
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.pop(context);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            '成功导入 ${parsed.length} 个 Legado 书源（已全部启用，可直接搜书）',
+          ),
+        ),
       );
-      setState(() {});
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

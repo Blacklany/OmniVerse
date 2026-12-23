@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
 import '../../core/theme/app_themes.dart';
+import '../../widgets/search_history_bar.dart';
 import '../../widgets/shared_widgets.dart';
 import '../../core/services/music_download_service.dart';
 import '../../core/services/music_source_service.dart';
@@ -26,6 +27,7 @@ class MusicScreen extends StatefulWidget {
 }
 
 class _MusicScreenState extends State<MusicScreen> {
+  final TextEditingController _searchCtrl = TextEditingController();
   String _searchText = '';
   List<MusicTrack>? _searchResults;
   bool _searching = false;
@@ -83,8 +85,17 @@ class _MusicScreenState extends State<MusicScreen> {
     }
   }
 
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
   Future<void> _runSearch(String q) async {
     final query = q.trim();
+    if (query.isNotEmpty) {
+      widget.state.recordSearchHistory(AppSection.music, query);
+    }
     if (query.isEmpty) {
       setState(() { _searchResults = null; _searchError = null; });
       return;
@@ -248,6 +259,7 @@ class _MusicScreenState extends State<MusicScreen> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: TextField(
+                    controller: _searchCtrl,
                     onChanged: (v) => _searchText = v,
                     onSubmitted: _runSearch,
                     textInputAction: TextInputAction.search,
@@ -274,6 +286,23 @@ class _MusicScreenState extends State<MusicScreen> {
                       ),
                     ),
                   ),
+                ),
+                const SizedBox(height: 14),
+
+                SearchHistoryBar(
+                  history: widget.state.musicSearchHistory,
+                  accent: tokens.accent,
+                  onPick: (q) {
+                    _searchCtrl.text = q;
+                    _searchText = q;
+                    _runSearch(q);
+                  },
+                  onRemove: (q) => widget.state.removeSearchHistory(
+                    AppSection.music,
+                    q,
+                  ),
+                  onClear: () =>
+                      widget.state.clearSearchHistory(AppSection.music),
                 ),
                 const SizedBox(height: 14),
 
@@ -462,6 +491,8 @@ class _MusicScreenState extends State<MusicScreen> {
                 ),
                 const SizedBox(height: 22),
 
+                _buildHistoryAndFavorites(tokens),
+
                 // Track List (adapts badge density per UI style)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -565,7 +596,7 @@ class _MusicScreenState extends State<MusicScreen> {
                       ],
                     ),
                     trailing: IconButton(
-                      onPressed: () => widget.state.toggleLikeTrack(t.id),
+                      onPressed: () => widget.state.toggleLikeTrackObject(t),
                       icon: Icon(
                         liked
                             ? Icons.favorite_rounded
@@ -585,6 +616,171 @@ class _MusicScreenState extends State<MusicScreen> {
     );
   }
 
+
+  Widget _buildHistoryAndFavorites(MusicThemeTokens tokens) {
+    final favorites = widget.state.likedTracks;
+    final history = widget.state.musicHistoryTracks;
+    if (favorites.isEmpty && history.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    Widget trackRow(
+      MusicTrack t,
+      List<MusicTrack> queue, {
+      required VoidCallback onDelete,
+    }) {
+      final liked = widget.state.likedTrackIds.contains(t.id);
+      return ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+        dense: true,
+        onTap: () => _play(t, queue: queue),
+        leading: SizedBox(
+          width: 42,
+          height: 42,
+          child: ProceduralArtwork(
+            title: t.title,
+            paletteStart: t.paletteStart,
+            paletteEnd: t.paletteEnd,
+            icon: Icons.music_note_rounded,
+            borderRadius: 8,
+            showTitle: false,
+            imageUrl: t.artworkUrl,
+          ),
+        ),
+        title: Text(
+          t.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+        ),
+        subtitle: Text(
+          '${t.artist} · ${t.sourcePluginName}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 11.5, color: tokens.textSecondary),
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: liked ? '取消收藏' : '收藏',
+              onPressed: () => widget.state.toggleLikeTrackObject(t),
+              icon: Icon(
+                liked
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
+                color: liked ? tokens.accent : Colors.white54,
+                size: 19,
+              ),
+            ),
+            IconButton(
+              tooltip: '删除',
+              onPressed: onDelete,
+              icon: const Icon(
+                Icons.close_rounded,
+                size: 17,
+                color: Colors.white54,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    Future<void> confirmClear(String title, VoidCallback action) async {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(title),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('清空'),
+            ),
+          ],
+        ),
+      );
+      if (ok == true) action();
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (favorites.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: Row(
+              children: [
+                Text(
+                  '收藏歌单 (${favorites.length})',
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: () => _play(favorites.first, queue: favorites),
+                  icon: const Icon(Icons.play_arrow_rounded, size: 16),
+                  label: const Text('播放全部'),
+                ),
+                TextButton(
+                  onPressed: () =>
+                      confirmClear('清空收藏歌单？', widget.state.clearLikedTracks),
+                  child: const Text('清空'),
+                ),
+              ],
+            ),
+          ),
+          ...favorites
+              .take(20)
+              .map(
+                (t) => trackRow(
+                  t,
+                  favorites,
+                  onDelete: () => widget.state.removeLikedTrack(t.id),
+                ),
+              ),
+          const SizedBox(height: 14),
+        ],
+        if (history.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: Row(
+              children: [
+                Text(
+                  '播放历史 (${history.length})',
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: () =>
+                      confirmClear('清空播放历史？', widget.state.clearMusicHistory),
+                  child: const Text('清空'),
+                ),
+              ],
+            ),
+          ),
+          ...history
+              .take(20)
+              .map(
+                (t) => trackRow(
+                  t,
+                  history,
+                  onDelete: () => widget.state.removeMusicHistoryTrack(t.id),
+                ),
+              ),
+          const SizedBox(height: 14),
+        ],
+      ],
+    );
+  }
 
   Widget _buildCharts(MusicThemeTokens tokens) {
     final chart = _charts[_chartIndex];

@@ -439,7 +439,7 @@ void showSleepTimerSheet(BuildContext context, AppState state) {
                 final label = min == 0 ? '关闭定时' : '$min 分钟';
                 return ChoiceChip(
                   label: Text(label),
-                  selected: min == 0 ? !state.hasSleepTimer : false,
+                  selected: min == 0 ? !state.hasSleepTimer : state.sleepTimerMinutes == min,
                   onSelected: (_) {
                     state.setSleepTimerMinutes(min);
                     Navigator.pop(ctx);
@@ -787,9 +787,11 @@ class OmniBottomNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       key: const ValueKey('omni-bottom-nav-bar'),
-      decoration: const BoxDecoration(
-        color: Color(0xFF141418),
-        border: Border(top: BorderSide(color: Color(0x1FFFFFFF))),
+      decoration: BoxDecoration(
+        color: AppPalette.lightMode
+            ? const Color(0xFFFFFFFF)
+            : const Color(0xFF141418),
+        border: Border(top: BorderSide(color: AppPalette.hairline)),
       ),
       child: SafeArea(
         top: false,

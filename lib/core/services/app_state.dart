@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
@@ -92,8 +93,13 @@ class SeedMigration {
       if (i == -1) {
         if (restoreDefaults) kept.add(d);
       } else {
-        // Refresh builtin definition, keep the user's on/off choice.
-        kept[i] = d.copyWith(enabled: kept[i].enabled);
+        // Refresh builtin definition, keep the user's on/off choice,
+        // default-playback flag and every settings value they set.
+        kept[i] = d.copyWith(
+          enabled: kept[i].enabled,
+          isDefaultPlayback: kept[i].isDefaultPlayback,
+          settingsValues: kept[i].settingsValues,
+        );
       }
     }
     kept.sort((a, b) => a.priority.compareTo(b.priority));
@@ -121,14 +127,18 @@ class SeedMigration {
         .toList();
   }
 
+  /// [restoreDefaults] false = a default library the user deleted
+  /// stays deleted (backup restore / normal restart). Only first
+  /// install / v1 migration re-adds missing defaults.
   static List<SubtitleProvider> cleanSubtitleProviders(
-    List<SubtitleProvider> input,
-  ) {
+    List<SubtitleProvider> input, {
+    bool restoreDefaults = true,
+  }) {
     final kept = input.where((p) => !seedSubtitleIds.contains(p.id)).toList();
     for (final d in AppDefaults.defaultSubtitleProviders()) {
       final i = kept.indexWhere((p) => p.id == d.id);
       if (i == -1) {
-        kept.add(d);
+        if (restoreDefaults) kept.add(d);
       } else {
         kept[i] = SubtitleProvider(
           id: d.id,
@@ -185,7 +195,433 @@ class SeedMigration {
 
 enum MusicRepeatMode { off, all, one }
 
+
+/// Fully parsed + validated backup, produced before anything is
+/// applied. Import is atomic: parsing/validation happens entirely on
+/// this object (in an isolate for large files); a failure anywhere
+/// leaves current data untouched. Null field = not in backup or an
+/// empty array (empty arrays never clear existing data).
+class BackupData {
+  BackupData({
+    this.version,
+    this.counts = const {},
+    this.dropped = const {},
+    this.skippedEmpty = const [],
+    this.stremioAddons,
+    this.subtitleProviders,
+    this.musicPlugins,
+    this.playlists,
+    this.bookSources,
+    this.books,
+    this.tvboxConfigs,
+    this.activeTvboxConfigId,
+    this.iptvSources,
+    this.iptvChannels,
+    this.history,
+    this.musicHistoryTracks,
+    this.likedTracks,
+    this.likedTrackIds,
+    this.movieWatchlist,
+    this.searchHistories,
+    this.musicUiStyle,
+    this.musicQuality,
+    this.isLightTheme,
+    this.readerThemeIndex,
+    this.readerFontSize,
+    this.readerLineHeight,
+    this.tocDescending,
+    this.iptvGridView,
+    this.webDavUrl,
+    this.webDavUser,
+    this.stats,
+  });
+
+  final String? version;
+  final Map<String, int> counts;
+  final Map<String, int> dropped;
+  final List<String> skippedEmpty;
+  final List<StremioAddon>? stremioAddons;
+  final List<SubtitleProvider>? subtitleProviders;
+  final List<MusicPlugin>? musicPlugins;
+  final List<MusicPlaylist>? playlists;
+  final List<LegadoBookSource>? bookSources;
+  final List<BookItem>? books;
+  final List<TvboxConfig>? tvboxConfigs;
+  final String? activeTvboxConfigId;
+  final List<IptvPlaylistSource>? iptvSources;
+  final List<IptvChannel>? iptvChannels;
+  final List<HistoryItem>? history;
+  final List<MusicTrack>? musicHistoryTracks;
+  final List<MusicTrack>? likedTracks;
+  final List<String>? likedTrackIds;
+  final List<String>? movieWatchlist;
+  final Map<String, List<String>>? searchHistories;
+  final MusicUiStyle? musicUiStyle;
+  final MusicQuality? musicQuality;
+  final bool? isLightTheme;
+  final int? readerThemeIndex;
+  final double? readerFontSize;
+  final double? readerLineHeight;
+  final bool? tocDescending;
+  final bool? iptvGridView;
+  final String? webDavUrl;
+  final String? webDavUser;
+  final Map<String, int>? stats;
+
+  int get totalCount => counts.values.fold(0, (a, b) => a + b);
+  int get totalDropped => dropped.values.fold(0, (a, b) => a + b);
+
+  static const _labels = {
+    'stremioAddons': 'Stremio 插件',
+    'subtitleProviders': '字幕库',
+    'musicPlugins': '音乐插件',
+    'playlists': '歌单',
+    'bookSources': '书源',
+    'books': '书架书籍',
+    'tvboxConfigs': 'TVBox 配置',
+    'iptvSources': 'IPTV 订阅',
+    'iptvChannels': 'IPTV 频道',
+    'history': '播放/阅读历史',
+    'musicHistoryTracks': '音乐播放历史',
+    'likedTracks': '收藏歌曲',
+    'likedTrackIds': '收藏标记',
+    'movieWatchlist': '影视片单',
+    'searchHistories': '搜索历史',
+    'settings': '偏好设置',
+    'stats': '使用统计',
+  };
+
+  /// One line per category for the overwrite-confirmation dialog.
+  List<String> get summaryLines => [
+    for (final e in counts.entries)
+      if (e.value > 0) '${_labels[e.key] ?? e.key}：${e.value} 项',
+    if (totalDropped > 0)
+      '另有 $totalDropped 项无效/种子数据会被过滤丢弃（'
+          '${dropped.entries.where((e) => e.value > 0).map((e) => '${_labels[e.key] ?? e.key} ${e.value}').join('、')}）',
+    if (skippedEmpty.isNotEmpty)
+      '备份中为空的类别不会清空现有数据：'
+          '${skippedEmpty.map((k) => _labels[k] ?? k).join('、')}',
+  ];
+}
+
+class BackupImportResult {
+  const BackupImportResult({
+    required this.count,
+    required this.dropped,
+    required this.summaryLines,
+  });
+  final int count;
+  final int dropped;
+  final List<String> summaryLines;
+}
+
+String _encodeBackupMap(Map<String, dynamic> map) => jsonEncode(map);
+
+BackupData _parseBackupRaw(String raw) {
+  Object? decoded;
+  try {
+    decoded = jsonDecode(raw);
+  } on FormatException catch (e) {
+    throw FormatException('备份不是有效的 JSON：${e.message}');
+  }
+  if (decoded is! Map<String, dynamic>) {
+    throw const FormatException('备份文件不是有效的 JSON 对象');
+  }
+  final map = decoded;
+  final app = map['app']?.toString();
+  if (app != null && app.isNotEmpty && app != 'OmniVerse') {
+    throw FormatException('这不是 OmniVerse 备份（app=$app）');
+  }
+  final version = map['version']?.toString();
+  if (version != null && version.isNotEmpty) {
+    final major = int.tryParse(version.split('.').first);
+    if (major == null) {
+      throw FormatException('备份版本号无法识别：$version');
+    }
+    if (major > 1) {
+      throw FormatException(
+        '备份来自更新的版本（$version），当前 ${AppState.appVersion} 无法恢复，请先升级 App',
+      );
+    }
+  }
+
+  final counts = <String, int>{};
+  final dropped = <String, int>{};
+  final skippedEmpty = <String>[];
+
+  List<T>? listOf<T>(
+    String key,
+    T Function(Map<String, dynamic>) fromJson,
+    List<T> Function(List<T>) clean,
+  ) {
+    if (!map.containsKey(key) || map[key] == null) return null;
+    final rawList = map[key];
+    if (rawList is! List) {
+      throw FormatException('备份字段 $key 格式不对（应为数组），已取消恢复，现有数据未改动');
+    }
+    if (rawList.isEmpty) {
+      skippedEmpty.add(key);
+      return null;
+    }
+    final maps = rawList.whereType<Map>().toList();
+    var drop = rawList.length - maps.length;
+    final parsed = <T>[];
+    for (final m in maps) {
+      try {
+        parsed.add(fromJson(Map<String, dynamic>.from(m)));
+      } catch (_) {
+        drop++;
+      }
+    }
+    final cleaned = clean(parsed);
+    drop += parsed.length - cleaned.length;
+    if (drop > 0) dropped[key] = drop;
+    if (cleaned.isEmpty) {
+      skippedEmpty.add(key);
+      return null;
+    }
+    counts[key] = cleaned.length;
+    return cleaned;
+  }
+
+  List<String>? stringListOf(String key, {bool dropSeeds = false}) {
+    if (!map.containsKey(key) || map[key] == null) return null;
+    final rawList = map[key];
+    if (rawList is! List) {
+      throw FormatException('备份字段 $key 格式不对（应为数组），已取消恢复，现有数据未改动');
+    }
+    if (rawList.isEmpty) {
+      skippedEmpty.add(key);
+      return null;
+    }
+    final seen = <String>{};
+    final out = <String>[];
+    var drop = 0;
+    for (final e in rawList) {
+      final v = e.toString();
+      if (v.isEmpty || !seen.add(v)) {
+        drop++;
+      } else if (dropSeeds && SeedMigration.seedTrackIds.contains(v)) {
+        drop++;
+      } else {
+        out.add(v);
+      }
+    }
+    if (drop > 0) dropped[key] = drop;
+    if (out.isEmpty) {
+      skippedEmpty.add(key);
+      return null;
+    }
+    counts[key] = out.length;
+    return out;
+  }
+
+  final addons = listOf(
+    'stremioAddons',
+    StremioAddon.fromJson,
+    (l) => SeedMigration.cleanAddons(l, restoreDefaults: false),
+  );
+  final plugins = listOf(
+    'musicPlugins',
+    MusicPlugin.fromJson,
+    (l) => SeedMigration.cleanPlugins(l, restoreDefaults: false),
+  );
+  final subtitles = listOf(
+    'subtitleProviders',
+    SubtitleProvider.fromJson,
+    (l) => SeedMigration.cleanSubtitleProviders(l, restoreDefaults: false),
+  );
+  final playlists = listOf(
+    'playlists',
+    MusicPlaylist.fromJson,
+    SeedMigration.cleanPlaylists,
+  );
+  final bookSources = listOf(
+    'bookSources',
+    LegadoBookSource.fromJson,
+    SeedMigration.cleanBookSources,
+  );
+  final books = listOf('books', BookItem.fromJson, SeedMigration.cleanBooks);
+  final tvbox = listOf(
+    'tvboxConfigs',
+    TvboxConfig.fromJson,
+    (l) => l.where((c) => c.sites.isNotEmpty).toList(),
+  );
+  final iptvSources = listOf(
+    'iptvSources',
+    IptvPlaylistSource.fromJson,
+    SeedMigration.cleanIptvSources,
+  );
+  final iptvChannels = listOf(
+    'iptvChannels',
+    IptvChannel.fromJson,
+    SeedMigration.cleanChannels,
+  );
+  final history = listOf(
+    'history',
+    HistoryItem.fromJson,
+    SeedMigration.cleanHistory,
+  );
+  final musicHistory = listOf(
+    'musicHistoryTracks',
+    MusicTrack.fromJson,
+    (l) => l.where((t) => t.id.isNotEmpty).toList(),
+  );
+  final likedTracks = listOf(
+    'likedTracks',
+    MusicTrack.fromJson,
+    (l) => l.where((t) => t.id.isNotEmpty).toList(),
+  );
+  final likedIds = stringListOf('likedTrackIds', dropSeeds: true);
+  final watchlist = stringListOf('movieWatchlist');
+
+  Map<String, List<String>>? searchHistories;
+  if (map['searchHistories'] is Map) {
+    final sh = map['searchHistories'] as Map;
+    List<String> strs(Object? v) =>
+        v is List ? v.map((e) => e.toString()).where((e) => e.isNotEmpty).toList() : [];
+    searchHistories = {
+      'movies': strs(sh['movies']),
+      'music': strs(sh['music']),
+      'novels': strs(sh['novels']),
+    };
+    final n = searchHistories.values.fold(0, (a, b) => a + b.length);
+    if (n == 0) {
+      searchHistories = null;
+      skippedEmpty.add('searchHistories');
+    } else {
+      counts['searchHistories'] = n;
+    }
+  }
+
+  var settingsCount = 0;
+  MusicUiStyle? uiStyle;
+  final uiRaw = map['musicUiStyle']?.toString();
+  if (uiRaw != null && MusicUiStyle.values.any((e) => e.id == uiRaw)) {
+    uiStyle = MusicUiStyle.fromId(uiRaw);
+    settingsCount++;
+  }
+  MusicQuality? quality;
+  final qRaw = map['musicQuality']?.toString();
+  if (qRaw != null && MusicQuality.values.any((e) => e.id == qRaw)) {
+    quality = MusicQuality.fromId(qRaw);
+    settingsCount++;
+  }
+  bool? lightTheme;
+  if (map['isLightTheme'] is bool) {
+    lightTheme = map['isLightTheme'] as bool;
+    settingsCount++;
+  }
+  int? readerThemeIndex;
+  double? readerFontSize;
+  double? readerLineHeight;
+  bool? tocDescending;
+  if (map['reader'] is Map) {
+    final r = map['reader'] as Map;
+    final ti = (r['theme'] as num?)?.toInt();
+    if (ti != null && ti >= 0 && ti < ReaderThemeMode.values.length) {
+      readerThemeIndex = ti;
+      settingsCount++;
+    }
+    final fs = (r['fontSize'] as num?)?.toDouble();
+    if (fs != null) {
+      readerFontSize = fs.clamp(13.0, 28.0);
+      settingsCount++;
+    }
+    final lh = (r['lineHeight'] as num?)?.toDouble();
+    if (lh != null) {
+      readerLineHeight = lh.clamp(1.3, 2.3);
+      settingsCount++;
+    }
+    if (r['tocDescending'] is bool) {
+      tocDescending = r['tocDescending'] as bool;
+      settingsCount++;
+    }
+  }
+  bool? iptvGrid;
+  if (map['iptvGridView'] is bool) {
+    iptvGrid = map['iptvGridView'] as bool;
+    settingsCount++;
+  }
+  String? davUrl;
+  String? davUser;
+  if (map['webDav'] is Map) {
+    final d = map['webDav'] as Map;
+    if (d['url'] != null) {
+      davUrl = d['url'].toString();
+      settingsCount++;
+    }
+    if (d['user'] != null) {
+      davUser = d['user'].toString();
+      settingsCount++;
+    }
+  }
+  String? activeTvboxId;
+  if (map['activeTvboxConfigId'] != null) {
+    activeTvboxId = map['activeTvboxConfigId'].toString();
+    settingsCount++;
+  }
+  if (settingsCount > 0) counts['settings'] = settingsCount;
+
+  Map<String, int>? stats;
+  if (map['stats'] is Map) {
+    final st = map['stats'] as Map;
+    int nonNeg(Object? v) {
+      final n = (v as num?)?.toInt() ?? 0;
+      return n < 0 ? 0 : n;
+    }
+
+    stats = {
+      'musicMinutes': nonNeg(st['musicMinutes']),
+      'videoHours': nonNeg(st['videoHours']),
+      'chapters': nonNeg(st['chapters']),
+    };
+    counts['stats'] = 1;
+  }
+
+  final data = BackupData(
+    version: version,
+    counts: counts,
+    dropped: dropped,
+    skippedEmpty: skippedEmpty,
+    stremioAddons: addons,
+    subtitleProviders: subtitles,
+    musicPlugins: plugins,
+    playlists: playlists,
+    bookSources: bookSources,
+    books: books,
+    tvboxConfigs: tvbox,
+    activeTvboxConfigId: activeTvboxId,
+    iptvSources: iptvSources,
+    iptvChannels: iptvChannels,
+    history: history,
+    musicHistoryTracks: musicHistory,
+    likedTracks: likedTracks,
+    likedTrackIds: likedIds,
+    movieWatchlist: watchlist,
+    searchHistories: searchHistories,
+    musicUiStyle: uiStyle,
+    musicQuality: quality,
+    isLightTheme: lightTheme,
+    readerThemeIndex: readerThemeIndex,
+    readerFontSize: readerFontSize,
+    readerLineHeight: readerLineHeight,
+    tocDescending: tocDescending,
+    iptvGridView: iptvGrid,
+    webDavUrl: davUrl,
+    webDavUser: davUser,
+    stats: stats,
+  );
+  if (data.totalCount == 0) {
+    throw const FormatException('备份里没有可恢复的数据，现有数据未改动');
+  }
+  return data;
+}
+
 class AppState extends ChangeNotifier {
+  static const String appVersion = '1.1.0';
+  static const int appBuildNumber = 11;
+
   AppState({
     BuiltinMusicService? musicService,
     MusicPluginService? pluginService,
@@ -220,6 +656,65 @@ class AppState extends ChangeNotifier {
   final http.Client _http;
 
   AudioPlayer? _audioPlayer;
+
+  /// Lock screen / Dynamic Island Now Playing, implemented natively
+  /// (MPNowPlayingInfoCenter + MPRemoteCommandCenter in AppDelegate).
+  /// Equivalent to just_audio_background without a second audio stack
+  /// or a version conflict with audio_session.
+  static const _nowPlayingChannel = MethodChannel('omniverse/now_playing');
+  bool _nowPlayingHandlerSet = false;
+  DateTime _lastNowPlayingPush = DateTime.fromMillisecondsSinceEpoch(0);
+  String _lastNowPlayingTrackId = '';
+
+  void _setupNowPlayingCommands() {
+    if (_nowPlayingHandlerSet) return;
+    _nowPlayingHandlerSet = true;
+    _nowPlayingChannel.setMethodCallHandler((call) async {
+      if (call.method != 'command') return null;
+      final args = (call.arguments as Map?) ?? const {};
+      switch (args['action']) {
+        case 'play':
+          if (!isMusicPlaying) await toggleMusicPlayPause();
+        case 'pause':
+          if (isMusicPlaying) await toggleMusicPlayPause();
+        case 'toggle':
+          await toggleMusicPlayPause();
+        case 'next':
+          skipNextTrack();
+        case 'previous':
+          skipPreviousTrack();
+        case 'seek':
+          final ms = (args['positionMs'] as num?)?.toInt();
+          if (ms != null) seekMusic(Duration(milliseconds: ms));
+      }
+      return null;
+    });
+  }
+
+  void _pushNowPlaying({bool force = false}) {
+    final track = activeTrack;
+    if (track == null) return;
+    final now = DateTime.now();
+    final trackChanged = track.id != _lastNowPlayingTrackId;
+    if (!force &&
+        !trackChanged &&
+        now.difference(_lastNowPlayingPush) < const Duration(seconds: 5)) {
+      return;
+    }
+    _lastNowPlayingPush = now;
+    _lastNowPlayingTrackId = track.id;
+    _nowPlayingChannel.invokeMethod<void>('set', {
+      'title': track.title,
+      'artist': track.artist,
+      'album': track.album,
+      'artworkUrl': track.artworkUrl ?? '',
+      'durationMs': musicDuration.inMilliseconds,
+      'positionMs': musicPosition.inMilliseconds,
+      'playing': isMusicPlaying,
+      'rate': musicSpeed,
+    }).catchError((_) {});
+  }
+
   StreamSubscription<Duration>? _posSub;
   StreamSubscription<Duration?>? _durSub;
   StreamSubscription<PlayerState>? _stateSub;
@@ -232,6 +727,7 @@ class AppState extends ChangeNotifier {
 
   // Navigation & global theme
   AppSection currentSection = AppSection.movies;
+  bool isLightTheme = false;
   MusicUiStyle musicUiStyle = MusicUiStyle.appleMusic;
   ReaderThemeMode readerTheme = ReaderThemeMode.dark;
   double readerFontSize = 18.0;
@@ -256,6 +752,75 @@ class AppState extends ChangeNotifier {
   List<MusicTrack> tracks = []; // current queue
   late List<MusicPlaylist> playlists;
   final Set<String> likedTrackIds = {};
+
+  /// Full track objects for the favorites playlist and play history,
+  /// so both can be replayed (ids alone cannot reconstruct a track).
+  List<MusicTrack> likedTracks = [];
+  List<MusicTrack> musicHistoryTracks = [];
+
+  /// Per-section search history (newest first, deduped, capped).
+  List<String> movieSearchHistory = [];
+  List<String> musicSearchHistory = [];
+  List<String> novelSearchHistory = [];
+
+  List<String> searchHistoryFor(AppSection section) => switch (section) {
+    AppSection.movies => movieSearchHistory,
+    AppSection.music => musicSearchHistory,
+    AppSection.novels => novelSearchHistory,
+    _ => const [],
+  };
+
+  void recordSearchHistory(AppSection section, String query) {
+    final q = query.trim();
+    if (q.isEmpty) return;
+    List<String> next(List<String> cur) =>
+        [q, ...cur.where((e) => e.toLowerCase() != q.toLowerCase())]
+            .take(20)
+            .toList();
+    switch (section) {
+      case AppSection.movies:
+        movieSearchHistory = next(movieSearchHistory);
+      case AppSection.music:
+        musicSearchHistory = next(musicSearchHistory);
+      case AppSection.novels:
+        novelSearchHistory = next(novelSearchHistory);
+      default:
+        return;
+    }
+    _persist(only: {'search_histories'});
+    notifyListeners();
+  }
+
+  void removeSearchHistory(AppSection section, String query) {
+    switch (section) {
+      case AppSection.movies:
+        movieSearchHistory = movieSearchHistory.where((e) => e != query).toList();
+      case AppSection.music:
+        musicSearchHistory = musicSearchHistory.where((e) => e != query).toList();
+      case AppSection.novels:
+        novelSearchHistory = novelSearchHistory.where((e) => e != query).toList();
+      default:
+        return;
+    }
+    _persist(only: {'search_histories'});
+    notifyListeners();
+  }
+
+  void clearSearchHistory(AppSection section) {
+    switch (section) {
+      case AppSection.movies:
+        movieSearchHistory = [];
+      case AppSection.music:
+        musicSearchHistory = [];
+      case AppSection.novels:
+        novelSearchHistory = [];
+      default:
+        return;
+    }
+    _persist(only: {'search_histories'});
+    notifyListeners();
+  }
+
 
   List<LegadoBookSource> bookSources = [];
   List<BookItem> books = [];
@@ -327,6 +892,7 @@ class AppState extends ChangeNotifier {
   List<String> availableVoices = const [];
 
   int sleepTimerRemainingSeconds = 0;
+  int sleepTimerMinutes = 0;
   bool get hasSleepTimer => sleepTimerRemainingSeconds > 0;
 
   // Real accumulated stats, start at zero.
@@ -367,6 +933,7 @@ class AppState extends ChangeNotifier {
   Future<void> hydrate() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      isLightTheme = prefs.getBool('app_theme_light') ?? false;
       musicUiStyle = MusicUiStyle.fromId(prefs.getString('music_ui_style'));
       musicQuality = MusicQuality.fromId(prefs.getString('music_quality'));
       downloadedTracks = DownloadedTrack.decodeMap(
@@ -419,6 +986,7 @@ class AppState extends ChangeNotifier {
           prefs.getString('subtitle_providers'),
           SubtitleProvider.fromJson,
         ),
+        restoreDefaults: isMigration,
       );
       tvboxConfigs = _decodeList(prefs.getString('tvbox_configs'), TvboxConfig.fromJson)
         .where((c) => c.sites.isNotEmpty)
@@ -447,6 +1015,24 @@ class AppState extends ChangeNotifier {
       movieWatchlist
         ..clear()
         ..addAll(prefs.getStringList('movie_watchlist') ?? const []);
+      likedTracks = _decodeList(
+        prefs.getString('liked_tracks_full'),
+        MusicTrack.fromJson,
+      ).where((t) => likedTrackIds.contains(t.id)).toList();
+      musicHistoryTracks = _decodeList(
+        prefs.getString('music_history_tracks'),
+        MusicTrack.fromJson,
+      );
+      try {
+        final sh = jsonDecode(prefs.getString('search_histories') ?? '{}');
+        if (sh is Map) {
+          List<String> strs(Object? v) =>
+              v is List ? v.map((e) => e.toString()).toList() : [];
+          movieSearchHistory = strs(sh['movies']);
+          musicSearchHistory = strs(sh['music']);
+          novelSearchHistory = strs(sh['novels']);
+        }
+      } catch (_) {}
       // Last catalog from cache: home page renders instantly, the
       // network refresh below replaces it in the background.
       mediaCatalog = _decodeList(
@@ -470,77 +1056,122 @@ class AppState extends ChangeNotifier {
     }());
   }
 
-  Future<void> _persist() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('music_ui_style', musicUiStyle.id);
-      await prefs.setString('music_quality', musicQuality.id);
-      await prefs.setString(
-        'downloaded_tracks',
-        DownloadedTrack.encodeMap(downloadedTracks),
-      );
-      await prefs.setInt('reader_theme', readerTheme.index);
-      await prefs.setDouble('reader_font_size', readerFontSize);
-      await prefs.setDouble('reader_line_height', readerLineHeight);
-      await prefs.setBool('reader_toc_descending', tocDescending);
-      await prefs.setBool('iptv_grid_view', iptvGridView);
-      await prefs.setString('webdav_url', webDavUrl);
-      await prefs.setString('webdav_user', webDavUser);
-      await prefs.setString(
-        'stremio_addons',
-        jsonEncode(stremioAddons.map((e) => e.toJson()).toList()),
-      );
-      await prefs.setString(
-        'music_plugins',
-        jsonEncode(musicPlugins.map((e) => e.toJson()).toList()),
-      );
-      await prefs.setString(
-        'music_playlists',
-        jsonEncode(playlists.map((e) => e.toJson()).toList()),
-      );
-      await prefs.setString(
-        'book_sources',
-        jsonEncode(bookSources.map((e) => e.toJson()).toList()),
-      );
-      await prefs.setString(
-        'books',
-        jsonEncode(books.map((e) => e.toJson()).toList()),
-      );
-      await prefs.setString(
-        'subtitle_providers',
-        jsonEncode(subtitleProviders.map((e) => e.toJson()).toList()),
-      );
-      await prefs.setString(
-        'tvbox_configs', jsonEncode(tvboxConfigs.map((e) => e.toJson()).toList()));
-    if (activeTvboxConfigId != null) {
-      await prefs.setString('tvbox_active', activeTvboxConfigId!);
-    } else {
-      await prefs.remove('tvbox_active');
-    }
-    await prefs.setString(
-        'iptv_sources',
-        jsonEncode(iptvSources.map((e) => e.toJson()).toList()),
-      );
-      await prefs.setString(
-        'iptv_channels',
-        jsonEncode(iptvChannels.map((e) => e.toJson()).toList()),
-      );
-      await prefs.setString(
-        'history',
-        jsonEncode(history.map((e) => e.toJson()).toList()),
-      );
-      if (mediaCatalog.isNotEmpty) {
-        await prefs.setString(
-          'movie_catalog_cache',
-          jsonEncode(mediaCatalog.map((e) => e.toJson()).toList()),
-        );
+  /// Last value actually written per prefs key; unchanged values are
+  /// skipped so a one-field change does not rewrite every collection.
+  final Map<String, Object?> _persistCache = {};
+  Future<void>? _persistInFlight;
+
+  Map<String, Object?> _persistValues({Set<String>? only}) {
+    bool want(String k) => only == null || only.contains(k);
+    String enc<T>(List<T> list, Map<String, dynamic> Function(T) f) =>
+        jsonEncode(list.map(f).toList());
+    return {
+      if (want('app_theme_light')) 'app_theme_light': isLightTheme,
+      if (want('music_ui_style')) 'music_ui_style': musicUiStyle.id,
+      if (want('music_quality')) 'music_quality': musicQuality.id,
+      if (want('downloaded_tracks'))
+        'downloaded_tracks': DownloadedTrack.encodeMap(downloadedTracks),
+      if (want('reader_theme')) 'reader_theme': readerTheme.index,
+      if (want('reader_font_size')) 'reader_font_size': readerFontSize,
+      if (want('reader_line_height')) 'reader_line_height': readerLineHeight,
+      if (want('reader_toc_descending'))
+        'reader_toc_descending': tocDescending,
+      if (want('iptv_grid_view')) 'iptv_grid_view': iptvGridView,
+      if (want('webdav_url')) 'webdav_url': webDavUrl,
+      if (want('webdav_user')) 'webdav_user': webDavUser,
+      if (want('stremio_addons'))
+        'stremio_addons': enc(stremioAddons, (e) => e.toJson()),
+      if (want('music_plugins'))
+        'music_plugins': enc(musicPlugins, (e) => e.toJson()),
+      if (want('music_playlists'))
+        'music_playlists': enc(playlists, (e) => e.toJson()),
+      if (want('book_sources'))
+        'book_sources': enc(bookSources, (e) => e.toJson()),
+      if (want('books')) 'books': enc(books, (e) => e.toJson()),
+      if (want('subtitle_providers'))
+        'subtitle_providers': enc(subtitleProviders, (e) => e.toJson()),
+      if (want('tvbox_configs'))
+        'tvbox_configs': enc(tvboxConfigs, (e) => e.toJson()),
+      if (want('tvbox_active')) 'tvbox_active': activeTvboxConfigId,
+      if (want('iptv_sources'))
+        'iptv_sources': enc(iptvSources, (e) => e.toJson()),
+      if (want('iptv_channels'))
+        'iptv_channels': enc(iptvChannels, (e) => e.toJson()),
+      if (want('history')) 'history': enc(history, (e) => e.toJson()),
+      if (want('movie_catalog_cache') && mediaCatalog.isNotEmpty)
+        'movie_catalog_cache': enc(mediaCatalog, (e) => e.toJson()),
+      if (want('liked_tracks')) 'liked_tracks': likedTrackIds.toList(),
+      if (want('liked_tracks_full'))
+        'liked_tracks_full': enc(likedTracks, (e) => e.toJson()),
+      if (want('music_history_tracks'))
+        'music_history_tracks': enc(musicHistoryTracks, (e) => e.toJson()),
+      if (want('search_histories'))
+        'search_histories': jsonEncode({
+          'movies': movieSearchHistory,
+          'music': musicSearchHistory,
+          'novels': novelSearchHistory,
+        }),
+      if (want('movie_watchlist'))
+        'movie_watchlist': movieWatchlist.toList(),
+      if (want('stat_music_minutes'))
+        'stat_music_minutes': totalMusicMinutes,
+      if (want('stat_video_hours')) 'stat_video_hours': totalVideoHours,
+      if (want('stat_chapters')) 'stat_chapters': totalChaptersRead,
+    };
+  }
+
+  static bool _persistValueEquals(Object? a, Object? b) {
+    if (a is List && b is List) {
+      if (a.length != b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (a[i] != b[i]) return false;
       }
-      await prefs.setStringList('liked_tracks', likedTrackIds.toList());
-      await prefs.setStringList('movie_watchlist', movieWatchlist.toList());
-      await prefs.setInt('stat_music_minutes', totalMusicMinutes);
-      await prefs.setInt('stat_video_hours', totalVideoHours);
-      await prefs.setInt('stat_chapters', totalChaptersRead);
-    } catch (_) {}
+      return true;
+    }
+    return a == b;
+  }
+
+  /// Persist changed keys only, in one parallel batch. Pass [only] to
+  /// limit encoding work to the collections that actually changed.
+  /// Await the returned future when the caller must not report success
+  /// before the write lands (backup restore). Errors are rethrown to
+  /// awaiters; fire-and-forget callers get them via [onPersistError].
+  void Function(Object error)? onPersistError;
+
+  Future<void> _persist({Set<String>? only}) {
+    final run = () async {
+      final values = _persistValues(only: only);
+      final changed = <String, Object?>{};
+      values.forEach((k, v) {
+        if (!_persistValueEquals(_persistCache[k], v)) changed[k] = v;
+      });
+      if (changed.isEmpty) return;
+      final prefs = await SharedPreferences.getInstance();
+      await Future.wait([
+        for (final e in changed.entries)
+          switch (e.value) {
+            null => prefs.remove(e.key),
+            bool v => prefs.setBool(e.key, v),
+            int v => prefs.setInt(e.key, v),
+            double v => prefs.setDouble(e.key, v),
+            List<String> v => prefs.setStringList(e.key, v),
+            _ => prefs.setString(e.key, e.value.toString()),
+          },
+      ]);
+      _persistCache.addAll(changed);
+    }();
+    _persistInFlight = run;
+    run.catchError((Object e) {
+      onPersistError?.call(e);
+      // Keep the cache honest: a failed write must be retried next time.
+      _persistCache.clear();
+    });
+    return run;
+  }
+
+  /// Wait for the most recent persist to land (backup success path).
+  Future<void> flushPersist() async {
+    await _persistInFlight;
   }
 
   // Navigation & Theme
@@ -550,39 +1181,46 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setLightTheme(bool light) {
+    if (isLightTheme == light) return;
+    isLightTheme = light;
+    _persist(only: {'app_theme_light'});
+    notifyListeners();
+  }
+
   void setMusicUiStyle(MusicUiStyle style) {
     musicUiStyle = style;
-    _persist();
+    _persist(only: {'music_ui_style'});
     notifyListeners();
   }
 
   void setReaderTheme(ReaderThemeMode mode) {
     readerTheme = mode;
-    _persist();
+    _persist(only: {'reader_theme'});
     notifyListeners();
   }
 
   void setReaderFontSize(double size) {
     readerFontSize = size.clamp(13.0, 28.0);
-    _persist();
+    _persist(only: {'reader_font_size'});
     notifyListeners();
   }
 
   void setReaderLineHeight(double height) {
     readerLineHeight = height.clamp(1.3, 2.3);
-    _persist();
+    _persist(only: {'reader_line_height'});
     notifyListeners();
   }
 
   void setTocDescending(bool descending) {
     tocDescending = descending;
-    _persist();
+    _persist(only: {'reader_toc_descending'});
     notifyListeners();
   }
 
   void setIptvGridView(bool grid) {
     iptvGridView = grid;
-    _persist();
+    _persist(only: {'iptv_grid_view'});
     notifyListeners();
   }
 
@@ -844,8 +1482,28 @@ class AppState extends ChangeNotifier {
           historyKey(h) == historyKey(item),
     );
     history.insert(0, item);
-    if (history.length > 30) history = history.take(30).toList();
-    _persist();
+    if (history.length > 60) history = history.take(60).toList();
+    _persist(only: {'history'});
+    notifyListeners();
+  }
+
+  void removeHistoryItem(HistoryItem item) {
+    history.removeWhere(
+      (h) =>
+          (h.id == item.id && h.section == item.section) ||
+          historyKey(h) == historyKey(item),
+    );
+    _persist(only: {'history'});
+    notifyListeners();
+  }
+
+  void clearHistory({AppSection? section}) {
+    if (section == null) {
+      history = [];
+    } else {
+      history = history.where((h) => h.section != section).toList();
+    }
+    _persist(only: {'history'});
     notifyListeners();
   }
 
@@ -861,8 +1519,71 @@ class AppState extends ChangeNotifier {
 
   // Music & Plugins
   void toggleLikeTrack(String id) {
-    if (!likedTrackIds.add(id)) likedTrackIds.remove(id);
-    _persist();
+    if (!likedTrackIds.add(id)) {
+      likedTrackIds.remove(id);
+      likedTracks = likedTracks.where((t) => t.id != id).toList();
+    }
+    _persist(only: {'liked_tracks', 'liked_tracks_full'});
+    notifyListeners();
+  }
+
+  /// Favorite/unfavorite keeping the full track for the favorites
+  /// playlist. UI entry points use this; [toggleLikeTrack] remains
+  /// for id-only callers.
+  void toggleLikeTrackObject(MusicTrack track) {
+    if (likedTrackIds.contains(track.id)) {
+      likedTrackIds.remove(track.id);
+      likedTracks = likedTracks.where((t) => t.id != track.id).toList();
+    } else {
+      likedTrackIds.add(track.id);
+      likedTracks = [
+        track,
+        ...likedTracks.where((t) => t.id != track.id),
+      ];
+    }
+    _persist(only: {'liked_tracks', 'liked_tracks_full'});
+    notifyListeners();
+  }
+
+  bool isLiked(String trackId) => likedTrackIds.contains(trackId);
+
+  void removeLikedTrack(String trackId) {
+    likedTrackIds.remove(trackId);
+    likedTracks = likedTracks.where((t) => t.id != trackId).toList();
+    _persist(only: {'liked_tracks', 'liked_tracks_full'});
+    notifyListeners();
+  }
+
+  void clearLikedTracks() {
+    likedTrackIds.clear();
+    likedTracks = [];
+    _persist(only: {'liked_tracks', 'liked_tracks_full'});
+    notifyListeners();
+  }
+
+  void recordMusicHistoryTrack(MusicTrack track) {
+    musicHistoryTracks = [
+      track,
+      ...musicHistoryTracks.where(
+        (t) =>
+            t.id != track.id &&
+            !(t.title.toLowerCase() == track.title.toLowerCase() &&
+                t.artist.toLowerCase() == track.artist.toLowerCase()),
+      ),
+    ].take(100).toList();
+    _persist(only: {'music_history_tracks'});
+  }
+
+  void removeMusicHistoryTrack(String trackId) {
+    musicHistoryTracks =
+        musicHistoryTracks.where((t) => t.id != trackId).toList();
+    _persist(only: {'music_history_tracks'});
+    notifyListeners();
+  }
+
+  void clearMusicHistory() {
+    musicHistoryTracks = [];
+    _persist(only: {'music_history_tracks'});
     notifyListeners();
   }
 
@@ -1330,6 +2051,7 @@ class AppState extends ChangeNotifier {
 
   void _ensurePlayer() {
     if (_audioPlayer != null) return;
+    _setupNowPlayingCommands();
     // Background playback: Info.plist already declares the audio
     // background mode; configure the session for music playback.
     unawaited(() async {
@@ -1342,6 +2064,7 @@ class AppState extends ChangeNotifier {
     _audioPlayer = player;
     _posSub = player.positionStream.listen((pos) {
       musicPosition = pos;
+      _pushNowPlaying();
       // Safety net: some streams end without a completed event.
       if (isMusicPlaying &&
           musicDuration > const Duration(seconds: 5) &&
@@ -1369,6 +2092,7 @@ class AppState extends ChangeNotifier {
       if (state.processingState == ProcessingState.completed) {
         _onTrackCompleted();
       }
+      _pushNowPlaying(force: true);
       notifyListeners();
     });
     // Accumulate real listening time once a minute of actual playback.
@@ -1413,6 +2137,7 @@ class AppState extends ChangeNotifier {
         updatedAt: DateTime.now(),
       ),
     );
+    recordMusicHistoryTrack(track);
     notifyListeners();
     unawaited(_loadLyrics(track, generation));
 
@@ -1967,6 +2692,7 @@ class AppState extends ChangeNotifier {
   // Sleep Timer
   void setSleepTimerMinutes(int minutes) {
     _sleepTimer?.cancel();
+    sleepTimerMinutes = minutes <= 0 ? 0 : minutes;
     if (minutes <= 0) {
       sleepTimerRemainingSeconds = 0;
       notifyListeners();
@@ -1978,6 +2704,7 @@ class AppState extends ChangeNotifier {
       if (sleepTimerRemainingSeconds <= 1) {
         t.cancel();
         sleepTimerRemainingSeconds = 0;
+        sleepTimerMinutes = 0;
         if (isMusicPlaying) toggleMusicPlayPause();
         if (isAudiobookPlaying) stopAudiobook();
       } else {
@@ -1991,125 +2718,209 @@ class AppState extends ChangeNotifier {
   void updateWebDav(String url, String user) {
     webDavUrl = url.trim();
     webDavUser = user.trim();
-    _persist();
+    _persist(only: {'webdav_url', 'webdav_user'});
     notifyListeners();
   }
 
-  String exportBackupJson() => const JsonEncoder.withIndent('  ').convert({
-    'app': 'OmniVerse',
-    'version': '1.0.3',
-    'exportedAt': DateTime.now().toIso8601String(),
-    'musicUiStyle': musicUiStyle.id,
-    'stremioAddons': stremioAddons.map((e) => e.toJson()).toList(),
-    'subtitleProviders': subtitleProviders.map((e) => e.toJson()).toList(),
-    'musicPlugins': musicPlugins.map((e) => e.toJson()).toList(),
-    'playlists': playlists.map((e) => e.toJson()).toList(),
-    'bookSources': bookSources.map((e) => e.toJson()).toList(),
-    'books': books.map((e) => e.toJson()).toList(),
-    'iptvSources': iptvSources.map((e) => e.toJson()).toList(),
-    'tvboxConfigs': tvboxConfigs.map((e) => e.toJson()).toList(),
-    'iptvChannels': iptvChannels.map((e) => e.toJson()).toList(),
-    'likedTrackIds': likedTrackIds.toList(),
-    'movieWatchlist': movieWatchlist.toList(),
-    'stats': {
-      'musicMinutes': totalMusicMinutes,
-      'videoHours': totalVideoHours,
-      'chapters': totalChaptersRead,
-    },
-  });
+  Map<String, dynamic> _backupMap({
+    bool includeBookContent = false,
+    bool includeEpg = false,
+  }) {
+    Map<String, dynamic> bookJson(BookItem b) {
+      final j = b.toJson();
+      if (!includeBookContent) {
+        // Chapter bodies are re-fetchable from the source and can be
+        // megabytes; keep the table of contents + progress only.
+        j['chapters'] = [
+          for (final c in b.chapters)
+            {'index': c.index, 'title': c.title, 'content': '', 'url': c.url},
+        ];
+      }
+      return j;
+    }
 
-  int importBackupJson(String raw) {
-    final decoded = jsonDecode(raw);
-    if (decoded is! Map<String, dynamic>) {
-      throw const FormatException('备份文件不是有效的 JSON 对象');
+    Map<String, dynamic> channelJson(IptvChannel c) {
+      final j = c.toJson();
+      if (!includeEpg) j['epg'] = const [];
+      return j;
     }
-    final map = decoded;
-    var count = 0;
-    List<T> listOf<T>(String key, T Function(Map<String, dynamic>) f) =>
-        (map[key] as List?)
-            ?.whereType<Map<String, dynamic>>()
-            .map(f)
-            .toList() ??
-        [];
-    if (map.containsKey('stremioAddons')) {
-      stremioAddons = SeedMigration.cleanAddons(
-        listOf('stremioAddons', StremioAddon.fromJson),
-        restoreDefaults: false,
-      );
-      count += stremioAddons.length;
+
+    return {
+      'app': 'OmniVerse',
+      'version': appVersion,
+      'exportedAt': DateTime.now().toIso8601String(),
+      'includesBookContent': includeBookContent,
+      'includesEpg': includeEpg,
+      'musicUiStyle': musicUiStyle.id,
+      'musicQuality': musicQuality.id,
+      'isLightTheme': isLightTheme,
+      'reader': {
+        'theme': readerTheme.index,
+        'fontSize': readerFontSize,
+        'lineHeight': readerLineHeight,
+        'tocDescending': tocDescending,
+      },
+      'iptvGridView': iptvGridView,
+      'activeTvboxConfigId': activeTvboxConfigId,
+      'webDav': {'url': webDavUrl, 'user': webDavUser},
+      'stremioAddons': stremioAddons.map((e) => e.toJson()).toList(),
+      'subtitleProviders': subtitleProviders.map((e) => e.toJson()).toList(),
+      'musicPlugins': musicPlugins.map((e) => e.toJson()).toList(),
+      'playlists': playlists.map((e) => e.toJson()).toList(),
+      'bookSources': bookSources.map((e) => e.toJson()).toList(),
+      'books': books.map(bookJson).toList(),
+      'iptvSources': iptvSources.map((e) => e.toJson()).toList(),
+      'tvboxConfigs': tvboxConfigs.map((e) => e.toJson()).toList(),
+      'iptvChannels': iptvChannels.map(channelJson).toList(),
+      'history': history.map((e) => e.toJson()).toList(),
+      'musicHistoryTracks': musicHistoryTracks.map((e) => e.toJson()).toList(),
+      'likedTracks': likedTracks.map((e) => e.toJson()).toList(),
+      'likedTrackIds': likedTrackIds.toList(),
+      'movieWatchlist': movieWatchlist.toList(),
+      'searchHistories': {
+        'movies': movieSearchHistory,
+        'music': musicSearchHistory,
+        'novels': novelSearchHistory,
+      },
+      'stats': {
+        'musicMinutes': totalMusicMinutes,
+        'videoHours': totalVideoHours,
+        'chapters': totalChaptersRead,
+      },
+    };
+  }
+
+  /// Compact JSON (pretty-printing a multi-MB backup only bloats it).
+  String exportBackupJson({
+    bool includeBookContent = false,
+    bool includeEpg = false,
+  }) => jsonEncode(
+    _backupMap(
+      includeBookContent: includeBookContent,
+      includeEpg: includeEpg,
+    ),
+  );
+
+  /// Serialize in an isolate so a large backup never freezes the UI.
+  Future<String> exportBackupJsonAsync({
+    bool includeBookContent = false,
+    bool includeEpg = false,
+  }) async {
+    final map = _backupMap(
+      includeBookContent: includeBookContent,
+      includeEpg: includeEpg,
+    );
+    try {
+      return await compute(_encodeBackupMap, map);
+    } catch (_) {
+      return jsonEncode(map);
     }
-    if (map.containsKey('musicPlugins')) {
-      musicPlugins = SeedMigration.cleanPlugins(
-        listOf('musicPlugins', MusicPlugin.fromJson),
-        restoreDefaults: false,
-      );
-      count += musicPlugins.length;
+  }
+
+  /// Parse + validate only; nothing is applied. Show
+  /// [BackupData.summaryLines] for confirmation, then [applyBackup].
+  Future<BackupData> previewBackupJson(String raw) async {
+    try {
+      return await compute(_parseBackupRaw, raw);
+    } on FormatException {
+      rethrow;
+    } catch (_) {
+      // Isolate transport fallback; validation errors still surface.
+      return _parseBackupRaw(raw);
     }
-    if (map.containsKey('subtitleProviders')) {
-      subtitleProviders = SeedMigration.cleanSubtitleProviders(
-        listOf('subtitleProviders', SubtitleProvider.fromJson),
-      );
-      count += subtitleProviders.length;
+  }
+
+  /// Apply a validated backup and wait until it is persisted before
+  /// returning, so a success message never precedes the write.
+  Future<BackupImportResult> applyBackup(BackupData data) async {
+    if (data.stremioAddons != null) stremioAddons = data.stremioAddons!;
+    if (data.subtitleProviders != null) {
+      subtitleProviders = data.subtitleProviders!;
     }
-    if (map.containsKey('playlists')) {
-      playlists = SeedMigration.cleanPlaylists(
-        listOf('playlists', MusicPlaylist.fromJson),
-      );
-      count += playlists.length;
+    if (data.musicPlugins != null) musicPlugins = data.musicPlugins!;
+    if (data.playlists != null) playlists = data.playlists!;
+    if (data.bookSources != null) bookSources = data.bookSources!;
+    if (data.books != null) books = data.books!;
+    if (data.tvboxConfigs != null) tvboxConfigs = data.tvboxConfigs!;
+    if (data.activeTvboxConfigId != null &&
+        tvboxConfigs.any((c) => c.id == data.activeTvboxConfigId)) {
+      activeTvboxConfigId = data.activeTvboxConfigId;
+    } else if (data.tvboxConfigs != null) {
+      activeTvboxConfigId =
+          tvboxConfigs.isEmpty ? null : tvboxConfigs.first.id;
     }
-    if (map.containsKey('bookSources')) {
-      bookSources = SeedMigration.cleanBookSources(
-        listOf('bookSources', LegadoBookSource.fromJson),
-      );
-      count += bookSources.length;
+    if (data.iptvSources != null) iptvSources = data.iptvSources!;
+    if (data.iptvChannels != null) iptvChannels = data.iptvChannels!;
+    if (data.history != null) history = data.history!;
+    if (data.musicHistoryTracks != null) {
+      musicHistoryTracks = data.musicHistoryTracks!;
     }
-    if (map.containsKey('books')) {
-      books = SeedMigration.cleanBooks(listOf('books', BookItem.fromJson));
-      count += books.length;
-    }
-    if (map['tvboxConfigs'] is List) {
-      tvboxConfigs = (map['tvboxConfigs'] as List)
-          .whereType<Map>()
-          .map((e) => TvboxConfig.fromJson(Map<String, dynamic>.from(e)))
-          .where((c) => c.sites.isNotEmpty)
-          .toList();
-      activeTvboxConfigId = tvboxConfigs.isEmpty ? null : tvboxConfigs.first.id;
-      count += tvboxConfigs.length;
-    }
-    if (map.containsKey('iptvSources')) {
-      iptvSources = SeedMigration.cleanIptvSources(
-        listOf('iptvSources', IptvPlaylistSource.fromJson),
-      );
-      count += iptvSources.length;
-    }
-    if (map.containsKey('iptvChannels')) {
-      iptvChannels = SeedMigration.cleanChannels(
-        listOf('iptvChannels', IptvChannel.fromJson),
-      );
-      count += iptvChannels.length;
-    }
-    if (map['likedTrackIds'] is List) {
+    if (data.likedTracks != null) likedTracks = data.likedTracks!;
+    if (data.likedTrackIds != null || data.likedTracks != null) {
       likedTrackIds
         ..clear()
-        ..addAll((map['likedTrackIds'] as List).map((e) => e.toString()));
+        ..addAll(data.likedTrackIds ?? const [])
+        ..addAll(likedTracks.map((t) => t.id));
+      likedTracks =
+          likedTracks.where((t) => likedTrackIds.contains(t.id)).toList();
     }
-    if (map['movieWatchlist'] is List) {
+    if (data.movieWatchlist != null) {
       movieWatchlist
         ..clear()
-        ..addAll((map['movieWatchlist'] as List).map((e) => e.toString()));
+        ..addAll(data.movieWatchlist!);
     }
-    if (count == 0) {
-      throw const FormatException('备份里没有可恢复的数据');
+    if (data.searchHistories != null) {
+      movieSearchHistory = data.searchHistories!['movies'] ?? [];
+      musicSearchHistory = data.searchHistories!['music'] ?? [];
+      novelSearchHistory = data.searchHistories!['novels'] ?? [];
     }
-    _persist();
+    if (data.musicUiStyle != null) musicUiStyle = data.musicUiStyle!;
+    if (data.musicQuality != null) musicQuality = data.musicQuality!;
+    if (data.isLightTheme != null) isLightTheme = data.isLightTheme!;
+    if (data.readerThemeIndex != null) {
+      readerTheme = ReaderThemeMode.values[data.readerThemeIndex!];
+    }
+    if (data.readerFontSize != null) readerFontSize = data.readerFontSize!;
+    if (data.readerLineHeight != null) {
+      readerLineHeight = data.readerLineHeight!;
+    }
+    if (data.tocDescending != null) tocDescending = data.tocDescending!;
+    if (data.iptvGridView != null) iptvGridView = data.iptvGridView!;
+    if (data.webDavUrl != null) webDavUrl = data.webDavUrl!;
+    if (data.webDavUser != null) webDavUser = data.webDavUser!;
+    if (data.stats != null) {
+      totalMusicMinutes = data.stats!['musicMinutes'] ?? totalMusicMinutes;
+      totalVideoHours = data.stats!['videoHours'] ?? totalVideoHours;
+      totalChaptersRead = data.stats!['chapters'] ?? totalChaptersRead;
+    }
+    await _persist();
     notifyListeners();
-    unawaited(loadMovieCatalog(force: true));
-    return count;
+    if (data.stremioAddons != null) {
+      unawaited(loadMovieCatalog(force: true));
+    }
+    return BackupImportResult(
+      count: data.totalCount,
+      dropped: data.totalDropped,
+      summaryLines: data.summaryLines,
+    );
+  }
+
+  /// Synchronous convenience (tests / small pasted backups). Still
+  /// atomic: the whole file is validated before anything is applied.
+  int importBackupJson(String raw) {
+    final data = _parseBackupRaw(raw);
+    unawaited(applyBackup(data));
+    return data.totalCount;
+  }
+
+  String _webDavBase() {
+    final base = webDavUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    if (base.isEmpty) throw Exception('请先填写 WebDAV 地址');
+    return base;
   }
 
   String _webDavFileUrl() {
-    final base = webDavUrl.trim().replaceAll(RegExp(r'/+$'), '');
-    if (base.isEmpty) throw Exception('请先填写 WebDAV 地址');
+    final base = _webDavBase();
     return base.endsWith('.json') ? base : '$base/omniverse-backup.json';
   }
 
@@ -2119,27 +2930,67 @@ class AppState extends ChangeNotifier {
     'Content-Type': 'application/json; charset=utf-8',
   };
 
-  Future<void> uploadBackupToWebDav(String password) async {
-    final res = await _http
-        .put(
-          Uri.parse(_webDavFileUrl()),
-          headers: _webDavHeaders(password),
-          body: exportBackupJson(),
-        )
-        .timeout(const Duration(seconds: 20));
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw Exception('WebDAV 上传失败：HTTP ${res.statusCode}');
+  static String webDavStatusMessage(int status, String action) =>
+      switch (status) {
+        401 || 403 => 'WebDAV $action失败：账号或密码不对（HTTP $status），检查应用密码',
+        404 => 'WebDAV $action失败：路径不存在（HTTP 404），检查地址是否正确',
+        409 => 'WebDAV $action失败：上级目录不存在（HTTP 409），请先在网盘里建好目录',
+        507 => 'WebDAV $action失败：网盘空间不足（HTTP 507）',
+        >= 500 => 'WebDAV $action失败：服务器错误（HTTP $status），稍后再试',
+        _ => 'WebDAV $action失败：HTTP $status',
+      };
+
+  Future<void> uploadBackupToWebDav(
+    String password, {
+    bool includeBookContent = false,
+    bool includeEpg = false,
+  }) async {
+    final base = _webDavBase();
+    final headers = _webDavHeaders(password);
+    try {
+      // Create the target directory first; many servers 409 on PUT
+      // when the parent collection does not exist yet.
+      if (!base.endsWith('.json')) {
+        final req = http.Request('MKCOL', Uri.parse(base))
+          ..headers.addAll(headers);
+        final res = await _http
+            .send(req)
+            .timeout(const Duration(seconds: 20));
+        await res.stream.drain<void>();
+        // 201 created, 405 already exists, 301/302 some servers redirect.
+        if (![201, 405, 301, 302].contains(res.statusCode)) {
+          throw Exception(webDavStatusMessage(res.statusCode, '建目录'));
+        }
+      }
+      final body = await exportBackupJsonAsync(
+        includeBookContent: includeBookContent,
+        includeEpg: includeEpg,
+      );
+      final res = await _http
+          .put(Uri.parse(_webDavFileUrl()), headers: headers, body: body)
+          .timeout(const Duration(seconds: 30));
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw Exception(webDavStatusMessage(res.statusCode, '上传'));
+      }
+    } on TimeoutException {
+      throw Exception('WebDAV 上传超时：网络太慢或服务器无响应，稍后再试');
     }
   }
 
-  Future<int> downloadBackupFromWebDav(String password) async {
-    final res = await _http
-        .get(Uri.parse(_webDavFileUrl()), headers: _webDavHeaders(password))
-        .timeout(const Duration(seconds: 20));
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw Exception('WebDAV 下载失败：HTTP ${res.statusCode}');
+  /// Download + validate only; caller confirms, then [applyBackup].
+  Future<BackupData> downloadBackupFromWebDav(String password) async {
+    http.Response res;
+    try {
+      res = await _http
+          .get(Uri.parse(_webDavFileUrl()), headers: _webDavHeaders(password))
+          .timeout(const Duration(seconds: 30));
+    } on TimeoutException {
+      throw Exception('WebDAV 下载超时：网络太慢或服务器无响应，稍后再试');
     }
-    return importBackupJson(utf8.decode(res.bodyBytes));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(webDavStatusMessage(res.statusCode, '下载'));
+    }
+    return previewBackupJson(utf8.decode(res.bodyBytes));
   }
 
   @override

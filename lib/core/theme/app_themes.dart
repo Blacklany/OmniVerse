@@ -2,25 +2,57 @@ import 'package:material_ui/material_ui.dart';
 import '../models/media_models.dart';
 
 class AppPalette {
-  // Netflix Cinema Dark
-  static const Color cinemaBg = Color(0xFF0A0A0C);
-  static const Color cinemaSurface = Color(0xFF141418);
-  static const Color cinemaCard = Color(0xFF1D1D24);
+  /// Global light/dark switch, set from AppState before the shell
+  /// builds. Backgrounds, navigation and Material theme follow it;
+  /// media cards keep their dark artwork treatment in both modes.
+  static bool lightMode = false;
+
+  // Netflix Cinema Dark / light counterpart
+  static Color get cinemaBg =>
+      lightMode ? const Color(0xFFF4F4F6) : const Color(0xFF0A0A0C);
+  static Color get cinemaSurface =>
+      lightMode ? const Color(0xFFFFFFFF) : const Color(0xFF141418);
+  static Color get cinemaCard =>
+      lightMode ? const Color(0xFFFFFFFF) : const Color(0xFF1D1D24);
   static const Color netflixRed = Color(0xFFE50914);
 
   // IPTV Obsidian Broadcast
-  static const Color iptvBg = Color(0xFF06080D);
-  static const Color iptvSurface = Color(0xFF0F141F);
+  static Color get iptvBg =>
+      lightMode ? const Color(0xFFF2F6FA) : const Color(0xFF06080D);
+  static Color get iptvSurface =>
+      lightMode ? const Color(0xFFFFFFFF) : const Color(0xFF0F141F);
   static const Color iptvAccent = Color(0xFF38BDF8);
   static const Color iptvLive = Color(0xFFEF4444);
 
   // Hub & Shared
   static const Color hubAccent = Color(0xFFA78BFA);
-  static const Color textPrimary = Color(0xFFF5F5F7);
-  static const Color textSecondary = Color(0xFF9CA3AF);
-  static const Color hairline = Color(0x1FFFFFFF);
+  static Color get textPrimary =>
+      lightMode ? const Color(0xFF141418) : const Color(0xFFF5F5F7);
+  static Color get textSecondary =>
+      lightMode ? const Color(0xFF5B6472) : const Color(0xFF9CA3AF);
+  static Color get hairline =>
+      lightMode ? const Color(0x1F000000) : const Color(0x1FFFFFFF);
 
   static MusicThemeTokens forMusicStyle(MusicUiStyle style) {
+    final dark = _darkMusicTokens(style);
+    if (!lightMode) return dark;
+    return MusicThemeTokens(
+      style: dark.style,
+      background: const Color(0xFFF4F4F6),
+      surface: const Color(0xFFFFFFFF),
+      elevatedSurface: const Color(0xFFE9E9EE),
+      accent: dark.accent,
+      accentSoft: dark.accentSoft,
+      onAccent: dark.onAccent,
+      textPrimary: const Color(0xFF141418),
+      textSecondary: const Color(0xFF5B6472),
+      cardRadius: dark.cardRadius,
+      buttonRadius: dark.buttonRadius,
+      badgeLabel: dark.badgeLabel,
+    );
+  }
+
+  static MusicThemeTokens _darkMusicTokens(MusicUiStyle style) {
     switch (style) {
       case MusicUiStyle.spotify:
         return const MusicThemeTokens(
@@ -70,24 +102,32 @@ class AppPalette {
     }
   }
 
-  static ThemeData buildBaseTheme() {
-    const scheme = ColorScheme.dark(
-      surface: cinemaSurface,
-      primary: netflixRed,
-      secondary: iptvAccent,
-      onSurface: textPrimary,
-      onPrimary: Colors.white,
-    );
+  static ThemeData buildBaseTheme({bool light = false}) {
+    final scheme = light
+        ? const ColorScheme.light(
+            surface: Color(0xFFFFFFFF),
+            primary: netflixRed,
+            secondary: iptvAccent,
+            onSurface: Color(0xFF141418),
+            onPrimary: Colors.white,
+          )
+        : ColorScheme.dark(
+            surface: cinemaSurface,
+            primary: netflixRed,
+            secondary: iptvAccent,
+            onSurface: textPrimary,
+            onPrimary: Colors.white,
+          );
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: light ? Brightness.light : Brightness.dark,
       colorScheme: scheme,
-      scaffoldBackgroundColor: cinemaBg,
-      canvasColor: cinemaSurface,
+      scaffoldBackgroundColor: light ? const Color(0xFFF4F4F6) : cinemaBg,
+      canvasColor: light ? const Color(0xFFFFFFFF) : cinemaSurface,
       dividerColor: hairline,
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
-        foregroundColor: textPrimary,
+        foregroundColor: light ? const Color(0xFF141418) : textPrimary,
         elevation: 0,
         scrolledUnderElevation: 0,
       ),
@@ -97,15 +137,17 @@ class AppPalette {
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: Color(0xFF14141C),
-        modalBackgroundColor: Color(0xFF14141C),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: light ? const Color(0xFFFFFFFF) : const Color(0xFF14141C),
+        modalBackgroundColor:
+            light ? const Color(0xFFFFFFFF) : const Color(0xFF14141C),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: const Color(0xFF18181F),
+        backgroundColor:
+            light ? const Color(0xFFFFFFFF) : const Color(0xFF18181F),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
     );

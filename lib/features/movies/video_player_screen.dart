@@ -5,6 +5,7 @@ import '../../core/orientation_policy.dart';
 import '../../core/services/app_state.dart';
 import '../../core/services/subtitle_service.dart';
 import '../../core/theme/app_themes.dart';
+import '../../widgets/search_history_bar.dart';
 import 'subtitle_panel.dart';
 
 class VideoPlayerScreen extends StatefulWidget {
@@ -485,6 +486,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                               style: const TextStyle(fontSize: 12),
                             ),
                           ),
+                          const AirPlayRouteButton(),
                           TextButton.icon(
                             onPressed: _toggleOrientation,
                             icon: Icon(

@@ -63,10 +63,11 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
       widget.state.addStremioAddon(addon);
       _urlCtrl.clear();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.pop(context);
+      messenger.showSnackBar(
         SnackBar(content: Text('已安装 Stremio 插件：${addon.name}')),
       );
-      setState(() {});
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -320,8 +321,14 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
       if (!mounted) return;
       if (config == null) return; // warehouse picker cancelled
       _tvboxCtrl.clear();
-      _toast(tvboxImportSummary(config));
-      setState(() {});
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.pop(context);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(tvboxImportSummary(config)),
+          duration: const Duration(seconds: 6),
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
       _toast('导入失败：${TvboxService.readableError(e)}');

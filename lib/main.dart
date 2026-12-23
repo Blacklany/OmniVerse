@@ -50,11 +50,17 @@ class _OmniVerseAppState extends State<OmniVerseApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'OmniVerse',
-      debugShowCheckedModeBanner: false,
-      theme: AppPalette.buildBaseTheme(),
-      home: _OmniVerseShell(state: _state),
+    return ListenableBuilder(
+      listenable: _state,
+      builder: (context, _) {
+        AppPalette.lightMode = _state.isLightTheme;
+        return MaterialApp(
+          title: 'OmniVerse',
+          debugShowCheckedModeBanner: false,
+          theme: AppPalette.buildBaseTheme(light: _state.isLightTheme),
+          home: _OmniVerseShell(state: _state),
+        );
+      },
     );
   }
 }
@@ -138,7 +144,11 @@ class _OmniVerseShell extends StatelessWidget {
           AppSection.hub => AppPalette.hubAccent,
         };
 
+        // Keyboard up: hide the bottom bar + mini player so search
+        // fields are not pushed/crowded by the overlay navigation.
+        final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
         return Scaffold(
+          resizeToAvoidBottomInset: false,
           body: Stack(
             children: [
               IndexedStack(
@@ -167,7 +177,8 @@ class _OmniVerseShell extends StatelessWidget {
                   ),
                 ],
               ),
-              Positioned(
+              if (!keyboardUp)
+                Positioned(
                 left: 0,
                 right: 0,
                 bottom: 0,

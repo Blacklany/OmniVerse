@@ -37,7 +37,9 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
       widget.state.addMusicPlugin(plugin);
       _urlCtrl.clear();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.pop(context);
+      messenger.showSnackBar(
         SnackBar(
           content: Text(
             plugin.format == MusicPluginFormat.spine8
@@ -46,7 +48,6 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
           ),
         ),
       );
-      setState(() {});
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

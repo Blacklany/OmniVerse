@@ -170,7 +170,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                             ),
                           ),
                           IconButton(
-                            onPressed: () => widget.state.toggleLikeTrack(track.id),
+                            onPressed: () => widget.state.toggleLikeTrackObject(track),
                             icon: Icon(
                               liked
                                   ? Icons.favorite_rounded
