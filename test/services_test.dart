@@ -530,9 +530,10 @@ https://stream.test/news.m3u8
       final svc = SubtitleService(client: MockClient((req) async {
         final url = req.url.toString();
         if (url.contains('v3-cinemeta')) {
+          // Real Cinemeta: Chinese query returns English-named metas.
           return jsonRes({'metas': [
-            {'id': 'tt7605074', 'name': '流浪地球', 'type': 'movie', 'year': '2019'},
-            {'id': 'tt13539646', 'name': '流浪地球2', 'type': 'movie', 'year': '2023'},
+            {'id': 'tt7605074', 'name': 'The Wandering Earth', 'type': 'movie', 'year': '2019'},
+            {'id': 'tt13539646', 'name': 'The Wandering Earth II', 'type': 'movie', 'year': '2023'},
           ]});
         }
         if (url.contains('opensubtitles')) {
@@ -554,6 +555,62 @@ https://stream.test/news.m3u8
       expect(SubtitleService.cleanTitleForSearch('Dune · S01E02 xxx'), 'Dune');
       expect(SubtitleService.parseEpisode('剧 第2季第3集'),
           (season: 2, episode: 3));
+    });
+
+    test('chinese title matches english-named cinemeta entry', () async {
+      // Regression: 肖申克的救赎 -> The Shawshank Redemption (tt0111161),
+      // OpenSubtitles has 0 Chinese / 35 English for it. The match used
+      // to score 0 (Chinese vs English name) and report not found.
+      final svc = SubtitleService(client: MockClient((req) async {
+        final url = req.url.toString();
+        if (url.contains('v3-cinemeta')) {
+          return jsonRes({'metas': [
+            {'id': 'tt0111161', 'name': 'The Shawshank Redemption', 'type': 'movie', 'year': '1994'},
+          ]});
+        }
+        if (url.contains('opensubtitles')) {
+          expect(url, contains('/subtitles/movie/tt0111161.json'));
+          return jsonRes({'subtitles': [
+            for (var i = 0; i < 35; i++)
+              {'id': 'e$i', 'lang': 'eng', 'url': 'https://s.test/e$i.srt'},
+            {'id': 'n1', 'lang': 'nld', 'url': 'https://s.test/n.srt'},
+          ]});
+        }
+        return textRes('not found', 404);
+      }));
+      final outcome = await svc.searchOnlineByTitle(
+        rawTitle: '肖申克的救赎',
+        providers: AppDefaults.defaultSubtitleProviders(),
+      );
+      expect(outcome.imdbId, 'tt0111161');
+      expect(outcome.chineseCount, 0);
+      expect(outcome.items.first.language, 'English');
+      expect(outcome.message, contains('没有中文字幕'));
+      expect(outcome.message, contains('English 35'));
+    });
+
+    test('english tracks survive cap quota and manual imdb search', () async {
+      final svc = SubtitleService(client: MockClient((req) async {
+        final url = req.url.toString();
+        if (url.contains('opensubtitles')) {
+          return jsonRes({'subtitles': [
+            for (var i = 0; i < 100; i++)
+              {'id': 'z$i', 'lang': 'zho', 'url': 'https://s.test/z$i.srt'},
+            for (var i = 0; i < 30; i++)
+              {'id': 'e$i', 'lang': 'eng', 'url': 'https://s.test/e$i.srt'},
+          ]});
+        }
+        return textRes('not found', 404);
+      }));
+      final outcome = await svc.searchOnlineByTitle(
+        rawTitle: 'tt0111161',
+        providers: AppDefaults.defaultSubtitleProviders(),
+      );
+      expect(outcome.imdbId, 'tt0111161');
+      expect(
+        outcome.items.where((i) => i.language == 'English').length,
+        greaterThanOrEqualTo(20),
+      );
     });
 
     test('ass parse and cue hit with offset', () {

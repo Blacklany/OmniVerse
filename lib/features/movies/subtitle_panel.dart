@@ -65,13 +65,27 @@ class PlayerSubtitleController extends ChangeNotifier {
     await searchOnline(autoSelect: true);
   }
 
-  Future<void> searchOnline({bool autoSelect = false}) async {
+  Future<void> searchOnline({bool autoSelect = false}) =>
+      _searchByTitle(title, autoSelect: autoSelect);
+
+  /// Manual retry with a user-typed title (e.g. English original name)
+  /// or IMDb id (tt0111161) when auto matching failed.
+  Future<void> searchManual(String query) async {
+    final q = query.trim();
+    if (q.isEmpty) return;
+    await _searchByTitle(q, autoSelect: _active == null);
+  }
+
+  Future<void> _searchByTitle(
+    String rawTitle, {
+    bool autoSelect = false,
+  }) async {
     if (_searching) return;
     _searching = true;
     _setStatus('正在按片名在线搜索字幕…');
     try {
       final outcome = await state.subtitleService.searchOnlineByTitle(
-        rawTitle: title,
+        rawTitle: rawTitle,
         providers: state.subtitleProviders,
         preferChinese: state.subtitleStyle.preferChinese,
       );
@@ -186,12 +200,27 @@ class SubtitlePanelSheet extends StatefulWidget {
 
 class _SubtitlePanelSheetState extends State<SubtitlePanelSheet> {
   final TextEditingController _urlCtrl = TextEditingController();
+  final TextEditingController _manualCtrl = TextEditingController();
+  String _langFilter = '全部';
 
   @override
   void dispose() {
     _urlCtrl.dispose();
+    _manualCtrl.dispose();
     super.dispose();
   }
+
+  static bool _inGroup(SubtitleItem o, String group) => switch (group) {
+    '全部' => true,
+    '简体' => o.language == '简体中文',
+    '繁体' => o.language == '繁体中文',
+    '双语' => o.language.contains('双语') || o.isBilingual,
+    'English' => o.language == 'English',
+    _ =>
+      !o.language.contains('中文') &&
+          o.language != 'English' &&
+          !o.isBilingual,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -250,6 +279,36 @@ class _SubtitlePanelSheetState extends State<SubtitlePanelSheet> {
                     ],
                   ),
                   const SizedBox(height: 12),
+                  // Language groups with counts: English tracks stay
+                  // reachable instead of being buried past a flat
+                  // Chinese-first truncation.
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final group in const [
+                        '全部',
+                        '简体',
+                        '繁体',
+                        '双语',
+                        'English',
+                        '其他',
+                      ])
+                        if (group == '全部' ||
+                            controller.options.any(
+                              (o) => _inGroup(o, group),
+                            ))
+                          ChoiceChip(
+                            label: Text(
+                              '$group ${controller.options.where((o) => _inGroup(o, group)).length}',
+                            ),
+                            selected: _langFilter == group,
+                            onSelected: (_) =>
+                                setState(() => _langFilter = group),
+                          ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -259,26 +318,18 @@ class _SubtitlePanelSheetState extends State<SubtitlePanelSheet> {
                         selected: controller.active == null,
                         onSelected: (_) => controller.select(null),
                       ),
-                      ...controller.options.take(40).map(
-                        (s) => ChoiceChip(
-                          label: Text(labels[s.id] ?? s.language),
-                          selected: controller.active?.id == s.id,
-                          onSelected: (_) => controller.select(s),
-                        ),
-                      ),
+                      ...controller.options
+                          .where((o) => _inGroup(o, _langFilter))
+                          .take(60)
+                          .map(
+                            (s) => ChoiceChip(
+                              label: Text(labels[s.id] ?? s.language),
+                              selected: controller.active?.id == s.id,
+                              onSelected: (_) => controller.select(s),
+                            ),
+                          ),
                     ],
                   ),
-                  if (controller.options.length > 40)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        '共 ${controller.options.length} 条字幕，中文优先显示前 40 条',
-                        style: const TextStyle(
-                          color: Colors.white38,
-                          fontSize: 11.5,
-                        ),
-                      ),
-                    ),
                   const SizedBox(height: 14),
                   Row(
                     children: [
@@ -292,6 +343,33 @@ class _SubtitlePanelSheetState extends State<SubtitlePanelSheet> {
                           icon: const Icon(Icons.search_rounded, size: 17),
                           label: const Text('在线搜索字幕'),
                         ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _manualCtrl,
+                          decoration: InputDecoration(
+                            hintText: '搜不到？输入英文原名或 IMDb ID（如 tt0111161）',
+                            isDense: true,
+                            filled: true,
+                            fillColor: const Color(0xFF1F1F28),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide.none,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        onPressed: controller.searching
+                            ? null
+                            : () => controller.searchManual(_manualCtrl.text),
+                        child: const Text('手动搜索'),
                       ),
                     ],
                   ),

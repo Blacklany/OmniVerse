@@ -23,7 +23,7 @@ bool miniPlayerVisible(AppState state) {
 /// fixed 150 left over from the floating glass capsule era.
 double shellBottomContentInset(BuildContext context, AppState state) {
   return 64 +
-      MediaQuery.paddingOf(context).bottom +
+      MediaQuery.viewPaddingOf(context).bottom +
       (miniPlayerVisible(state) ? 66 : 0) +
       16;
 }
@@ -759,6 +759,9 @@ class _GlobalSearchSheetState extends State<_GlobalSearchSheet> {
 /// the bottom safe-area inset. The stock NavigationBar expanded well
 /// beyond its configured height on device (tall empty bar, icons stuck
 /// to the bottom), so the shell uses this fixed-height row instead.
+/// Height is set explicitly from the bottom view padding only — a
+/// SafeArea here picked up the top (Dynamic Island) inset on device
+/// and inflated the bar by ~62pt of empty space above the icons.
 class OmniBottomNavBar extends StatelessWidget {
   const OmniBottomNavBar({
     super.key,
@@ -783,14 +786,17 @@ class OmniBottomNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
     return Container(
       key: const ValueKey('omni-bottom-nav-bar'),
+      // +1 for the top border; nothing else may add height.
+      height: barHeight + bottomInset + 1,
       decoration: const BoxDecoration(
         color: Color(0xFF141418),
         border: Border(top: BorderSide(color: Color(0x1FFFFFFF))),
       ),
-      child: SafeArea(
-        top: false,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottomInset),
         child: SizedBox(
           height: barHeight,
           child: Row(
