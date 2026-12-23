@@ -128,7 +128,7 @@ class BookSourceService {
     // JS-object form url,{'webView': true} / url,{webView:true}.
     final (cleanUrl, options) = parseUrlOptions(rawUrl);
     var url = cleanUrl;
-    final charset = options?['charset']?.toString();
+    final charset = options['charset']?.toString();
     if (keyword != null) {
       final encoded = _encodeKeyword(keyword, charset);
       url = url
@@ -141,10 +141,10 @@ class BookSourceService {
       throw Exception('链接无效：书源规则提取到的不是网址，请换一个书源重试');
     }
     final headers = _headersFor(source);
-    final method = (options?['method']?.toString() ?? 'GET').toUpperCase();
+    final method = (options['method']?.toString() ?? 'GET').toUpperCase();
     final http.Response res;
     if (method == 'POST') {
-      var body = options?['body']?.toString() ?? '';
+      var body = options['body']?.toString() ?? '';
       if (keyword != null) {
         body = body
             .replaceAll('{{key}}', _encodeKeyword(keyword, charset))
