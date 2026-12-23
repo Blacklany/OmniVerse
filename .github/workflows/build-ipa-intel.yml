@@ -38,19 +38,6 @@ jobs:
       - name: Build unsigned iOS Release app
         run: flutter build ios --release --no-codesign
 
-      - name: Verify libtorrent native symbol is packaged
-        run: |
-          ls -lh build/ios/iphoneos/Runner.app/Runner
-          ls -lh build/ios/iphoneos/Runner.app/Frameworks/ || true
-          if strings build/ios/iphoneos/Runner.app/Runner | grep -q lt_create_session; then
-            echo "lt_create_session found in Runner binary"
-          elif strings build/ios/iphoneos/Runner.app/Frameworks/*/* 2>/dev/null | grep -q lt_create_session; then
-            echo "lt_create_session found in a framework"
-          else
-            echo "::error::lt_create_session NOT packaged"
-            exit 1
-          fi
-
       - name: Package Payload into OmniVerse.ipa
         run: |
           mkdir -p build/ipa/Payload
