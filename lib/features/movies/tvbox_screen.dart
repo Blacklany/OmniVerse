@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
+import '../../core/services/tvbox_service.dart';
 import 'tvbox_actions.dart';
 import 'video_player_screen.dart';
 
@@ -162,7 +163,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _loading = false);
-      _toast('导入失败：$e');
+      _toast('导入失败：${TvboxService.readableError(e)}');
     }
   }
 
@@ -266,7 +267,27 @@ class _TvboxScreenState extends State<TvboxScreen> {
     TvboxEpisode episode,
   ) async {
     var url = episode.url;
+    var playGroup = group;
     if (!episode.isDirect) {
+      // Many CMS sites list a share/play-page line first and the direct
+      // m3u8 line second (e.g. liangzi + lzm3u8). Prefer the same
+      // episode on a direct line over JSON parses.
+      for (final other in vod.playGroups) {
+        final match = other.episodes
+            .where((e) => e.name == episode.name && e.isDirect)
+            .firstOrNull;
+        if (match != null) {
+          url = match.url;
+          playGroup = other;
+          _toast('已自动切换到直链线路「${other.from}」');
+          break;
+        }
+      }
+    }
+    if (!url.startsWith('http') ||
+        !(url.contains('.m3u8') ||
+            url.contains('.mp4') ||
+            url.contains('.flv'))) {
       // Play-page address: try type 1 JSON parses (flags hit or any).
       final config = _config;
       final parses = (config?.parses ?? const <TvboxParse>[])
@@ -296,7 +317,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
         id: 'tvbox_${vod.siteKey}_${vod.id}',
         section: AppSection.movies,
         title: vod.name,
-        subtitle: '${group.from} · ${episode.name}',
+        subtitle: '${playGroup.from} · ${episode.name}',
         progress: 0,
         paletteStart: 0xFF1E293B,
         paletteEnd: 0xFF0F172A,
@@ -311,7 +332,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
           stream: StremioStream(
             id: 'tvbox_${url.hashCode.abs()}',
             addonName: 'TVBox · ${vod.siteName}',
-            name: group.from,
+            name: playGroup.from,
             title: episode.name,
             quality: url.contains('.m3u8') ? 'HLS' : '直链',
             codec: '',
@@ -320,6 +341,12 @@ class _TvboxScreenState extends State<TvboxScreen> {
             isDirect: true,
           ),
           availableStreams: const [],
+          httpHeaders: const {
+            'User-Agent':
+                'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) '
+                'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 '
+                'Mobile/15E148 Safari/604.1',
+          },
         ),
       ),
     );
@@ -429,6 +456,24 @@ class _TvboxScreenState extends State<TvboxScreen> {
                         ],
                       ),
                     ),
+                    if (config.supportedSites == 0)
+                      Container(
+                        margin: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.amber.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: Colors.amber.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: const Text(
+                          '这份配置没有采集站，都是爬虫站，iOS 暂不支持 JS/JAR 站点。'
+                          '不是采集功能坏了——请换一份含采集站（type 0/1/4）的配置，'
+                          '或等 JS 引擎下一期。',
+                          style: TextStyle(color: Colors.amber, height: 1.5),
+                        ),
+                      ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
                       child: Row(

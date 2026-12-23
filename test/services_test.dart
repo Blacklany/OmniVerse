@@ -22,6 +22,7 @@ import 'package:omniverse/core/services/stremio_service.dart';
 import 'package:omniverse/core/services/subtitle_service.dart';
 import 'package:omniverse/core/services/tvbox_service.dart';
 import 'package:omniverse/widgets/shared_widgets.dart';
+import 'package:omniverse/core/url_normalize.dart';
 
 http.Response jsonRes(Object body, [int status = 200]) => http.Response.bytes(
   utf8.encode(jsonEncode(body)),
@@ -1337,6 +1338,46 @@ https://stream.test/news.m3u8
       expect(state.dedupedHistory.length, 1);
       expect(state.dedupedHistory.single.id, 'kuwo_9');
       state.dispose();
+    });
+
+    test('IDN host percent-encoded and raw normalize to punycode', () {
+      expect(normalizeUrl('http://www.%E9%A5%AD%E5%A4%AA%E7%A1%AC.net/tv'),
+          'http://www.xn--sss604efuw.net/tv');
+      expect(normalizeUrl('http://www.饭太硬.net/tv'),
+          'http://www.xn--sss604efuw.net/tv');
+      expect(normalizeUrl('https://cj.lziapi.com/api.php/provide/vod/'),
+          'https://cj.lziapi.com/api.php/provide/vod/');
+      expect(punycodeLabel('肥猫'), 'xn--z7x900a');
+      // Must not throw like raw Uri.parse did.
+      expect(
+          Uri.parse(normalizeUrl('http://www.%E9%A5%AD%E5%A4%AA%E7%A1%AC.net'))
+              .host,
+          'www.xn--sss604efuw.net');
+    });
+
+    test('JSONC config with comments/trailing commas imports tolerantly', () {
+      final service = TvboxService();
+      final config = service.parseConfig(r'''
+      {
+        // comment line with https://example.com/inside
+        "sites": [
+          {"key":"xh","name":"小胡","type":1,
+           "api":"http://xh1.xn--yetu07f.icu/api.php/provide/vod/",},
+          {"key":"bad","name":"坏站","type":1},
+          /* block comment */
+          {"key":"spider","name":"爬虫","type":3,"api":"csp_X"},
+        ],
+        "parses": [
+          {"name":"嗅探","type":0,"url":"https://jx.example.com/?url="},
+        ],
+      }
+      ''');
+      expect(config.sites.length, 2);
+      expect(config.supportedSites, 1);
+      expect(config.skippedEntries, 1);
+      expect(TvboxService.sanitizeJsonc('{\"a\":\"优\n酷\"}'), contains(r'\n'));
+      expect(config.sites.first.api,
+          'http://xh1.xn--yetu07f.icu/api.php/provide/vod/');
     });
 
     test('iptv layout defaults to vertical list, grid opt-in', () {

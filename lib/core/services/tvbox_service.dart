@@ -4,6 +4,7 @@ import 'dart:io' show GZipCodec;
 import 'package:http/http.dart' as http;
 
 import '../models/media_models.dart';
+import '../url_normalize.dart';
 import 'iptv_service.dart';
 
 /// TVBox config compatibility for iOS-feasible parts:
@@ -25,13 +26,13 @@ class TvboxService {
   /// Multi-warehouse configs: {"urls":[{"name":..,"url":..},...]}
   static List<({String name, String url})> warehouseUrls(String jsonText) {
     try {
-      final decoded = jsonDecode(_stripComments(decodeConfigText(jsonText)));
+      final decoded = jsonDecode(sanitizeJsonc(decodeConfigText(jsonText)));
       if (decoded is Map && decoded['urls'] is List) {
         return (decoded['urls'] as List)
             .whereType<Map>()
             .map((e) => (
                   name: '${e['name'] ?? '仓库'}',
-                  url: '${e['url'] ?? ''}',
+                  url: normalizeUrl('${e['url'] ?? ''}'),
                 ))
             .where((e) => e.url.isNotEmpty)
             .toList();
@@ -40,13 +41,76 @@ class TvboxService {
     return const [];
   }
 
-  static String _stripComments(String text) {
-    // TVBox configs often carry // comments; strip whole-line ones.
-    return text
-        .split('\n')
-        .where((line) => !line.trimLeft().startsWith('//'))
-        .join('\n')
+  /// TVBox configs in the wild are JSONC, not strict JSON: `//` and
+  /// `/* */` comments (e.g. xhztv.top/4k.json), trailing commas, and
+  /// literal control characters inside strings ("优\n酷"). Strip/escape
+  /// them without touching `https://` inside string values.
+  static String sanitizeJsonc(String text) {
+    final out = StringBuffer();
+    var i = 0;
+    var inString = false;
+    var escaped = false;
+    while (i < text.length) {
+      final c = text[i];
+      if (inString) {
+        if (escaped) {
+          out.write(c);
+          escaped = false;
+        } else if (c == '\\') {
+          out.write(c);
+          escaped = true;
+        } else if (c == '"') {
+          out.write(c);
+          inString = false;
+        } else if (c == '\n') {
+          out.write(r'\n');
+        } else if (c == '\r') {
+          out.write(r'\r');
+        } else if (c == '\t') {
+          out.write(r'\t');
+        } else if (c.codeUnitAt(0) < 0x20) {
+          // Drop other raw control characters inside strings.
+        } else {
+          out.write(c);
+        }
+        i++;
+        continue;
+      }
+      if (c == '"') {
+        inString = true;
+        out.write(c);
+        i++;
+      } else if (c == '/' && i + 1 < text.length && text[i + 1] == '/') {
+        while (i < text.length && text[i] != '\n') {
+          i++;
+        }
+      } else if (c == '/' && i + 1 < text.length && text[i + 1] == '*') {
+        i += 2;
+        while (i + 1 < text.length && !(text[i] == '*' && text[i + 1] == '/')) {
+          i++;
+        }
+        i += 2;
+      } else {
+        out.write(c);
+        i++;
+      }
+    }
+    // Trailing commas before } or ].
+    return out
+        .toString()
+        .replaceAll(RegExp(r',(\s*[}\]])'), r'$1')
         .trim();
+  }
+
+  /// Human-readable error: never surface raw FormatException text.
+  static String readableError(Object e) {
+    var msg = '$e'
+        .replaceFirst('FormatException: ', '')
+        .replaceFirst('Exception: ', '');
+    if (msg.contains('link-local') || msg.contains('contains %')) {
+      msg = '地址里的中文域名格式不兼容，已尝试自动转换仍失败，请检查配置地址';
+    }
+    return msg;
   }
 
   TvboxConfig parseConfig(
@@ -54,12 +118,12 @@ class TvboxService {
     String name = '',
     String url = '',
   }) {
-    final cleaned = _stripComments(decodeConfigText(jsonText));
+    final cleaned = sanitizeJsonc(decodeConfigText(jsonText));
     Object? decoded;
     try {
       decoded = jsonDecode(cleaned);
     } catch (e) {
-      throw FormatException('TVBox 配置不是有效 JSON：$e');
+      throw const FormatException('TVBox 配置不是有效 JSON（已容忍注释与尾随逗号），请确认链接返回的是配置内容');
     }
     if (decoded is! Map) {
       throw const FormatException('TVBox 配置格式不对：顶层应是 JSON 对象');
@@ -75,24 +139,51 @@ class TvboxService {
       }
       throw const FormatException('配置里没有 sites 站点列表');
     }
-    final sites = sitesRaw
-        .whereType<Map>()
-        .map((e) => TvboxSite.fromJson(Map<String, dynamic>.from(e)))
-        .where((s) => s.api.isNotEmpty)
-        .toList();
+    var skipped = 0;
+    List<T> tolerant<T>(
+      Object? raw,
+      T Function(Map<String, dynamic>) parse,
+      bool Function(T) valid,
+    ) {
+      final result = <T>[];
+      if (raw is! List) return result;
+      for (final e in raw) {
+        if (e is! Map) {
+          skipped++;
+          continue;
+        }
+        try {
+          final item = parse(Map<String, dynamic>.from(e));
+          if (valid(item)) {
+            result.add(item);
+          } else {
+            skipped++;
+          }
+        } catch (_) {
+          skipped++; // One bad entry must not abort the whole import.
+        }
+      }
+      return result;
+    }
+
+    final sites = tolerant(
+      sitesRaw,
+      TvboxSite.fromJson,
+      (s) => s.api.isNotEmpty,
+    );
     if (sites.isEmpty) {
       throw const FormatException('配置里的站点都没有 api 地址');
     }
-    final parses = ((root['parses'] ?? video['parses']) as List? ?? const [])
-        .whereType<Map>()
-        .map((e) => TvboxParse.fromJson(Map<String, dynamic>.from(e)))
-        .where((p) => p.url.isNotEmpty)
-        .toList();
-    final lives = ((root['lives'] ?? video['lives']) as List? ?? const [])
-        .whereType<Map>()
-        .map((e) => TvboxLive.fromJson(Map<String, dynamic>.from(e)))
-        .where((l) => l.url.isNotEmpty)
-        .toList();
+    final parses = tolerant(
+      root['parses'] ?? video['parses'],
+      TvboxParse.fromJson,
+      (p) => p.url.isNotEmpty,
+    );
+    final lives = tolerant(
+      root['lives'] ?? video['lives'],
+      TvboxLive.fromJson,
+      (l) => l.url.isNotEmpty,
+    );
     final flags = ((root['flags'] ?? video['flags']) as List? ?? const [])
         .map((e) => e is Map ? '${e['name'] ?? e['flag'] ?? ''}' : '$e')
         .where((f) => f.isNotEmpty)
@@ -108,12 +199,13 @@ class TvboxService {
       parses: parses,
       lives: lives,
       flags: flags,
+      skippedEntries: skipped,
     );
   }
 
   Future<TvboxConfig> fetchConfig(String url, {String name = ''}) async {
-    var u = url.trim();
-    if (!u.startsWith('http')) u = 'https://$u';
+    var u = normalizeUrl(url.trim());
+    if (!u.toLowerCase().startsWith('http')) u = 'https://$u';
     final res = await _client
         .get(Uri.parse(u), headers: _headers)
         .timeout(const Duration(seconds: 20));
@@ -128,7 +220,7 @@ class TvboxService {
   }
 
   String _apiUrl(TvboxSite site, Map<String, String> params) {
-    final base = site.api.trim();
+    final base = normalizeUrl(site.api.trim());
     final uri = Uri.parse(base);
     final merged = {...uri.queryParameters, ...params};
     // T4 sites expect their ext payload Base64-encoded in the query.
@@ -143,7 +235,7 @@ class TvboxService {
   /// Try each known public format and validate the result looks like a
   /// config; throw a clear error instead of failing silently.
   static String decodeConfigText(String text) {
-    final trimmed = _stripComments(text);
+    final trimmed = sanitizeJsonc(text);
     if (trimmed.startsWith('{')) return trimmed;
     bool looksConfig(String candidate) =>
         candidate.contains('"sites"') || candidate.contains('"urls"');
@@ -197,7 +289,7 @@ class TvboxService {
 
   Future<String> _get(String url) async {
     final res = await _client
-        .get(Uri.parse(url), headers: _headers)
+        .get(Uri.parse(normalizeUrl(url)), headers: _headers)
         .timeout(const Duration(seconds: 15));
     if (res.statusCode != 200) {
       throw Exception('请求失败：HTTP ${res.statusCode}');

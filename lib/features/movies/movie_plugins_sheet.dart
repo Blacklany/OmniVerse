@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
+import '../../core/services/tvbox_service.dart';
 import '../../core/theme/app_themes.dart';
 import '../../widgets/shared_widgets.dart';
 import 'tvbox_actions.dart';
@@ -323,7 +324,7 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
       setState(() {});
     } catch (e) {
       if (!mounted) return;
-      _toast('导入失败：$e');
+      _toast('导入失败：${TvboxService.readableError(e)}');
     } finally {
       if (mounted) setState(() => _importingTvbox = false);
     }

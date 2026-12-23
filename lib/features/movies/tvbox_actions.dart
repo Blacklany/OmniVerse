@@ -76,7 +76,14 @@ Future<int> importTvboxLivesToIptv({
   return total;
 }
 
-String tvboxImportSummary(TvboxConfig config) =>
-    '已导入：${config.sites.length} 个站点（采集站 ${config.supportedSites}，'
-    '爬虫站 iOS 不支持 ${config.sites.length - config.supportedSites}），'
-    '解析 ${config.parses.length}，直播 ${config.lives.length}';
+String tvboxImportSummary(TvboxConfig config) {
+  final base = '已导入：${config.sites.length} 个站点（采集站 ${config.supportedSites}，'
+      '爬虫站 iOS 不支持 ${config.sites.length - config.supportedSites}），'
+      '解析 ${config.parses.length}，直播 ${config.lives.length}'
+      '${config.skippedEntries > 0 ? '，跳过坏条目 ${config.skippedEntries} 个' : ''}';
+  if (config.supportedSites == 0) {
+    return '$base。这份配置没有采集站，都是爬虫站，iOS 暂不支持 JS/JAR 站点；'
+        '请换一份含采集站（type 0/1/4）的配置，或等 JS 引擎下一期';
+  }
+  return base;
+}

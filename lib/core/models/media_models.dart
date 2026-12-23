@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../url_normalize.dart';
+
 enum AppSection { movies, music, novels, iptv, hub }
 
 enum MusicUiStyle {
@@ -1568,10 +1570,10 @@ class TvboxSite {
         key: '${j['key'] ?? ''}',
         name: '${j['name'] ?? j['key'] ?? ''}',
         type: int.tryParse('${j['type'] ?? 0}') ?? 0,
-        api: '${j['api'] ?? ''}',
+        api: normalizeUrl('${j['api'] ?? ''}'),
         searchable: '${j['searchable'] ?? 1}' != '0',
         quickSearch: '${j['quickSearch'] ?? 0}' == '1',
-        playUrl: '${j['playUrl'] ?? j['playurl'] ?? ''}',
+        playUrl: normalizeUrl('${j['playUrl'] ?? j['playurl'] ?? ''}'),
         ext: j['ext'] is String
             ? j['ext'] as String
             : (j['ext'] == null ? '' : jsonEncode(j['ext'])),
@@ -1588,7 +1590,7 @@ class TvboxParse {
   factory TvboxParse.fromJson(Map<String, dynamic> j) => TvboxParse(
         name: '${j['name'] ?? ''}',
         type: int.tryParse('${j['type'] ?? 0}') ?? 0,
-        url: '${j['url'] ?? ''}',
+        url: normalizeUrl('${j['url'] ?? ''}'),
       );
 }
 
@@ -1600,7 +1602,7 @@ class TvboxLive {
   Map<String, dynamic> toJson() => {'name': name, 'url': url, 'type': type};
   factory TvboxLive.fromJson(Map<String, dynamic> j) => TvboxLive(
         name: '${j['name'] ?? ''}',
-        url: '${j['url'] ?? ''}',
+        url: normalizeUrl('${j['url'] ?? ''}'),
         type: int.tryParse('${j['type'] ?? 0}') ?? 0,
       );
 }
@@ -1614,6 +1616,7 @@ class TvboxConfig {
     this.parses = const [],
     this.lives = const [],
     this.flags = const [],
+    this.skippedEntries = 0,
   });
   final String id;
   final String name;
@@ -1622,6 +1625,10 @@ class TvboxConfig {
   final List<TvboxParse> parses;
   final List<TvboxLive> lives;
   final List<String> flags;
+
+  /// Entries skipped during import because they were malformed;
+  /// one bad site must not abort the whole config.
+  final int skippedEntries;
 
   int get supportedSites => sites.where((s) => s.supported).length;
 
@@ -1633,11 +1640,12 @@ class TvboxConfig {
         'parses': parses.map((e) => e.toJson()).toList(),
         'lives': lives.map((e) => e.toJson()).toList(),
         'flags': flags,
+        'skippedEntries': skippedEntries,
       };
   factory TvboxConfig.fromJson(Map<String, dynamic> j) => TvboxConfig(
         id: '${j['id'] ?? ''}',
         name: '${j['name'] ?? 'TVBox 配置'}',
-        url: '${j['url'] ?? ''}',
+        url: normalizeUrl('${j['url'] ?? ''}'),
         sites: ((j['sites'] as List?) ?? const [])
             .whereType<Map>()
             .map((e) => TvboxSite.fromJson(Map<String, dynamic>.from(e)))
@@ -1651,6 +1659,7 @@ class TvboxConfig {
             .map((e) => TvboxLive.fromJson(Map<String, dynamic>.from(e)))
             .toList(),
         flags: ((j['flags'] as List?) ?? const []).map((e) => '$e').toList(),
+        skippedEntries: (j['skippedEntries'] as num?)?.toInt() ?? 0,
       );
 }
 
