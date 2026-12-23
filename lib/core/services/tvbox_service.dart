@@ -98,7 +98,7 @@ class TvboxService {
     // Trailing commas before } or ].
     return out
         .toString()
-        .replaceAll(RegExp(r',(\s*[}\]])'), r'$1')
+        .replaceAllMapped(RegExp(r',(\s*[}\]])'), (m) => m.group(1)!)
         .trim();
   }
 
