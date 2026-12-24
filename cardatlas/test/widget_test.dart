@@ -52,7 +52,7 @@ void main() {
     expect(byName('DITO')['regions'], ['PH']);
     expect(byName('UniPin')['regions'], ['US']); // 菲站卖美区卡
     expect(byName('Pick n Pay')['regions'], ['ZA']);
-    expect(channels.firstWhere((c) => c['name'] == 'Eneba')['regions'], ['GLOBAL']);
+    expect(channels.firstWhere((c) => c['name'] == 'Eneba')['regions'], containsAll(['GLOBAL', 'CN']));
     // Gamivo/Difmark 中区卡复核未见页面证据,不得挂 CN
     expect((byName('Gamivo')['regions'] as List).contains('CN'), isFalse);
     expect((byName('Difmark')['regions'] as List).contains('CN'), isFalse);
@@ -81,6 +81,19 @@ void main() {
               reason: '${c['name']} $region denom "$denom" currency mismatch');
         }
       });
+    }
+  });
+
+  test('urls clean: no referral params, no article/review domains', () {
+    const banned = ['trustpilot', 'uptogo', 'baliman', 'canaltech', 'liezhe',
+      'aisubdeal', 'freepoints', 'boxdepandora'];
+    for (final c in channels) {
+      final url = (c['url'] as String?) ?? '';
+      for (final b in banned) {
+        expect(url.contains(b), isFalse, reason: '${c['name']} url $url');
+      }
+      expect(RegExp(r'[?&/](ref=|utm_|aff|invite|partner=|tag=)').hasMatch(url),
+          isFalse, reason: '${c['name']} referral param in $url');
     }
   });
 

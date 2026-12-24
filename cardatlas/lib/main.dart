@@ -64,6 +64,7 @@ class Store {
   static Set<String> favs = {};
   static List<String> recent = [];
   static List<CustomSite> customSites = [];
+  static Set<String> hidden = {};
   static Region? region(String code) {
     for (final r in regions) { if (r.code == code) return r; }
     return null;
@@ -127,11 +128,16 @@ class Store {
     final p = await SharedPreferences.getInstance();
     favs = (p.getStringList('favs') ?? []).toSet();
     recent = p.getStringList('recent') ?? [];
+    hidden = (p.getStringList('hidden_channels') ?? []).toSet();
     try {
       customSites = ((jsonDecode(p.getString('custom_sites') ?? '[]')) as List)
           .map((e) => CustomSite.fromJson(e as Map)).toList();
     } catch (_) { customSites = []; }
   }
+  static Future<void> saveHidden() async =>
+      (await SharedPreferences.getInstance()).setStringList('hidden_channels', hidden.toList());
+  static List<Channel> get visibleChannels =>
+      channels.where((c) => !hidden.contains(c.id)).toList();
   static Future<void> saveCustom() async =>
       (await SharedPreferences.getInstance()).setString(
           'custom_sites', jsonEncode(customSites.map((e) => e.toJson()).toList()));
@@ -191,7 +197,7 @@ class _HomeState extends State<Home> {
   List<Channel> search() {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) return [];
-    return Store.channels.where((c) =>
+    return Store.visibleChannels.where((c) =>
         c.name.toLowerCase().contains(q) ||
         c.payment.toLowerCase().contains(q) ||
         c.regions.any((r) => (Store.region(r)?.name ?? '').contains(query.trim()))).toList();
@@ -277,7 +283,7 @@ class _HomeState extends State<Home> {
           itemCount: Store.regions.length,
           itemBuilder: (_, i) {
             final r = Store.regions[i];
-            final n = Store.channels.where((c) => c.isSeller && c.regions.contains(r.code)).length;
+            final n = Store.visibleChannels.where((c) => c.isSeller && c.regions.contains(r.code)).length;
             return InkWell(
               borderRadius: BorderRadius.circular(14),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RegionPage(r))).then((_) => setState(() {})),
@@ -294,7 +300,7 @@ class _HomeState extends State<Home> {
           },
         ),
       const Padding(padding: EdgeInsets.fromLTRB(16, 16, 16, 4), child: Text('比价导流（不卖卡，仅比价参考）', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.blueGrey))),
-      ...Store.channels.where((c) => c.kind == 'comparison').map((c) => ChannelTile(c, onChanged: () => setState(() {}))),
+      ...Store.visibleChannels.where((c) => c.kind == 'comparison').map((c) => ChannelTile(c, onChanged: () => setState(() {}))),
       Padding(padding: const EdgeInsets.all(12), child: Text('数据更新日期：${Store.date}（${Store.dataSource}）· 共 ${Store.channels.length} 个渠道 · 价格库存随时变，以站内结算页为准', style: const TextStyle(fontSize: 12, color: Colors.grey))),
     ]);
   }
@@ -377,6 +383,20 @@ class _HomeState extends State<Home> {
         const SizedBox(height: 12),
         const Text(kBlackCard),
         const SizedBox(height: 16),
+        if (Store.hidden.isNotEmpty) ...[
+          Text('已隐藏 ${Store.hidden.length} 个渠道', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.restore, size: 18),
+            label: const Text('恢复全部隐藏渠道'),
+            onPressed: () async {
+              Store.hidden = {};
+              await Store.saveHidden();
+              setState(() {});
+            },
+          ),
+          const SizedBox(height: 16),
+        ],
         const Text('分级说明', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         const Text('A 档：官方/授权零售，原价。\nB 档：老牌转售，溢价，小额谨慎。\n待核实：有疑点或投诉，默认折叠，不推荐直接下单。\n\n分级仅为信息整理，不构成推荐。'),
@@ -385,6 +405,56 @@ class _HomeState extends State<Home> {
         const SizedBox(height: 8),
         const Text('1. 卡区与 Apple 账户区一致（欧元各国不互通）\n2. 分清统一卡 / App Store 卡 / 硬件卡\n3. 先小额试单，到码立刻兑换\n4. 保留订单邮件与支付截图\n5. 码不要发给任何自称客服的人'),
       ]);
+}
+
+Future<void> hideChannel(BuildContext context, Channel c, VoidCallback onChanged) async {
+  Store.hidden.add(c.id);
+  await Store.saveHidden();
+  onChanged();
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('已隐藏「${c.name}」，可在关于页恢复全部'),
+      action: SnackBarAction(
+        label: '撤销',
+        onPressed: () async {
+          Store.hidden.remove(c.id);
+          await Store.saveHidden();
+          onChanged();
+        },
+      ),
+    ));
+  }
+}
+
+void showReportError(BuildContext context, Channel c) {
+  final text = '【CardAtlas 渠道信息错误报告】\n'
+      '渠道：${c.name}\n'
+      '地区：${c.regions.join(', ')}\n'
+      '网址：${c.url}\n'
+      '数据日期：${Store.date}（${Store.dataSource}）\n'
+      '问题描述：（请填写，如链接打不开/地区不对/面额错误）';
+  showDialog(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('报告错误'),
+      content: SelectableText(text),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('关闭')),
+        FilledButton.icon(
+          icon: const Icon(Icons.copy, size: 18),
+          label: const Text('复制报告文本'),
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: text));
+            if (ctx.mounted) {
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('已复制，可粘贴分享给维护者')));
+            }
+          },
+        ),
+      ],
+    ),
+  );
 }
 
 class ChannelTile extends StatelessWidget {
@@ -426,6 +496,30 @@ class ChannelTile extends StatelessWidget {
           },
           ),
         ]),
+        onLongPress: () => showModalBottomSheet(
+          context: context,
+          builder: (ctx) => SafeArea(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              ListTile(
+                leading: const Icon(Icons.visibility_off),
+                title: const Text('隐藏此渠道'),
+                subtitle: const Text('本地隐藏，可在关于页恢复全部'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  hideChannel(context, c, onChanged);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.report_outlined),
+                title: const Text('报告错误'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  showReportError(context, c);
+                },
+              ),
+            ]),
+          ),
+        ),
         onTap: () async {
           await Store.pushRecent(c.id);
           if (context.mounted) {
@@ -447,7 +541,7 @@ class RegionPage extends StatefulWidget {
 class _RegionPageState extends State<RegionPage> {
   @override
   Widget build(BuildContext context) {
-    final list = Store.channels.where((c) => c.regions.contains(widget.region.code)).toList();
+    final list = Store.visibleChannels.where((c) => c.regions.contains(widget.region.code)).toList();
     final sellers = list.where((c) => c.isSeller).toList();
     final warnings = list.where((c) => !c.isSeller).toList();
     List<Channel> byTier(String t) => sellers.where((c) => c.tier == t).toList();
@@ -554,6 +648,27 @@ class _DetailPageState extends State<DetailPage> {
           icon: const Icon(Icons.open_in_browser),
           label: Text(c.url.isEmpty ? '无直达链接（线下/App 内）' : '前往该渠道（外开浏览器）'),
         ),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.report_outlined, size: 18),
+              label: const Text('报告错误'),
+              onPressed: () => showReportError(context, c),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.visibility_off, size: 18),
+              label: const Text('隐藏此渠道'),
+              onPressed: () async {
+                await hideChannel(context, c, () {});
+                if (context.mounted) Navigator.pop(context);
+              },
+            ),
+          ),
+        ]),
         const SizedBox(height: 12),
         const Text(kDisclaimer, style: TextStyle(fontSize: 12, color: Colors.grey)),
       ]),
