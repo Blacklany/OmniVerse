@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 const kDisclaimer = '本应用仅收集整理公开的礼品卡销售渠道信息供参考，不销售、不代购、不推荐任何商家，不对交易结果负责。购买前请自行核实商家资质与卡种，谨防黑卡与诈骗，低价离谱的渠道请勿购买。';
 const kBlackCard = '⚠️ 黑卡警告：正规渠道基本原价或溢价，长期 7 折以下极大概率是盗刷黑卡，拒付后 Apple 可封兑换账号。';
@@ -154,6 +155,22 @@ class Store {
 
 void main() => runApp(const App());
 
+/// 内置旗帜 SVG（flag-icons, MIT），离线可用，不依赖旗帜 emoji 字体。
+class FlagIcon extends StatelessWidget {
+  final String code;
+  final double width;
+  const FlagIcon(this.code, {super.key, this.width = 44});
+  @override
+  Widget build(BuildContext context) {
+    final file = code.toLowerCase();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: SvgPicture.asset('assets/flags/$file.svg',
+          width: width, height: width * 0.75, fit: BoxFit.cover),
+    );
+  }
+}
+
 class App extends StatelessWidget {
   const App({super.key});
   @override
@@ -290,7 +307,7 @@ class _HomeState extends State<Home> {
               child: Container(
                 decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(14)),
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text(r.flag, style: const TextStyle(fontSize: 34)),
+                  FlagIcon(r.code, width: 52),
                   const SizedBox(height: 6),
                   Text(r.name, style: const TextStyle(fontWeight: FontWeight.bold)),
                   Text('$n 个渠道', style: const TextStyle(fontSize: 12, color: Colors.grey)),
@@ -315,7 +332,7 @@ class _HomeState extends State<Home> {
         ...Store.deals.map((d) => Card(
               margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               child: ListTile(
-                leading: Text(Store.region(d.region)?.flag ?? '🌍', style: const TextStyle(fontSize: 28)),
+                leading: FlagIcon(d.region, width: 40),
                 title: Text(d.title, style: const TextStyle(fontWeight: FontWeight.bold)),
                 subtitle: Text('${d.desc}\n${d.note}'),
                 isThreeLine: true,
@@ -546,7 +563,7 @@ class _RegionPageState extends State<RegionPage> {
     final warnings = list.where((c) => !c.isSeller).toList();
     List<Channel> byTier(String t) => sellers.where((c) => c.tier == t).toList();
     return Scaffold(
-      appBar: AppBar(title: Text('${widget.region.flag} ${widget.region.name}')),
+      appBar: AppBar(title: Row(mainAxisSize: MainAxisSize.min, children: [FlagIcon(widget.region.code, width: 34), const SizedBox(width: 10), Text(widget.region.name)])),
       body: ListView(children: [
         Container(
           margin: const EdgeInsets.all(12),
@@ -632,7 +649,7 @@ class _DetailPageState extends State<DetailPage> {
         const SizedBox(height: 8),
         Wrap(spacing: 8, children: [
           Chip(label: Text(kindLabel(c)), backgroundColor: kindColor(c).withValues(alpha: 0.2)),
-          ...c.regions.map((r) => Chip(label: Text('${Store.region(r)?.flag ?? ''} ${Store.region(r)?.name ?? r}'))),
+          ...c.regions.map((r) => Chip(avatar: FlagIcon(r, width: 22), label: Text(Store.region(r)?.name ?? r))),
         ]),
         const SizedBox(height: 12),
         row('网址', c.url),
@@ -696,7 +713,7 @@ class CustomSiteTile extends StatelessWidget {
           ),
         ]),
         subtitle: Text([
-          '${r?.flag ?? ''} ${r?.name ?? site.region}',
+          '${r?.name ?? site.region}',
           if (site.url.isNotEmpty) site.url,
           if (site.note.isNotEmpty) site.note,
         ].join('\n'), maxLines: 3, overflow: TextOverflow.ellipsis),
@@ -740,7 +757,7 @@ void showCustomSiteEditor(BuildContext context, CustomSite? existing, VoidCallba
               initialValue: region,
               decoration: const InputDecoration(labelText: '地区'),
               items: Store.regions
-                  .map((r) => DropdownMenuItem(value: r.code, child: Text('${r.flag} ${r.name}')))
+                  .map((r) => DropdownMenuItem(value: r.code, child: Row(children: [FlagIcon(r.code, width: 26), const SizedBox(width: 8), Text(r.name)])))
                   .toList(),
               onChanged: (v) => setLocal(() => region = v ?? 'US'),
             ),
