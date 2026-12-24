@@ -42,9 +42,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
   group('v1.1.2 version', () {
-    test('app version is 1.1.2+17', () {
-      expect(AppState.appVersion, '1.1.2');
-      expect(AppState.appBuildNumber, 17);
+    test('app version is 1.1.3+18', () {
+      expect(AppState.appVersion, '1.1.3');
+      expect(AppState.appBuildNumber, 18);
     });
   });
 
