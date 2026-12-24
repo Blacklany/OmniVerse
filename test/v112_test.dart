@@ -35,6 +35,19 @@ void main() {
       expect(miniPlayerVisible(state), isFalse);
     });
 
+    test('tts rate multiplier maps and clamps to iOS ceiling', () {
+      final state = AppState();
+      expect(state.ttsRateMultiplier, 1.0);
+      state.setTtsRateMultiplier(1.5);
+      expect(state.ttsRateMultiplier, 1.5);
+      expect(state.ttsConfig.rate, closeTo(0.78, 0.001));
+      state.setTtsRateMultiplier(3.0);
+      expect(state.ttsRateMultiplier, 1.9);
+      expect(state.ttsConfig.rate, lessThanOrEqualTo(1.0));
+      state.setTtsRateMultiplier(0.1);
+      expect(state.ttsRateMultiplier, 0.5);
+    });
+
     test('stopAudiobook alone keeps the paused bar (pause semantics)',
         () async {
       final state = AppState();

@@ -237,6 +237,84 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     });
   }
 
+  /// Speech-rate picker (v1.1.2): slider 0.5x-1.9x in 0.1 steps plus
+  /// quick chips, replacing tap-to-cycle. 1.9x is the iOS AVSpeech
+  /// ceiling (rate 1.0); the choice persists via AppState.
+  void _showTtsRateSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final m = widget.state.ttsRateMultiplier;
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Text(
+                        '听书语速',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        '${m.toStringAsFixed(1)}x',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFFF59E0B),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Slider(
+                    value: m.clamp(0.5, 1.9),
+                    min: 0.5,
+                    max: 1.9,
+                    divisions: 14,
+                    label: '${m.toStringAsFixed(1)}x',
+                    activeColor: const Color(0xFFF59E0B),
+                    onChanged: (v) {
+                      widget.state.setTtsRateMultiplier(v);
+                      setSheetState(() {});
+                      setState(() {});
+                    },
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      for (final chip in [0.8, 1.0, 1.25, 1.5, 1.9])
+                        ChoiceChip(
+                          label: Text('${chip}x'),
+                          selected: (m - chip).abs() < 0.051,
+                          onSelected: (_) {
+                            widget.state.setTtsRateMultiplier(chip);
+                            setSheetState(() {});
+                            setState(() {});
+                          },
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    '新语速从下一段开始生效；最高 1.9x 是 iOS 系统语音的上限。',
+                    style: TextStyle(fontSize: 11.5, color: Colors.grey),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   void _showTocDrawer() {
     var descending = widget.state.tocDescending;
     showModalBottomSheet<void>(
@@ -738,25 +816,12 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                           children: [
                             TextButton(
-                              onPressed: () {
-                                const rates = [0.4, 0.52, 0.65, 0.8];
-                                const labels = ['0.8x', '1.0x', '1.25x', '1.5x'];
-                                final idx = rates.indexOf(widget.state.ttsConfig.rate);
-                                final nextIdx = (idx + 1) % rates.length;
-                                widget.state.updateTtsConfig(
-                                  widget.state.ttsConfig.copyWith(
-                                    rate: rates[nextIdx],
-                                  ),
-                                );
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('听书语速已切换为 ${labels[nextIdx]}'),
-                                  ),
-                                );
-                              },
-                              child: const Text(
-                                '语速',
-                                style: TextStyle(color: Color(0xFFF59E0B)),
+                              onPressed: () => _showTtsRateSheet(context),
+                              child: Text(
+                                '语速 ${widget.state.ttsRateMultiplier.toStringAsFixed(1)}x',
+                                style: const TextStyle(
+                                  color: Color(0xFFF59E0B),
+                                ),
                               ),
                             ),
                             IconButton(

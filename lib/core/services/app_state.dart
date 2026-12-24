@@ -1079,6 +1079,10 @@ class AppState extends ChangeNotifier {
         themeMode = AppThemeMode.light;
       }
       videoSpeed = (prefs.getDouble('video_speed') ?? 1.0).clamp(0.5, 3.0);
+      final savedTtsRate = prefs.getDouble('tts_rate');
+      if (savedTtsRate != null) {
+        ttsConfig = ttsConfig.copyWith(rate: savedTtsRate.clamp(0.2, 1.0));
+      }
       try {
         final rawSkip = jsonDecode(prefs.getString('skip_prefs') ?? '{}');
         if (rawSkip is Map) {
@@ -2791,7 +2795,22 @@ class AppState extends ChangeNotifier {
   void updateTtsConfig(TtsConfig config) {
     ttsConfig = config;
     ttsService.applyConfig(config);
+    // Persist the speech rate (v1.1.2: previously reset every launch).
+    SharedPreferences.getInstance()
+        .then((prefs) => prefs.setDouble('tts_rate', config.rate))
+        .catchError((_) => false);
     notifyListeners();
+  }
+
+  /// Speech-rate multiplier shown in UI. flutter_tts rate 0.52 = 1.0x
+  /// (the historical default); iOS AVSpeech rate caps at 1.0, so the
+  /// honest ceiling is ~1.9x.
+  double get ttsRateMultiplier =>
+      ((ttsConfig.rate / 0.52) * 10).round() / 10;
+
+  void setTtsRateMultiplier(double multiplier) {
+    final m = multiplier.clamp(0.5, 1.9);
+    updateTtsConfig(ttsConfig.copyWith(rate: (m * 0.52).clamp(0.2, 1.0)));
   }
 
   Future<void> startAudiobook(
