@@ -228,6 +228,9 @@ class BackupData {
     this.musicUiStyle,
     this.musicQuality,
     this.isLightTheme,
+    this.themeMode,
+    this.videoSpeed,
+    this.skipPrefs,
     this.p2pCacheLimitMb,
     this.readerThemeIndex,
     this.readerFontSize,
@@ -262,6 +265,11 @@ class BackupData {
   final MusicUiStyle? musicUiStyle;
   final MusicQuality? musicQuality;
   final bool? isLightTheme;
+  final AppThemeMode? themeMode;
+  final double? videoSpeed;
+
+  /// Per-series skip intro/outro seconds: key -> [intro, outro].
+  final Map<String, List<int>>? skipPrefs;
   final int? p2pCacheLimitMb;
   final int? readerThemeIndex;
   final double? readerFontSize;
@@ -516,6 +524,38 @@ BackupData _parseBackupRaw(String raw) {
     lightTheme = map['isLightTheme'] as bool;
     settingsCount++;
   }
+  AppThemeMode? themeMode;
+  final tmRaw = map['themeMode']?.toString();
+  if (tmRaw != null && AppThemeMode.values.any((e) => e.name == tmRaw)) {
+    themeMode = AppThemeMode.fromId(tmRaw);
+    settingsCount++;
+  }
+  double? videoSpeed;
+  final vsRaw = (map['videoSpeed'] as num?)?.toDouble();
+  if (vsRaw != null && vsRaw >= 0.5 && vsRaw <= 3.0) {
+    videoSpeed = vsRaw;
+    settingsCount++;
+  }
+  Map<String, List<int>>? skipPrefs;
+  if (map['skipPrefs'] is Map) {
+    final parsed = <String, List<int>>{};
+    (map['skipPrefs'] as Map).forEach((k, v) {
+      if (v is List && v.length >= 2) {
+        final intro = (v[0] as num?)?.toInt() ?? 0;
+        final outro = (v[1] as num?)?.toInt() ?? 0;
+        if (intro > 0 || outro > 0) {
+          parsed[k.toString()] = [
+            intro.clamp(0, 600),
+            outro.clamp(0, 600),
+          ];
+        }
+      }
+    });
+    if (parsed.isNotEmpty) {
+      skipPrefs = parsed;
+      settingsCount++;
+    }
+  }
   int? p2pCacheMb;
   final p2pRaw = (map['p2pCacheLimitMb'] as num?)?.toInt();
   if (p2pRaw != null && [500, 1024, 2048].contains(p2pRaw)) {
@@ -613,6 +653,9 @@ BackupData _parseBackupRaw(String raw) {
     musicUiStyle: uiStyle,
     musicQuality: quality,
     isLightTheme: lightTheme,
+    themeMode: themeMode,
+    videoSpeed: videoSpeed,
+    skipPrefs: skipPrefs,
     p2pCacheLimitMb: p2pCacheMb,
     readerThemeIndex: readerThemeIndex,
     readerFontSize: readerFontSize,
@@ -630,8 +673,8 @@ BackupData _parseBackupRaw(String raw) {
 }
 
 class AppState extends ChangeNotifier {
-  static const String appVersion = '1.1.0';
-  static const int appBuildNumber = 15;
+  static const String appVersion = '1.1.1';
+  static const int appBuildNumber = 16;
 
   AppState({
     BuiltinMusicService? musicService,
@@ -762,7 +805,18 @@ class AppState extends ChangeNotifier {
 
   // Navigation & global theme
   AppSection currentSection = AppSection.movies;
-  bool isLightTheme = false;
+
+  /// Appearance preference (v1.1.1): system / light / dark. The
+  /// effective brightness is [isLightTheme]; main.dart feeds the
+  /// system brightness in via [setSystemBrightness].
+  AppThemeMode themeMode = AppThemeMode.dark;
+  bool _systemIsLight = false;
+
+  bool get isLightTheme => switch (themeMode) {
+    AppThemeMode.system => _systemIsLight,
+    AppThemeMode.light => true,
+    AppThemeMode.dark => false,
+  };
   MusicUiStyle musicUiStyle = MusicUiStyle.appleMusic;
   ReaderThemeMode readerTheme = ReaderThemeMode.dark;
   double readerFontSize = 18.0;
@@ -773,6 +827,47 @@ class AppState extends ChangeNotifier {
   /// IPTV channel layout: false = vertical single-column list (default),
   /// true = two-column grid. Persisted user preference.
   bool iptvGridView = false;
+
+  /// Remembered video playback speed (倍速记忆), shared by the
+  /// direct-stream player across sessions.
+  double videoSpeed = 1.0;
+
+  /// Per-series skip intro/outro seconds, keyed by series id/name:
+  /// key -> [introSeconds, outroSeconds]. 0 = not set.
+  final Map<String, List<int>> skipPrefs = {};
+
+  ({int intro, int outro}) skipPrefFor(String? seriesKey) {
+    if (seriesKey == null || seriesKey.isEmpty) {
+      return (intro: 0, outro: 0);
+    }
+    final v = skipPrefs[seriesKey];
+    if (v == null || v.length < 2) return (intro: 0, outro: 0);
+    return (intro: v[0], outro: v[1]);
+  }
+
+  void setSkipPref(String seriesKey, {int? intro, int? outro}) {
+    if (seriesKey.isEmpty) return;
+    final cur = skipPrefFor(seriesKey);
+    final next = [
+      (intro ?? cur.intro).clamp(0, 600),
+      (outro ?? cur.outro).clamp(0, 600),
+    ];
+    if (next[0] == 0 && next[1] == 0) {
+      skipPrefs.remove(seriesKey);
+    } else {
+      skipPrefs[seriesKey] = next;
+    }
+    _persist(only: {'skip_prefs'});
+    notifyListeners();
+  }
+
+  void setVideoSpeed(double speed) {
+    final v = speed.clamp(0.5, 3.0);
+    if (videoSpeed == v) return;
+    videoSpeed = v;
+    _persist(only: {'video_speed'});
+    notifyListeners();
+  }
 
   /// Lyric font scale in the player (1.0 = default 17/22pt).
   double lyricFontScale = 1.0;
@@ -976,7 +1071,27 @@ class AppState extends ChangeNotifier {
   Future<void> hydrate() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      isLightTheme = prefs.getBool('app_theme_light') ?? false;
+      final savedThemeMode = prefs.getString('app_theme_mode');
+      if (savedThemeMode != null) {
+        themeMode = AppThemeMode.fromId(savedThemeMode);
+      } else if (prefs.getBool('app_theme_light') ?? false) {
+        // Pre-v1.1.1 installs only had the light/dark switch.
+        themeMode = AppThemeMode.light;
+      }
+      videoSpeed = (prefs.getDouble('video_speed') ?? 1.0).clamp(0.5, 3.0);
+      try {
+        final rawSkip = jsonDecode(prefs.getString('skip_prefs') ?? '{}');
+        if (rawSkip is Map) {
+          rawSkip.forEach((k, v) {
+            if (v is List && v.length >= 2) {
+              skipPrefs[k.toString()] = [
+                ((v[0] as num?)?.toInt() ?? 0).clamp(0, 600),
+                ((v[1] as num?)?.toInt() ?? 0).clamp(0, 600),
+              ];
+            }
+          });
+        }
+      } catch (_) {}
       final cacheMb = prefs.getInt('p2p_cache_limit_mb') ?? 500;
       p2pCacheLimitMb = [500, 1024, 2048].contains(cacheMb) ? cacheMb : 500;
       traktClientId = prefs.getString('trakt_client_id') ?? '';
@@ -1138,6 +1253,9 @@ class AppState extends ChangeNotifier {
         jsonEncode(list.map(f).toList());
     return {
       if (want('app_theme_light')) 'app_theme_light': isLightTheme,
+      if (want('app_theme_mode')) 'app_theme_mode': themeMode.name,
+      if (want('video_speed')) 'video_speed': videoSpeed,
+      if (want('skip_prefs')) 'skip_prefs': jsonEncode(skipPrefs),
       if (want('p2p_cache_limit_mb'))
         'p2p_cache_limit_mb': p2pCacheLimitMb,
       if (want('trakt_client_id')) 'trakt_client_id': traktClientId,
@@ -1260,11 +1378,23 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setLightTheme(bool light) {
-    if (isLightTheme == light) return;
-    isLightTheme = light;
-    _persist(only: {'app_theme_light'});
+  void setThemeMode(AppThemeMode mode) {
+    if (themeMode == mode) return;
+    themeMode = mode;
+    _persist(only: {'app_theme_mode', 'app_theme_light'});
     notifyListeners();
+  }
+
+  /// Legacy light/dark switch: pins the mode explicitly.
+  void setLightTheme(bool light) =>
+      setThemeMode(light ? AppThemeMode.light : AppThemeMode.dark);
+
+  /// Fed by main.dart from the platform brightness; only matters
+  /// when [themeMode] is system.
+  void setSystemBrightness(bool isLight) {
+    if (_systemIsLight == isLight) return;
+    _systemIsLight = isLight;
+    if (themeMode == AppThemeMode.system) notifyListeners();
   }
 
   void setMusicUiStyle(MusicUiStyle style) {
@@ -2571,6 +2701,7 @@ class AppState extends ChangeNotifier {
       books[i] = book.copyWith(
         isFavorite: true,
         currentChapterIndex: books[i].currentChapterIndex,
+        shelfGroup: books[i].shelfGroup,
       );
     }
     _persist();
@@ -2600,6 +2731,33 @@ class AppState extends ChangeNotifier {
       _persist();
       notifyListeners();
     }
+  }
+
+  /// Shelf groups present on the shelf, 未分组 last.
+  List<String> get shelfGroups {
+    final groups = <String>{};
+    for (final b in books) {
+      groups.add(b.shelfGroup);
+    }
+    final sorted = groups.toList()..sort();
+    sorted.remove(BookItem.defaultShelfGroup);
+    if (groups.contains(BookItem.defaultShelfGroup)) {
+      sorted.add(BookItem.defaultShelfGroup);
+    }
+    return sorted;
+  }
+
+  void setBookShelfGroup(String bookId, String group) {
+    final g = group.trim().isEmpty ? BookItem.defaultShelfGroup : group.trim();
+    var changed = false;
+    books = books.map((b) {
+      if (b.id != bookId || b.shelfGroup == g) return b;
+      changed = true;
+      return b.copyWith(shelfGroup: g);
+    }).toList();
+    if (!changed) return;
+    _persist(only: {'books'});
+    notifyListeners();
   }
 
   void updateBookProgress(String bookId, int chapterIndex) {
@@ -2875,6 +3033,9 @@ class AppState extends ChangeNotifier {
       'musicUiStyle': musicUiStyle.id,
       'musicQuality': musicQuality.id,
       'isLightTheme': isLightTheme,
+      'themeMode': themeMode.name,
+      'videoSpeed': videoSpeed,
+      'skipPrefs': skipPrefs,
       'p2pCacheLimitMb': p2pCacheLimitMb,
       'reader': {
         'theme': readerTheme.index,
@@ -2998,7 +3159,17 @@ class AppState extends ChangeNotifier {
     }
     if (data.musicUiStyle != null) musicUiStyle = data.musicUiStyle!;
     if (data.musicQuality != null) musicQuality = data.musicQuality!;
-    if (data.isLightTheme != null) isLightTheme = data.isLightTheme!;
+    if (data.themeMode != null) {
+      themeMode = data.themeMode!;
+    } else if (data.isLightTheme != null) {
+      themeMode = data.isLightTheme! ? AppThemeMode.light : AppThemeMode.dark;
+    }
+    if (data.videoSpeed != null) videoSpeed = data.videoSpeed!;
+    if (data.skipPrefs != null) {
+      skipPrefs
+        ..clear()
+        ..addAll(data.skipPrefs!);
+    }
     if (data.p2pCacheLimitMb != null) {
       p2pCacheLimitMb = data.p2pCacheLimitMb!;
     }

@@ -4,6 +4,21 @@ import '../url_normalize.dart';
 
 enum AppSection { movies, music, novels, iptv, hub }
 
+/// Global appearance preference: follow the system, or pin light/dark.
+enum AppThemeMode {
+  system('跟随系统'),
+  light('浅色'),
+  dark('深色');
+
+  const AppThemeMode(this.label);
+  final String label;
+
+  static AppThemeMode fromId(String? id) => AppThemeMode.values.firstWhere(
+    (e) => e.name == id,
+    orElse: () => AppThemeMode.dark,
+  );
+}
+
 enum MusicUiStyle {
   spotify('Spotify', '经典绿黑 · 效率歌单', 'spotify'),
   appleMusic('Apple Music', '流光毛玻璃 · 沉浸歌词', 'apple_music'),
@@ -25,7 +40,11 @@ enum ReaderThemeMode {
   sepia('暖羊皮', 0xFFF2E6D0, 0xFF3E2F1E, 0xFFE2D2B5),
   forest('护眼绿', 0xFFDCE8DC, 0xFF1D3021, 0xFFC8DAC9),
   dark('柔暗灰', 0xFF1D1D20, 0xFFD8D8DC, 0xFF2B2B30),
-  midnight('极夜黑', 0xFF050507, 0xFFAEB4BE, 0xFF141418);
+  midnight('极夜黑', 0xFF050507, 0xFFAEB4BE, 0xFF141418),
+  // Appended in v1.1.1 (index-persisted, so never reorder above).
+  mistBlue('晨雾蓝', 0xFFE3EBF2, 0xFF1E2A38, 0xFFD2DEE9),
+  sakura('樱粉', 0xFFF9ECEC, 0xFF3A2226, 0xFFF0DADA),
+  bamboo('竹青', 0xFFE6EFE3, 0xFF22301F, 0xFFD3E2CC);
 
   const ReaderThemeMode(
     this.label,
@@ -1130,7 +1149,10 @@ class BookItem {
     this.bookUrl,
     this.coverUrl,
     this.isFavorite = true,
+    this.shelfGroup = defaultShelfGroup,
   });
+
+  static const String defaultShelfGroup = '未分组';
 
   final String id;
   final String title;
@@ -1149,6 +1171,9 @@ class BookItem {
   final String? coverUrl;
   final bool isFavorite;
 
+  /// User shelf group (书架分组); '未分组' until moved.
+  final String shelfGroup;
+
   double get readProgress =>
       chapters.isEmpty ? 0 : (currentChapterIndex + 1) / chapters.length;
 
@@ -1161,6 +1186,7 @@ class BookItem {
     String? coverUrl,
     String? status,
     String? wordCountLabel,
+    String? shelfGroup,
   }) => BookItem(
     id: id,
     title: title,
@@ -1178,6 +1204,7 @@ class BookItem {
     bookUrl: bookUrl,
     coverUrl: coverUrl ?? this.coverUrl,
     isFavorite: isFavorite ?? this.isFavorite,
+    shelfGroup: shelfGroup ?? this.shelfGroup,
   );
 
   Map<String, dynamic> toJson() => {
@@ -1197,6 +1224,7 @@ class BookItem {
     'bookUrl': bookUrl,
     'coverUrl': coverUrl,
     'isFavorite': isFavorite,
+    'shelfGroup': shelfGroup,
   };
 
   factory BookItem.fromJson(Map<String, dynamic> json) => BookItem(
@@ -1221,6 +1249,9 @@ class BookItem {
     bookUrl: json['bookUrl']?.toString(),
     coverUrl: json['coverUrl']?.toString(),
     isFavorite: json['isFavorite'] as bool? ?? true,
+    shelfGroup: (json['shelfGroup']?.toString().trim().isNotEmpty ?? false)
+        ? json['shelfGroup'].toString().trim()
+        : defaultShelfGroup,
   );
 }
 
@@ -1363,6 +1394,8 @@ class IptvChannel {
     this.referrer,
     this.epg = const [],
     this.sourceId = '',
+    this.catchupSource = '',
+    this.catchupDays = 0,
   });
 
   final String id;
@@ -1383,6 +1416,19 @@ class IptvChannel {
   final List<EpgProgram> epg;
   final String sourceId;
 
+  /// Catchup/timeshift template from the M3U `catchup-source`
+  /// attribute (placeholders {utc}/{start}/{end}/{duration}...), or
+  /// 'xtream' when the Xtream server flags tv_archive for this
+  /// channel. Empty = the source does not support 回看, and the UI
+  /// must not offer it.
+  final String catchupSource;
+
+  /// How many days back catchup reaches (M3U catchup-days /
+  /// Xtream tv_archive_duration); 0 = unknown.
+  final int catchupDays;
+
+  bool get supportsCatchup => catchupSource.isNotEmpty;
+
   EpgProgram? currentProgram(DateTime now) {
     for (final p in epg) {
       if (!now.isBefore(p.start) && now.isBefore(p.end)) return p;
@@ -1402,6 +1448,8 @@ class IptvChannel {
     int? latencyMs,
     List<EpgProgram>? epg,
     String? sourceId,
+    String? catchupSource,
+    int? catchupDays,
   }) => IptvChannel(
     id: id,
     name: name,
@@ -1420,6 +1468,8 @@ class IptvChannel {
     referrer: referrer,
     epg: epg ?? this.epg,
     sourceId: sourceId ?? this.sourceId,
+    catchupSource: catchupSource ?? this.catchupSource,
+    catchupDays: catchupDays ?? this.catchupDays,
   );
 
   Map<String, dynamic> toJson() => {
@@ -1439,6 +1489,8 @@ class IptvChannel {
     'userAgent': userAgent,
     'referrer': referrer,
     'sourceId': sourceId,
+    'catchupSource': catchupSource,
+    'catchupDays': catchupDays,
     'epg': epg
         .map(
           (e) => {
@@ -1468,6 +1520,8 @@ class IptvChannel {
     userAgent: json['userAgent']?.toString(),
     referrer: json['referrer']?.toString(),
     sourceId: json['sourceId']?.toString() ?? '',
+    catchupSource: json['catchupSource']?.toString() ?? '',
+    catchupDays: (json['catchupDays'] as num?)?.toInt() ?? 0,
     epg:
         (json['epg'] as List?)
             ?.whereType<Map<String, dynamic>>()

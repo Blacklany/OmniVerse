@@ -34,6 +34,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
   String? _chartError;
   bool _chartExpanded = false;
   String? _openingChartTitle;
+  String _shelfGroupFilter = '全部';
 
   @override
   void initState() {
@@ -156,6 +157,64 @@ class _NovelsScreenState extends State<NovelsScreen> {
     setState(() {});
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('已删除《${book.title}》')),
+    );
+  }
+
+  Future<void> _moveBookToGroup(BookItem book) async {
+    final groups = widget.state.shelfGroups;
+    final newGroupCtrl = TextEditingController();
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('《${book.title}》移到分组'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final g in groups)
+                  ChoiceChip(
+                    label: Text(g),
+                    selected: book.shelfGroup == g,
+                    onSelected: (_) => Navigator.pop(ctx, g),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: newGroupCtrl,
+              decoration: const InputDecoration(
+                labelText: '新建分组',
+                hintText: '如：玄幻 / 在追 / 已完结',
+                isDense: true,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final g = newGroupCtrl.text.trim();
+              Navigator.pop(ctx, g.isEmpty ? null : g);
+            },
+            child: const Text('移到新分组'),
+          ),
+        ],
+      ),
+    );
+    newGroupCtrl.dispose();
+    if (picked == null || !mounted) return;
+    widget.state.setBookShelfGroup(book.id, picked);
+    setState(() {});
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('《${book.title}》已移到「$picked」')),
     );
   }
 
@@ -786,7 +845,48 @@ class _NovelsScreenState extends State<NovelsScreen> {
                         style: TextStyle(color: AppPalette.textSecondary, height: 1.55),
                       ),
                     ),
-                  ...widget.state.books.map(
+                  if (widget.state.books.isNotEmpty) ...[
+                    SizedBox(
+                      height: 38,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: widget.state.shelfGroups.length + 1,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (_, i) {
+                          final g = i == 0
+                              ? '全部'
+                              : widget.state.shelfGroups[i - 1];
+                          final count = g == '全部'
+                              ? widget.state.books.length
+                              : widget.state.books
+                                    .where((b) => b.shelfGroup == g)
+                                    .length;
+                          return ChoiceChip(
+                            label: Text('$g ($count)'),
+                            selected: _shelfGroupFilter == g,
+                            selectedColor: const Color(0xFFF59E0B),
+                            labelStyle: TextStyle(
+                              color: _shelfGroupFilter == g
+                                  ? Colors.black
+                                  : null,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                            ),
+                            onSelected: (_) =>
+                                setState(() => _shelfGroupFilter = g),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  ...widget.state.books
+                      .where(
+                        (b) =>
+                            _shelfGroupFilter == '全部' ||
+                            b.shelfGroup == _shelfGroupFilter,
+                      )
+                      .map(
                     (book) => GestureDetector(
                       onLongPress: () => _confirmRemoveBook(book),
                       child: Container(
@@ -840,6 +940,17 @@ class _NovelsScreenState extends State<NovelsScreen> {
                                       color: const Color(0xFFF59E0B),
                                     ),
                                     IconButton(
+                                      tooltip: '移到分组（当前：${book.shelfGroup}）',
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () =>
+                                          _moveBookToGroup(book),
+                                      icon: Icon(
+                                        Icons.folder_outlined,
+                                        size: 19,
+                                        color: AppPalette.textSecondary,
+                                      ),
+                                    ),
+                                    IconButton(
                                       tooltip: '从书架删除',
                                       visualDensity: VisualDensity.compact,
                                       onPressed: () =>
@@ -854,7 +965,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '${book.author} · ${book.category} · ${book.wordCountLabel}',
+                                  '${book.author} · ${book.category} · ${book.wordCountLabel} · ${book.shelfGroup}',
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     color: AppPalette.textSecondary,

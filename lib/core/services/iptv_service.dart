@@ -44,6 +44,8 @@ class IptvService {
     String? pendingLogo;
     String? pendingUa;
     String? pendingRef;
+    String pendingCatchup = '';
+    int pendingCatchupDays = 0;
 
     final attrRegex = RegExp(r'([\w-]+)="([^"]*)"');
     final palettePairs = const [
@@ -76,6 +78,20 @@ class IptvService {
             : null;
         pendingUa = attrs['http-user-agent'];
         pendingRef = attrs['http-referrer'];
+        // Catchup/timeshift: only when the source declares it.
+        // catchup-source is a URL template; catchup="default" with
+        // no template means the stream URL itself takes time params
+        // (handled in catchupUrl). tvg-rec is the older spelling.
+        final catchupType = (attrs['catchup'] ?? attrs['catchup-type'] ?? '')
+            .toLowerCase();
+        pendingCatchup = attrs['catchup-source']?.trim() ?? '';
+        if (pendingCatchup.isEmpty &&
+            (catchupType == 'default' || catchupType == 'shift' ||
+                catchupType == 'flussonic' || catchupType == 'append')) {
+          pendingCatchup = catchupType;
+        }
+        pendingCatchupDays =
+            int.tryParse(attrs['catchup-days'] ?? attrs['tvg-rec'] ?? '') ?? 0;
       } else if (line.startsWith('#EXTVLCOPT:http-user-agent=')) {
         pendingUa = line.substring('#EXTVLCOPT:http-user-agent='.length).trim();
       } else if (line.startsWith('#EXTVLCOPT:http-referrer=')) {
@@ -99,6 +115,8 @@ class IptvService {
             accentHex: p.$3,
             userAgent: pendingUa,
             referrer: pendingRef,
+            catchupSource: pendingCatchup,
+            catchupDays: pendingCatchupDays,
           ),
         );
         pendingName = null;
@@ -107,6 +125,8 @@ class IptvService {
         pendingLogo = null;
         pendingUa = null;
         pendingRef = null;
+        pendingCatchup = '';
+        pendingCatchupDays = 0;
       }
     }
     return channels;
@@ -154,6 +174,7 @@ class IptvService {
     return list.whereType<Map>().map((s) {
       final streamId = s['stream_id']?.toString() ?? '';
       final catId = s['category_id']?.toString() ?? '';
+      final archive = s['tv_archive']?.toString() == '1';
       return IptvChannel(
         id: 'xt_$streamId',
         name: s['name']?.toString() ?? '频道 $streamId',
@@ -161,6 +182,10 @@ class IptvService {
         tvgId: s['epg_channel_id']?.toString() ?? '',
         logoUrl: s['stream_icon']?.toString(),
         streamUrl: '$base/live/${Uri.encodeComponent(username)}/${Uri.encodeComponent(password)}/$streamId.m3u8',
+        catchupSource: archive ? 'xtream' : '',
+        catchupDays: archive
+            ? (int.tryParse(s['tv_archive_duration']?.toString() ?? '') ?? 0)
+            : 0,
       );
     }).toList();
   }
@@ -306,5 +331,102 @@ class IptvService {
       list.sort((a, b) => a.start.compareTo(b.start));
     }
     return out;
+  }
+
+  /// Programme-guide search across every channel's EPG: matches the
+  /// programme title (and description), newest-relevant first
+  /// (currently airing, then upcoming, then past). Empty when no
+  /// EPG is loaded or nothing matches — never fabricated.
+  static List<({IptvChannel channel, EpgProgram program})> searchEpg(
+    List<IptvChannel> channels,
+    String query, {
+    DateTime? now,
+    int limit = 50,
+  }) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return const [];
+    final at = now ?? DateTime.now();
+    final hits = <({IptvChannel channel, EpgProgram program})>[];
+    for (final ch in channels) {
+      for (final prog in ch.epg) {
+        if (prog.title.toLowerCase().contains(q) ||
+            prog.description.toLowerCase().contains(q)) {
+          hits.add((channel: ch, program: prog));
+        }
+      }
+    }
+    int rank(EpgProgram p) =>
+        (!at.isBefore(p.start) && at.isBefore(p.end))
+        ? 0
+        : (p.start.isAfter(at) ? 1 : 2);
+    hits.sort((a, b) {
+      final r = rank(a.program).compareTo(rank(b.program));
+      if (r != 0) return r;
+      // Upcoming soonest first; past most recent first.
+      return rank(a.program) == 2
+          ? b.program.start.compareTo(a.program.start)
+          : a.program.start.compareTo(b.program.start);
+    });
+    return hits.take(limit).toList();
+  }
+
+  /// Builds the catchup/timeshift URL for a past [program] on
+  /// [channel], or null when the source does not declare catchup
+  /// support (UI must hide 回看 then). Supports the common M3U
+  /// template placeholders and the Xtream timeshift path shape.
+  static String? catchupUrl(IptvChannel channel, EpgProgram program) {
+    final src = channel.catchupSource.trim();
+    if (src.isEmpty) return null;
+    final startUtc = program.start.toUtc();
+    final endUtc = program.end.toUtc();
+    final durationSec = program.end.difference(program.start).inSeconds;
+    String fmt(DateTime d) =>
+        '${d.year.toString().padLeft(4, '0')}-'
+        '${d.month.toString().padLeft(2, '0')}-'
+        '${d.day.toString().padLeft(2, '0')}:'
+        '${d.hour.toString().padLeft(2, '0')}-'
+        '${d.minute.toString().padLeft(2, '0')}';
+    if (src == 'xtream') {
+      // /live/{user}/{pass}/{id}.m3u8 ->
+      // /timeshift/{user}/{pass}/{durationMin}/{yyyy-MM-dd:HH-mm}/{id}.m3u8
+      final m = RegExp(r'^(https?://[^/]+)/live/([^/]+)/([^/]+)/([^/]+)$')
+          .firstMatch(channel.streamUrl);
+      if (m == null) return null;
+      final durationMin = (durationSec / 60).ceil().clamp(1, 1440);
+      return '${m.group(1)}/timeshift/${m.group(2)}/${m.group(3)}/'
+          '$durationMin/${fmt(program.start)}/${m.group(4)}';
+    }
+    if (src == 'default' || src == 'shift' || src == 'append' ||
+        src == 'flussonic') {
+      // No template: append the widely used utc/lutc query params.
+      final sep = channel.streamUrl.contains('?') ? '&' : '?';
+      return '${channel.streamUrl}${sep}utc='
+          '${startUtc.millisecondsSinceEpoch ~/ 1000}'
+          '&lutc=${endUtc.millisecondsSinceEpoch ~/ 1000}';
+    }
+    // URL template with placeholders.
+    var url = src;
+    final replacements = <String, String>{
+      '{utc}': '${startUtc.millisecondsSinceEpoch ~/ 1000}',
+      '{utcend}': '${endUtc.millisecondsSinceEpoch ~/ 1000}',
+      '{start}': fmt(program.start),
+      '{end}': fmt(program.end),
+      '{duration}': '$durationSec',
+      '{durationmin}': '${(durationSec / 60).ceil()}',
+      '{Y}': '${program.start.year}',
+      '{m}': program.start.month.toString().padLeft(2, '0'),
+      '{d}': program.start.day.toString().padLeft(2, '0'),
+      '{H}': program.start.hour.toString().padLeft(2, '0'),
+      '{M}': program.start.minute.toString().padLeft(2, '0'),
+      '{S}': program.start.second.toString().padLeft(2, '0'),
+    };
+    replacements.forEach((k, v) => url = url.replaceAll(k, v));
+    // Relative templates resolve against the stream URL origin.
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      final base = Uri.tryParse(channel.streamUrl);
+      if (base == null) return null;
+      url = base.resolve(url).toString();
+    }
+    return url;
   }
 }

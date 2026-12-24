@@ -33,6 +33,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
   String? _streamHint;
   String? _subStatus;
   StremioEpisode? _selectedEpisode;
+  int? _selectedSeason;
   SubtitleItem? _selectedSub;
   final TextEditingController _subQueryCtrl = TextEditingController();
 
@@ -231,6 +232,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
           subtitle: _selectedSub,
           availableSubtitles: _subtitles,
           accentHex: _media.accentHex,
+          seriesKey: _media.isSeries ? _media.id : null,
         ),
       ),
     );
@@ -260,7 +262,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
           ),
           const SizedBox(height: 14),
           Container(
-            height: 200,
+            height: 264,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
               gradient: LinearGradient(
@@ -281,6 +283,23 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                       fallback: const SizedBox.shrink(),
                     ),
                   ),
+                // Backdrop melts into the sheet background.
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.transparent,
+                          Colors.black.withValues(alpha: 0.35),
+                          const Color(0xF20A0A0C),
+                        ],
+                        stops: const [0.35, 0.72, 1.0],
+                      ),
+                    ),
+                  ),
+                ),
                 Positioned(
                   right: 16,
                   top: 14,
@@ -389,24 +408,87 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
             ),
           ),
           if (m.director.isNotEmpty || m.cast.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            const Text(
+              '演职员',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
             const SizedBox(height: 10),
-            Text(
-              '导演：${m.director}  ·  主演：${m.cast.join(" / ")}',
-              style: TextStyle(
-                color: AppPalette.textSecondary,
-                fontSize: 12,
+            SizedBox(
+              height: 86,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount:
+                    (m.director.isNotEmpty ? 1 : 0) + m.cast.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 14),
+                itemBuilder: (_, i) {
+                  final isDirector = m.director.isNotEmpty && i == 0;
+                  final name = isDirector
+                      ? m.director
+                      : m.cast[i - (m.director.isNotEmpty ? 1 : 0)];
+                  return SizedBox(
+                    width: 62,
+                    child: Column(
+                      children: [
+                        CircleAvatar(
+                          radius: 26,
+                          backgroundColor: AppPalette.elevated,
+                          child: Text(
+                            name.isEmpty ? '?' : name.characters.first,
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: AppPalette.textPrimary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          isDirector ? '导演' : '主演',
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: AppPalette.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
           ],
           if (_similar.isNotEmpty) ...[
             const SizedBox(height: 18),
-            const Text(
-              '相似推荐',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            Row(
+              children: [
+                Container(
+                  width: 4,
+                  height: 18,
+                  margin: const EdgeInsets.only(right: 8),
+                  decoration: BoxDecoration(
+                    color: AppPalette.netflixRed,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const Text(
+                  '相似推荐',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+                ),
+              ],
             ),
             const SizedBox(height: 10),
             SizedBox(
-              height: 168,
+              height: 196,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: _similar.length,
@@ -422,13 +504,13 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                           MovieDetailSheet(state: widget.state, media: item),
                     ),
                     child: SizedBox(
-                      width: 92,
+                      width: 112,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           SizedBox(
-                            width: 92,
-                            height: 128,
+                            width: 112,
+                            height: 154,
                             child: ProceduralArtwork(
                               title: item.title,
                               paletteStart: item.paletteStart,
@@ -464,6 +546,119 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
             ),
           ],
           const SizedBox(height: 22),
+
+          // Episodes (for series): season filter + episode grid.
+          if (m.episodes.isNotEmpty) ...[
+            const SizedBox(height: 22),
+            Row(
+              children: [
+                const Text(
+                  '剧集选集',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '共 ${m.episodes.length} 集 · 点一集加载该集线路',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: AppPalette.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Builder(
+              builder: (context) {
+                final seasons = <int>{
+                  for (final ep in m.episodes) ep.season,
+                }.toList()
+                  ..sort();
+                final season = (_selectedSeason != null &&
+                        seasons.contains(_selectedSeason))
+                    ? _selectedSeason!
+                    : seasons.first;
+                final eps = m.episodes
+                    .where((ep) => ep.season == season)
+                    .toList()
+                  ..sort((a, b) => a.episode.compareTo(b.episode));
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (seasons.length > 1)
+                      SizedBox(
+                        height: 36,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: seasons.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(width: 8),
+                          itemBuilder: (_, i) => ChoiceChip(
+                            label: Text('第 ${seasons[i]} 季'),
+                            selected: seasons[i] == season,
+                            selectedColor: AppPalette.netflixRed,
+                            labelStyle: TextStyle(
+                              color: seasons[i] == season
+                                  ? Colors.white
+                                  : null,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                            ),
+                            onSelected: (_) =>
+                                setState(() => _selectedSeason = seasons[i]),
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final ep in eps)
+                          ChoiceChip(
+                            label: Text('E${ep.episode}'),
+                            selected: _selectedEpisode?.id == ep.id,
+                            selectedColor: AppPalette.netflixRed,
+                            labelStyle: TextStyle(
+                              color: _selectedEpisode?.id == ep.id
+                                  ? Colors.white
+                                  : null,
+                              fontWeight: FontWeight.w700,
+                            ),
+                            onSelected: (_) => _refreshStreams(episode: ep),
+                          ),
+                      ],
+                    ),
+                    if (_selectedEpisode != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        'S${_selectedEpisode!.season}E${_selectedEpisode!.episode} '
+                        '${_selectedEpisode!.title}'
+                        '${_selectedEpisode!.durationMinutes > 0 ? ' · ${_selectedEpisode!.durationMinutes} 分钟' : ''}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (_selectedEpisode!.overview.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            _selectedEpisode!.overview,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.45,
+                              color: AppPalette.textSecondary,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ],
+                );
+              },
+            ),
+          ],
 
           // Stremio Stream Sources
           Row(
@@ -591,52 +786,6 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
               }).toList(),
             );
           }),
-          // Episodes (for series)
-          if (m.episodes.isNotEmpty) ...[
-            const SizedBox(height: 18),
-            const Text(
-              '剧集选集（点一集加载该集线路）',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 8),
-            ...m.episodes.map(
-              (ep) => ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Container(
-                  width: 36,
-                  height: 36,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppPalette.elevated,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    'E${ep.episode}',
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                ),
-                title: Text(ep.title, style: const TextStyle(fontSize: 13.5)),
-                subtitle: Text(
-                  ep.overview,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: AppPalette.textSecondary,
-                  ),
-                ),
-                trailing: Text(
-                  '${ep.durationMinutes}m',
-                  style: TextStyle(
-                    color: AppPalette.textSecondary,
-                    fontSize: 11.5,
-                  ),
-                ),
-                onTap: () => _refreshStreams(episode: ep),
-              ),
-            ),
-          ],
-
           // Online Chinese Subtitle Search
           const SizedBox(height: 22),
           const Text(

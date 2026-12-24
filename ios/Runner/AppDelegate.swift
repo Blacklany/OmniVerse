@@ -51,6 +51,37 @@ import UserNotifications
     }
     setupRemoteCommands()
 
+    // Video player gestures: system brightness + system volume.
+    // Volume goes through an off-screen MPVolumeView slider, the
+    // standard way to set output volume on iOS.
+    let playerChannel = FlutterMethodChannel(
+      name: "omniverse/player_controls",
+      binaryMessenger: registrar.messenger())
+    playerChannel.setMethodCallHandler { call, result in
+      let args = call.arguments as? [String: Any] ?? [:]
+      switch call.method {
+      case "getBrightness":
+        result(Double(UIScreen.main.brightness))
+      case "setBrightness":
+        if let v = (args["value"] as? NSNumber)?.doubleValue {
+          UIScreen.main.brightness = CGFloat(min(max(v, 0), 1))
+        }
+        result(Double(UIScreen.main.brightness))
+      case "getVolume":
+        result(Double(AVAudioSession.sharedInstance().outputVolume))
+      case "setVolume":
+        if let v = (args["value"] as? NSNumber)?.doubleValue {
+          let volumeView = MPVolumeView(frame: CGRect(x: -100, y: -100, width: 1, height: 1))
+          if let slider = volumeView.subviews.first(where: { $0 is UISlider }) as? UISlider {
+            slider.value = Float(min(max(v, 0), 1))
+          }
+        }
+        result(Double(AVAudioSession.sharedInstance().outputVolume))
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+
     // TVBox drpy JS spider sandbox (JavaScriptCore, synchronous host req).
     let jsChannel = FlutterMethodChannel(
       name: "omniverse/js_spider",

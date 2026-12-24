@@ -399,6 +399,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
           ),
           availableStreams: const [],
           httpHeaders: playHeaders,
+          seriesKey: 'tvbox:${vod.name}',
         ),
       ),
     );

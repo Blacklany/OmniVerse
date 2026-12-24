@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart' as mk;
 import 'package:media_kit_video/media_kit_video.dart' as mkv;
@@ -23,6 +24,7 @@ class VideoPlayerScreen extends StatefulWidget {
     this.availableSubtitles = const [],
     this.accentHex = 0xFFE50914,
     this.httpHeaders = const {},
+    this.seriesKey,
   });
 
   final AppState state;
@@ -33,6 +35,10 @@ class VideoPlayerScreen extends StatefulWidget {
   final List<SubtitleItem> availableSubtitles;
   final int accentHex;
   final Map<String, String> httpHeaders;
+
+  /// Series identity for per-series skip intro/outro memory;
+  /// null for movies / live channels (no skip UI then).
+  final String? seriesKey;
 
   @override
   State<VideoPlayerScreen> createState() => _VideoPlayerScreenState();
@@ -51,6 +57,24 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   bool _locked = false;
   bool _isPlaying = true;
   double _speed = 1.0;
+
+  // Gesture state (v1.1.1): horizontal seek, left/right vertical
+  // brightness/volume, long-press 2x, double-tap +-10s.
+  static const _controlsChannel = MethodChannel(
+    'omniverse/player_controls',
+  );
+  double _brightness = 0.5;
+  double _volume = 0.5;
+  String? _gestureLabel;
+  IconData? _gestureIcon;
+  Timer? _gestureLabelTimer;
+  Offset? _doubleTapPos;
+  Offset _panStart = Offset.zero;
+  double _panStartValue = 0;
+  String? _panMode; // seek | brightness | volume
+  Duration? _seekPreview;
+  double? _speedBeforeLongPress;
+  bool _introSkipped = false;
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
   late StremioStream _activeStream;
@@ -67,6 +91,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   void initState() {
     super.initState();
     _activeStream = widget.stream;
+    _speed = widget.state.videoSpeed;
+    _loadSystemLevels();
     _subtitles = PlayerSubtitleController(
       state: widget.state,
       title: widget.title,
@@ -84,6 +110,253 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _loadSystemLevels() async {
+    try {
+      final b = await _controlsChannel.invokeMethod<double>(
+        'getBrightness',
+      );
+      final v = await _controlsChannel.invokeMethod<double>('getVolume');
+      if (!mounted) return;
+      setState(() {
+        if (b != null) _brightness = b.clamp(0.0, 1.0);
+        if (v != null) _volume = v.clamp(0.0, 1.0);
+      });
+    } catch (_) {
+      // Non-iOS / channel missing: gestures still show, values are
+      // best-effort only.
+    }
+  }
+
+  void _applySpeed(double speed, {bool persist = false}) {
+    setState(() => _speed = speed);
+    _controller?.setPlaybackSpeed(speed);
+    _mpv?.setRate(speed);
+    if (persist) widget.state.setVideoSpeed(speed);
+  }
+
+  void _showGesture(String label, IconData icon, {bool sticky = false}) {
+    _gestureLabelTimer?.cancel();
+    setState(() {
+      _gestureLabel = label;
+      _gestureIcon = icon;
+    });
+    if (!sticky) {
+      _gestureLabelTimer = Timer(const Duration(milliseconds: 700), () {
+        if (mounted) setState(() => _gestureLabel = null);
+      });
+    }
+  }
+
+  void _maybeSkipIntro() {
+    if (_introSkipped) return;
+    final intro = widget.state.skipPrefFor(widget.seriesKey).intro;
+    if (intro <= 0) return;
+    _introSkipped = true;
+    if (_position.inSeconds < intro) {
+      _seek(Duration(seconds: intro));
+      _showGesture('已跳过片头 ${intro}s', Icons.skip_next_rounded);
+    }
+  }
+
+  void _onDoubleTap() {
+    if (_locked) return;
+    final pos = _doubleTapPos;
+    final width = MediaQuery.sizeOf(context).width;
+    if (pos == null) return;
+    if (pos.dx < width * 0.4) {
+      _seek(_position - const Duration(seconds: 10));
+      _showGesture('-10s', Icons.replay_10_rounded);
+    } else if (pos.dx > width * 0.6) {
+      _seek(_position + const Duration(seconds: 10));
+      _showGesture('+10s', Icons.forward_10_rounded);
+    } else {
+      _togglePlay();
+    }
+  }
+
+  void _onPanStart(DragStartDetails d) {
+    _panStart = d.localPosition;
+    _panMode = null;
+    _seekPreview = null;
+  }
+
+  void _onPanUpdate(DragUpdateDetails d) {
+    if (_locked) return;
+    final size = MediaQuery.sizeOf(context);
+    final dx = d.localPosition.dx - _panStart.dx;
+    final dy = d.localPosition.dy - _panStart.dy;
+    if (_panMode == null) {
+      if (dx.abs() < 14 && dy.abs() < 14) return;
+      if (dx.abs() >= dy.abs()) {
+        _panMode = 'seek';
+      } else {
+        _panMode = _panStart.dx < size.width / 2
+            ? 'brightness'
+            : 'volume';
+        _panStartValue = _panMode == 'brightness' ? _brightness : _volume;
+      }
+    }
+    switch (_panMode) {
+      case 'seek':
+        if (_duration <= Duration.zero) return;
+        final deltaSec =
+            dx / size.width * _duration.inSeconds * 0.6;
+        final target = _position + Duration(seconds: deltaSec.round());
+        _seekPreview = target < Duration.zero
+            ? Duration.zero
+            : (target > _duration ? _duration : target);
+        final sign = deltaSec >= 0 ? '+' : '';
+        _showGesture(
+          '$sign${deltaSec.round()}s · ${_fmt(_seekPreview!)}',
+          deltaSec >= 0
+              ? Icons.fast_forward_rounded
+              : Icons.fast_rewind_rounded,
+          sticky: true,
+        );
+      case 'brightness':
+      case 'volume':
+        final value = (_panStartValue - dy / size.height).clamp(0.0, 1.0);
+        final isBrightness = _panMode == 'brightness';
+        final current = isBrightness ? _brightness : _volume;
+        if ((value - current).abs() < 0.01) return;
+        if (isBrightness) {
+          _brightness = value;
+          _controlsChannel
+              .invokeMethod<void>('setBrightness', {'value': value})
+              .catchError((_) {});
+        } else {
+          _volume = value;
+          _controlsChannel
+              .invokeMethod<void>('setVolume', {'value': value})
+              .catchError((_) {});
+        }
+        _showGesture(
+          '${isBrightness ? '亮度' : '音量'} ${(value * 100).round()}%',
+          isBrightness
+              ? Icons.brightness_6_rounded
+              : (value == 0
+                    ? Icons.volume_off_rounded
+                    : Icons.volume_up_rounded),
+          sticky: true,
+        );
+    }
+  }
+
+  void _onPanEnd(DragEndDetails d) {
+    if (_panMode == 'seek' && _seekPreview != null) {
+      _seek(_seekPreview!);
+    }
+    _panMode = null;
+    _seekPreview = null;
+    _gestureLabelTimer?.cancel();
+    _gestureLabelTimer = Timer(const Duration(milliseconds: 500), () {
+      if (mounted) setState(() => _gestureLabel = null);
+    });
+  }
+
+  void _showSkipSettings() {
+    final key = widget.seriesKey;
+    if (key == null) return;
+    var pref = widget.state.skipPrefFor(key);
+    var intro = pref.intro.toDouble();
+    var outro = pref.outro.toDouble();
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '跳过片头 / 片尾（按剧保存）',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '片头会在每集开始时自动跳过；片尾在剩余时长内出现「跳过片尾」按钮。设为 0 表示关闭。',
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.45,
+                    color: AppPalette.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    const SizedBox(width: 64, child: Text('片头')),
+                    Expanded(
+                      child: Slider(
+                        min: 0,
+                        max: 300,
+                        divisions: 60,
+                        value: intro,
+                        onChanged: (v) => setSheet(() => intro = v),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 52,
+                      child: Text(
+                        intro == 0 ? '关闭' : '${intro.round()}s',
+                        textAlign: TextAlign.right,
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    const SizedBox(width: 64, child: Text('片尾')),
+                    Expanded(
+                      child: Slider(
+                        min: 0,
+                        max: 300,
+                        divisions: 60,
+                        value: outro,
+                        onChanged: (v) => setSheet(() => outro = v),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 52,
+                      child: Text(
+                        outro == 0 ? '关闭' : '${outro.round()}s',
+                        textAlign: TextAlign.right,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('取消'),
+                    ),
+                    FilledButton(
+                      onPressed: () {
+                        widget.state.setSkipPref(
+                          key,
+                          intro: intro.round(),
+                          outro: outro.round(),
+                        );
+                        _introSkipped = false;
+                        Navigator.pop(ctx);
+                        _maybeSkipIntro();
+                      },
+                      child: const Text('保存'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _initStream(StremioStream stream) async {
     final generation = ++_generation;
     final old = _controller;
@@ -93,6 +366,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     await old?.dispose();
     await _disposeMpv();
     if (!mounted) return;
+    _introSkipped = false;
     setState(() {
       _videoReady = false;
       _error = null;
@@ -124,6 +398,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         _isPlaying = true;
         _duration = ctrl.value.duration;
       });
+      _maybeSkipIntro();
     } catch (e) {
       if (!mounted || generation != _generation) return;
       // AVPlayer cannot handle no-Range/no-Content-Length servers
@@ -179,6 +454,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
               _error = null;
               _duration = d;
             });
+            _maybeSkipIntro();
             _playStartedAt ??= DateTime.now();
           } else if (d > Duration.zero) {
             setState(() => _duration = d);
@@ -249,6 +525,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
   @override
   void dispose() {
+    _gestureLabelTimer?.cancel();
     OrientationPolicy.lockPortrait();
     if (_playStartedAt != null) {
       _watchedSeconds += DateTime.now().difference(_playStartedAt!).inSeconds;
@@ -315,7 +592,25 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     return Scaffold(
       backgroundColor: Colors.black,
       body: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: () => setState(() => _showControls = !_showControls),
+        onDoubleTapDown: (d) => _doubleTapPos = d.localPosition,
+        onDoubleTap: _onDoubleTap,
+        onLongPressStart: (_) {
+          if (_locked || !_isPlaying) return;
+          _speedBeforeLongPress = _speed;
+          _applySpeed(2.0);
+          _showGesture('2.0x 快进中', Icons.fast_forward_rounded, sticky: true);
+        },
+        onLongPressEnd: (_) {
+          final restore = _speedBeforeLongPress;
+          _speedBeforeLongPress = null;
+          if (restore != null) _applySpeed(restore);
+          setState(() => _gestureLabel = null);
+        },
+        onPanStart: _onPanStart,
+        onPanUpdate: _onPanUpdate,
+        onPanEnd: _onPanEnd,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -442,6 +737,78 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                 ),
               ),
 
+            if (_gestureLabel != null)
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.62),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_gestureIcon != null) ...[
+                        Icon(_gestureIcon, color: Colors.white, size: 20),
+                        const SizedBox(width: 8),
+                      ],
+                      Text(
+                        _gestureLabel!,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            // Skip intro/outro affordances (per-series memory).
+            if (widget.seriesKey != null && _videoReady && !_locked)
+              Builder(
+                builder: (context) {
+                  final pref = widget.state.skipPrefFor(widget.seriesKey);
+                  final showIntro =
+                      pref.intro > 0 &&
+                      _position.inSeconds < pref.intro;
+                  final remaining =
+                      _duration.inSeconds - _position.inSeconds;
+                  final showOutro =
+                      pref.outro > 0 &&
+                      _duration > Duration.zero &&
+                      remaining <= pref.outro &&
+                      remaining > 0;
+                  if (!showIntro && !showOutro) {
+                    return const SizedBox.shrink();
+                  }
+                  return Positioned(
+                    right: 16,
+                    bottom: _showControls ? 132 : 36,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: Colors.black,
+                      ),
+                      onPressed: () {
+                        if (showIntro) {
+                          _introSkipped = true;
+                          _seek(Duration(seconds: pref.intro));
+                        } else {
+                          _seek(
+                            _duration - const Duration(seconds: 1),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.skip_next_rounded, size: 18),
+                      label: Text(showIntro ? '跳过片头' : '跳过片尾'),
+                    ),
+                  );
+                },
+              ),
             // Player HUD Controls
             if (_showControls) ...[
               Positioned(
@@ -578,11 +945,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                           TextButton.icon(
                             onPressed: () {
                               const speeds = [0.75, 1.0, 1.25, 1.5, 2.0];
+                              final idx = speeds.indexOf(_speed);
                               final next = speeds[
-                                  (speeds.indexOf(_speed) + 1) % speeds.length];
-                              setState(() => _speed = next);
-                              _controller?.setPlaybackSpeed(next);
-                              _mpv?.setRate(next);
+                                  (idx < 0 ? 1 : idx + 1) % speeds.length];
+                              _applySpeed(next, persist: true);
                             },
                             icon: const Icon(Icons.speed_rounded, size: 18),
                             label: Text('${_speed}x', style: const TextStyle(fontSize: 12)),
@@ -601,6 +967,18 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                               style: const TextStyle(fontSize: 12),
                             ),
                           ),
+                          if (widget.seriesKey != null)
+                            TextButton.icon(
+                              onPressed: _showSkipSettings,
+                              icon: const Icon(
+                                Icons.skip_next_rounded,
+                                size: 18,
+                              ),
+                              label: const Text(
+                                '片头片尾',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
                           const AirPlayRouteButton(),
                           TextButton.icon(
                             onPressed: _toggleOrientation,

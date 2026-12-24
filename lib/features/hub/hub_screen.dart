@@ -358,20 +358,45 @@ class HubScreen extends StatelessWidget {
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 12),
-                SwitchListTile(
+                ListTile(
                   contentPadding: EdgeInsets.zero,
-                  secondary: Icon(
-                    state.isLightTheme
+                  leading: Icon(
+                    state.themeMode == AppThemeMode.system
+                        ? Icons.brightness_auto_rounded
+                        : state.isLightTheme
                         ? Icons.light_mode_rounded
                         : Icons.dark_mode_rounded,
                   ),
-                  title: const Text('浅色模式'),
+                  title: const Text('外观'),
                   subtitle: Text(
-                    state.isLightTheme ? '当前：浅色（全 App 背景/导航生效）' : '当前：深色',
+                    state.themeMode == AppThemeMode.system
+                        ? '跟随系统（当前系统为${state.isLightTheme ? '浅色' : '深色'}）'
+                        : '当前：${state.themeMode.label}（全 App 背景/导航生效）',
                     style: const TextStyle(fontSize: 11.5),
                   ),
-                  value: state.isLightTheme,
-                  onChanged: state.setLightTheme,
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: SegmentedButton<AppThemeMode>(
+                    segments: [
+                      for (final m in AppThemeMode.values)
+                        ButtonSegment(value: m, label: Text(m.label)),
+                    ],
+                    selected: {state.themeMode},
+                    onSelectionChanged: (sel) =>
+                        state.setThemeMode(sel.first),
+                  ),
+                ),
+                const ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.cloud_outlined),
+                  title: Text('iCloud 同步'),
+                  subtitle: Text(
+                    '未启用：iCloud 需要 App ID 开通 iCloud 能力并写入 entitlements，'
+                    '共享证书签名通常不带这个能力，硬加会导致签名/安装失败。'
+                    '跨设备同步请用下方 WebDAV / JSON 备份（含书架分组、片头片尾与外观设置）。',
+                    style: TextStyle(height: 1.5, fontSize: 12),
+                  ),
                 ),
                 const Divider(),
                 const ListTile(

@@ -163,7 +163,7 @@ class PlaylistImportService {
             final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
             final result = data['result'] as Map<String, dynamic>?;
             final tracks = (result?['tracks'] as List?)?.whereType<Map>() ?? const [];
-            final parsed = tracks.take(50).map((t) {
+            final parsed = tracks.take(500).map((t) {
               final artists = (t['artists'] as List?)
                       ?.whereType<Map>()
                       .map((a) => a['name']?.toString() ?? '')
@@ -191,13 +191,61 @@ class PlaylistImportService {
       throw const FormatException('没有识别出网易云歌单 ID，请确认链接完整，或改粘贴歌单文本导入。');
     }
 
-    // 5. Other platform links: no fabricated preview. Tell the user
+    // 5. QQ Music public playlist (verified live against
+    // c.y.qq.com getcdinfo: cdlist[0].dissname + songlist[] with
+    // name / singer[].name / album.name). Share text may wrap the
+    // link, so extract the id from anywhere in the input.
+    if (platform == PlaylistImportPlatform.qqMusic) {
+      final pid = extractQqPlaylistId(input);
+      if (pid == null) {
+        throw const FormatException(
+          '没有识别出 QQ 歌单 ID，请确认链接完整（形如 y.qq.com/n/ryqq/playlist/数字），'
+          '或改粘贴歌单文本导入。',
+        );
+      }
+      try {
+        final res = await _client
+            .get(
+              Uri.parse(
+                'https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg'
+                '?type=1&json=1&utf8=1&onlysong=0&new_format=1&disstid=$pid'
+                '&format=json&g_tk=5381&loginUin=0&hostUin=0&inCharset=utf8'
+                '&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0',
+              ),
+              headers: const {
+                'Referer': 'https://y.qq.com/',
+                'User-Agent':
+                    'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) '
+                    'AppleWebKit/605.1.15',
+              },
+            )
+            .timeout(const Duration(seconds: 12));
+        if (res.statusCode == 200) {
+          final parsed = parseQqPlaylistJson(
+            utf8.decode(res.bodyBytes, allowMalformed: true),
+          );
+          if (parsed != null && parsed.$2.isNotEmpty) {
+            return (platform, parsed.$1, parsed.$2);
+          }
+        }
+        throw const FormatException(
+          'QQ 歌单读取失败：歌单可能已设为私密或链接失效。'
+          '可改粘贴歌单文本（每行「歌名 - 歌手」）导入。',
+        );
+      } on FormatException {
+        rethrow;
+      } catch (e) {
+        throw FormatException('QQ 歌单读取失败：$e。可改粘贴歌单文本导入。');
+      }
+    }
+
+    // 6. Other platform links: no fabricated preview. Tell the user
     // exactly what to paste instead.
     if (input.startsWith('http://') || input.startsWith('https://')) {
       throw FormatException(
         '${platform.label} 歌单链接暂时无法直接解析（平台需要登录或未开放接口）。'
         '请在原平台导出/复制歌单文本（每行「歌名 - 歌手」）、M3U、CSV 或 JSON 后粘贴导入，'
-        '导入后会自动用酷我/网易云匹配播放。网易云公开歌单链接可直接导入。',
+        '导入后会自动用酷我/网易云匹配播放。网易云/QQ 公开歌单链接可直接导入。',
       );
     }
     throw const FormatException(
@@ -277,5 +325,73 @@ class PlaylistImportService {
         confidence: bestScore.clamp(0.0, 1.0),
       );
     }).toList();
+  }
+
+  /// Extracts a QQ playlist id from a share link/text. Covers
+  /// /playlist/123, /playsquare/123.html, taoge.html?id=123,
+  /// disstid=123 and plain id=123 forms.
+  static String? extractQqPlaylistId(String input) {
+    for (final pattern in [
+      RegExp(r'playlist/(\d+)'),
+      RegExp(r'playsquare/(\d+)'),
+      RegExp(r'disstid=(\d+)'),
+      RegExp(r'taoge[^\s]*[?&]id=(\d+)'),
+      RegExp(r'[?&]id=(\d+)'),
+    ]) {
+      final m = pattern.firstMatch(input);
+      if (m != null) return m.group(1);
+    }
+    return null;
+  }
+
+  /// Parses the getcdinfo JSON body into (playlist name, tracks).
+  /// Returns null on any shape mismatch — never fabricates tracks.
+  static (String, List<ImportedTrackCandidate>)? parseQqPlaylistJson(
+    String body,
+  ) {
+    try {
+      final data = jsonDecode(body);
+      if (data is! Map) return null;
+      final cdlist = data['cdlist'];
+      if (cdlist is! List || cdlist.isEmpty || cdlist.first is! Map) {
+        return null;
+      }
+      final cd = cdlist.first as Map;
+      final songs = cd['songlist'];
+      if (songs is! List) return null;
+      final items = <ImportedTrackCandidate>[];
+      for (final raw in songs.take(500)) {
+        if (raw is! Map) continue;
+        final title =
+            (raw['name'] ?? raw['title'] ?? raw['songname'] ?? '')
+                .toString()
+                .trim();
+        if (title.isEmpty) continue;
+        final singers = (raw['singer'] as List?)
+            ?.whereType<Map>()
+            .map((a) => a['name']?.toString() ?? '')
+            .where((n) => n.isNotEmpty)
+            .join(' / ');
+        final album = raw['album'] is Map
+            ? (raw['album'] as Map)['name']?.toString() ?? ''
+            : raw['albumname']?.toString() ?? '';
+        items.add(
+          ImportedTrackCandidate(
+            rawTitle: title,
+            rawArtist: (singers == null || singers.isEmpty)
+                ? '未知艺人'
+                : singers,
+            album: album,
+          ),
+        );
+      }
+      final name = cd['dissname']?.toString().trim();
+      return (
+        (name == null || name.isEmpty) ? 'QQ 导入歌单' : name,
+        items,
+      );
+    } catch (_) {
+      return null;
+    }
   }
 }

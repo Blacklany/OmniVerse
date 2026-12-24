@@ -150,6 +150,13 @@ class AppPalette {
           );
     return ThemeData(
       useMaterial3: true,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.iOS: OmniPageTransitionsBuilder(),
+          TargetPlatform.android: OmniPageTransitionsBuilder(),
+          TargetPlatform.macOS: OmniPageTransitionsBuilder(),
+        },
+      ),
       brightness: light ? Brightness.light : Brightness.dark,
       colorScheme: scheme,
       scaffoldBackgroundColor: light ? const Color(0xFFF4F4F6) : cinemaBg,
@@ -212,4 +219,35 @@ class MusicThemeTokens {
   final double cardRadius;
   final double buttonRadius;
   final String badgeLabel;
+}
+
+/// App-wide page transition (v1.1.1): short fade + slight rise,
+/// calmer than the default Cupertino slide for a media app.
+class OmniPageTransitionsBuilder extends PageTransitionsBuilder {
+  const OmniPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.025),
+          end: Offset.zero,
+        ).animate(curved),
+        child: child,
+      ),
+    );
+  }
 }

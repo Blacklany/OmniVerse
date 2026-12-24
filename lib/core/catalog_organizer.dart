@@ -167,6 +167,69 @@ class CatalogOrganizer {
 
   static String genreLabel(String genre) => _genreZh[genre] ?? genre;
 
+  /// Hero carousel: highest-rated titles with artwork, best first.
+  /// Falls back to catalog order when nothing is rated yet.
+  static List<MediaTitle> heroCarousel(
+    List<MediaTitle> items, {
+    int limit = 5,
+  }) {
+    if (items.isEmpty) return const [];
+    final withArt = items
+        .where(
+          (m) =>
+              (m.backdropUrl?.isNotEmpty ?? false) ||
+              (m.posterUrl?.isNotEmpty ?? false),
+        )
+        .toList();
+    final pool = withArt.isEmpty ? items : withArt;
+    final ranked = topRated(pool, limit: limit);
+    if (ranked.length >= 2) return ranked;
+    // Not enough rated titles: fill with catalog order, deduped.
+    final out = [...ranked];
+    for (final m in pool) {
+      if (out.length >= limit) break;
+      if (!out.any((e) => e.id == m.id)) out.add(m);
+    }
+    return out;
+  }
+
+  /// 为你推荐: rank unwatched catalog titles by how much their genres
+  /// overlap the genres of the user's watched titles (each watched
+  /// title votes for its genres; rating breaks ties). Returns empty
+  /// when there is no usable history, so the row simply hides.
+  static List<MediaTitle> recommendations(
+    List<MediaTitle> catalog,
+    Set<String> watchedIds, {
+    int limit = 12,
+  }) {
+    if (watchedIds.isEmpty) return const [];
+    final genreScore = <String, int>{};
+    for (final m in catalog) {
+      if (!watchedIds.contains(m.id)) continue;
+      for (final g in m.genres) {
+        final tag = g.trim();
+        if (tag.isNotEmpty) genreScore[tag] = (genreScore[tag] ?? 0) + 1;
+      }
+    }
+    if (genreScore.isEmpty) return const [];
+    final scored = <(MediaTitle, int)>[];
+    for (final m in catalog) {
+      if (watchedIds.contains(m.id)) continue;
+      var score = 0;
+      for (final g in m.genres) {
+        score += genreScore[g.trim()] ?? 0;
+      }
+      if (score > 0) scored.add((m, score));
+    }
+    scored.sort((a, b) {
+      final byScore = b.$2.compareTo(a.$2);
+      if (byScore != 0) return byScore;
+      final byRating = b.$1.rating.compareTo(a.$1.rating);
+      return byRating != 0 ? byRating : b.$1.year.compareTo(a.$1.year);
+    });
+    return scored.take(limit).map((e) => e.$1).toList();
+  }
+
   /// Hero pick: highest-rated title that has a backdrop/poster,
   /// instead of whatever catalog happened to land first.
   static MediaTitle? heroPick(List<MediaTitle> items) {

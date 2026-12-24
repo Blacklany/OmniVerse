@@ -31,6 +31,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
   bool _showHud = true;
   bool _showTtsDeck = false;
   Timer? _autoScrollTimer;
+  int _chapterTurnDirection = 1;
 
   @override
   void initState() {
@@ -225,6 +226,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
 
   void _goChapter(int index) {
     if (index < 0 || index >= _book.chapters.length) return;
+    _chapterTurnDirection = index >= _chapterIdx ? 1 : -1;
     setState(() { _chapterIdx = index; _error = null; });
     widget.state.updateBookProgress(_book.id, index);
     if (_scrollCtrl.hasClients) _scrollCtrl.jumpTo(0);
@@ -471,8 +473,34 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
             children: [
               GestureDetector(
                 onTap: () => setState(() => _showHud = !_showHud),
+                // Swipe left/right to turn chapters (翻页).
+                onHorizontalDragEnd: (d) {
+                  final v = d.primaryVelocity ?? 0;
+                  if (v < -260) {
+                    _goChapter(_chapterIdx + 1);
+                  } else if (v > 260) {
+                    _goChapter(_chapterIdx - 1);
+                  }
+                },
                 child: SafeArea(
-                  child: ListView(
+                  // Chapter-turn animation: fade + slide in the
+                  // direction of travel, keyed by chapter.
+                  child: TweenAnimationBuilder<double>(
+                    key: ValueKey('chapter-$_chapterIdx'),
+                    tween: Tween(begin: 0, end: 1),
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, t, child) => Opacity(
+                      opacity: t,
+                      child: Transform.translate(
+                        offset: Offset(
+                          36 * _chapterTurnDirection * (1 - t),
+                          0,
+                        ),
+                        child: child,
+                      ),
+                    ),
+                    child: ListView(
                     controller: _scrollCtrl,
                     padding: EdgeInsets.fromLTRB(
                       22,
@@ -584,6 +612,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                         ],
                       ),
                     ],
+                    ),
                   ),
                 ),
               ),

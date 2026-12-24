@@ -1,4 +1,7 @@
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
+import '../../widgets/cached_artwork_image.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
 import '../../core/theme/app_themes.dart';
@@ -18,6 +21,58 @@ class MusicPlayerSheet extends StatefulWidget {
 
 class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
   bool _showLyrics = false;
+  final PageController _pageCtrl = PageController();
+
+  @override
+  void dispose() {
+    _pageCtrl.dispose();
+    super.dispose();
+  }
+
+  void _goPage(int page) {
+    _pageCtrl.animateToPage(
+      page,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  /// Honest EQ status: just_audio ships AndroidEqualizer only;
+  /// there is no Darwin (iOS) equalizer effect to attach, so we
+  /// label it instead of faking sliders that do nothing.
+  void _showEqualizerNote() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                '均衡器',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                '当前播放引擎 just_audio 在 iOS 上没有可用的均衡器音效'
+                '（官方只有 Android 的 AndroidEqualizer，iOS 侧无对应实现），'
+                '所以这里不做假装能调的滑杆。\n\n'
+                '想调音色可以用系统设置 → 音乐 → 均衡器（对系统音乐 App 生效），'
+                '或耳机自带的 EQ；等播放引擎支持 iOS 音效后再接入真均衡器。',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.55,
+                  color: AppPalette.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   String _fmt(Duration d) {
     final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
@@ -47,6 +102,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
 
         return Container(
           height: MediaQuery.of(context).size.height * 0.92,
+          clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
             gradient: LinearGradient(
@@ -59,7 +115,38 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                   : [Color(track.paletteStart), tokens.background],
             ),
           ),
-          child: SafeArea(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Cover-art color wash: the artwork itself, heavily
+              // blurred under a palette gradient.
+              if (track.artworkUrl != null && track.artworkUrl!.isNotEmpty)
+                ImageFiltered(
+                  imageFilter: ui.ImageFilter.blur(sigmaX: 48, sigmaY: 48),
+                  child: CachedArtworkImage(
+                    url: track.artworkUrl,
+                    fit: BoxFit.cover,
+                    cacheWidth: 300,
+                    fallback: const SizedBox.shrink(),
+                  ),
+                ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(track.paletteStart).withValues(
+                        alpha: AppPalette.lightMode ? 0.45 : 0.62,
+                      ),
+                      tokens.background.withValues(alpha: 0.88),
+                      tokens.background,
+                    ],
+                    stops: const [0.0, 0.62, 1.0],
+                  ),
+                ),
+              ),
+              SafeArea(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(24, 10, 24, 20),
                   child: Column(
@@ -119,29 +206,57 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                       ),
                       const SizedBox(height: 16),
 
-                      // Cover OR Synced Lyrics
+                      // Cover <-> synced lyrics: swipe or tap the
+                      // lyrics button below.
                       Expanded(
-                        child: _showLyrics
-                            ? _buildLyricsView(track, tokens)
-                            : Center(
-                                child: AspectRatio(
-                                  aspectRatio: 1,
-                                  child: ProceduralArtwork(
-                                    title: track.title,
-                                    subtitle: track.album,
-                                    paletteStart: track.paletteStart,
-                                    paletteEnd: track.paletteEnd,
-                                    accentHex: tokens.accent.toARGB32(),
-                                    icon: Icons.album_rounded,
-                                    imageUrl: track.artworkUrl,
-                                    borderRadius: style == MusicUiStyle.tidal
-                                        ? 6
-                                        : 20,
-                                  ),
+                        child: PageView(
+                          controller: _pageCtrl,
+                          onPageChanged: (i) =>
+                              setState(() => _showLyrics = i == 1),
+                          children: [
+                            Center(
+                              child: AspectRatio(
+                                aspectRatio: 1,
+                                child: ProceduralArtwork(
+                                  title: track.title,
+                                  subtitle: track.album,
+                                  paletteStart: track.paletteStart,
+                                  paletteEnd: track.paletteEnd,
+                                  accentHex: tokens.accent.toARGB32(),
+                                  icon: Icons.album_rounded,
+                                  imageUrl: track.artworkUrl,
+                                  borderRadius: style == MusicUiStyle.tidal
+                                      ? 6
+                                      : 20,
                                 ),
                               ),
+                            ),
+                            _buildLyricsView(track, tokens),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          for (var i = 0; i < 2; i++)
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 220),
+                              margin: const EdgeInsets.symmetric(horizontal: 3),
+                              width: (_showLyrics ? 1 : 0) == i ? 16 : 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: (_showLyrics ? 1 : 0) == i
+                                    ? tokens.accent
+                                    : tokens.textSecondary.withValues(
+                                        alpha: 0.35,
+                                      ),
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
 
                       // Track info & Fidelity badge
                       Row(
@@ -356,11 +471,13 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                       const SizedBox(height: 12),
 
                       // Bottom Tools Row
-                      Row(
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceAround,
                         children: [
                           TextButton.icon(
-                            onPressed: () => setState(() => _showLyrics = !_showLyrics),
+                            onPressed: () => _goPage(_showLyrics ? 0 : 1),
                             icon: Icon(
                               Icons.lyrics_rounded,
                               color: _showLyrics ? tokens.accent : tokens.textSecondary,
@@ -385,6 +502,15 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                           ),
                           _downloadButton(context, track, tokens),
                           TextButton.icon(
+                            onPressed: _showEqualizerNote,
+                            icon: Icon(
+                              Icons.equalizer_rounded,
+                              color: tokens.textSecondary,
+                              size: 18,
+                            ),
+                            label: const Text('均衡器', style: TextStyle(fontSize: 12)),
+                          ),
+                          TextButton.icon(
                             onPressed: () => showSleepTimerSheet(context, widget.state),
                             icon: Icon(
                               Icons.bedtime_rounded,
@@ -396,10 +522,13 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                             label: const Text('定时关闭', style: TextStyle(fontSize: 12)),
                           ),
                         ],
+                        ),
                       ),
                     ],
                   ),
                 ),
+              ),
+            ],
           ),
         );
       },

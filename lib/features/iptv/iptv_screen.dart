@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models/media_models.dart';
 import '../../core/responsive.dart';
 import '../../core/services/app_state.dart';
+import '../../core/services/iptv_service.dart';
 import '../../core/theme/app_themes.dart';
 import '../../widgets/shared_widgets.dart';
 import '../movies/video_player_screen.dart';
@@ -132,6 +133,188 @@ class _IptvScreenState extends State<IptvScreen> {
     );
   }
 
+
+  void _playCatchup(IptvChannel ch, EpgProgram prog) {
+    final url = IptvService.catchupUrl(ch, prog);
+    if (url == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('这个源没有声明回看（catchup）支持，无法回看')),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => VideoPlayerScreen(
+          state: widget.state,
+          title: '回看 · ${ch.name} · ${prog.title}',
+          stream: StremioStream(
+            id: '${ch.id}_catchup_${prog.start.millisecondsSinceEpoch}',
+            name: prog.title,
+            title: ch.name,
+            url: url,
+            quality: '回看',
+            addonName: 'IPTV 回看',
+          ),
+          availableStreams: const [],
+          accentHex: ch.accentHex,
+          httpHeaders: {
+            if (ch.userAgent != null && ch.userAgent!.isNotEmpty)
+              'User-Agent': ch.userAgent!,
+            if (ch.referrer != null && ch.referrer!.isNotEmpty)
+              'Referer': ch.referrer!,
+          },
+        ),
+      ),
+    );
+  }
+
+  /// Programme guide for one channel: past programmes offer 回看
+  /// only when the source declares catchup; future ones offer 预约.
+  void _showProgramme(IptvChannel ch) {
+    final now = DateTime.now();
+    final fmt = DateFormat('MM-dd HH:mm');
+    final programs = [...ch.epg]
+      ..sort((a, b) => a.start.compareTo(b.start));
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppPalette.sheetBg,
+      builder: (ctx) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(ctx).size.height * 0.72,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 4),
+                child: Text(
+                  '${ch.name} · 节目单',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+                child: Text(
+                  ch.supportsCatchup
+                      ? '此源支持回看${ch.catchupDays > 0 ? '（近 ${ch.catchupDays} 天）' : ''}，点已播节目回看，点未播节目预约提醒'
+                      : '此源未声明回看支持，已播节目不能回看；未播节目可预约提醒',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: AppPalette.textSecondary,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: programs.isEmpty
+                    ? Center(
+                        child: Text(
+                          '这个频道没有 EPG 节目单数据',
+                          style: TextStyle(color: AppPalette.textSecondary),
+                        ),
+                      )
+                    : ListView.builder(
+                        itemCount: programs.length,
+                        itemBuilder: (_, i) {
+                          final prog = programs[i];
+                          final isNow =
+                              !now.isBefore(prog.start) &&
+                              now.isBefore(prog.end);
+                          final isPast = !prog.end.isAfter(now);
+                          return ListTile(
+                            dense: true,
+                            leading: Text(
+                              fmt.format(prog.start),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: isNow
+                                    ? AppPalette.iptvAccent
+                                    : AppPalette.textSecondary,
+                                fontWeight: isNow
+                                    ? FontWeight.w800
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                            title: Text(
+                              prog.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: isNow
+                                    ? FontWeight.w800
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                            trailing: isNow
+                                ? const QualityBadge(
+                                    label: '正在播',
+                                    color: AppPalette.iptvLive,
+                                    filled: true,
+                                  )
+                                : isPast
+                                ? (ch.supportsCatchup
+                                      ? const QualityBadge(
+                                          label: '回看',
+                                          color: AppPalette.iptvAccent,
+                                        )
+                                      : null)
+                                : const QualityBadge(
+                                    label: '预约',
+                                    color: Colors.amber,
+                                  ),
+                            onTap: () {
+                              Navigator.pop(ctx);
+                              if (isNow) {
+                                _playChannel(ch);
+                              } else if (isPast) {
+                                if (ch.supportsCatchup) {
+                                  _playCatchup(ch, prog);
+                                }
+                              } else {
+                                _remindProgram(ch, prog);
+                              }
+                            },
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _remindProgram(IptvChannel ch, EpgProgram prog) async {
+    final fireAt = prog.start.subtract(const Duration(minutes: 1));
+    var ok = false;
+    try {
+      ok = await const MethodChannel('omniverse/reminders')
+              .invokeMethod<bool>('schedule', {
+            'id': 'iptv_${ch.id}_${prog.start.millisecondsSinceEpoch}',
+            'title': '${ch.name} 即将播出',
+            'body':
+                '${DateFormat('HH:mm').format(prog.start)} ${prog.title}',
+            'epochSeconds': fireAt.millisecondsSinceEpoch / 1000,
+          }) ??
+          false;
+    } on MissingPluginException {
+      ok = false;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? '已预约：${DateFormat('MM-dd HH:mm').format(prog.start)} ${ch.name}《${prog.title}》'
+              : '预约失败：请在系统设置里允许 OmniVerse 通知后重试',
+        ),
+      ),
+    );
+  }
 
   Color _latencyColor(IptvChannel ch) => ch.latencyMs <= 0
       ? AppPalette.textSecondary
@@ -289,6 +472,17 @@ class _IptvScreenState extends State<IptvScreen> {
                 _latencyLabel(ch),
                 style: TextStyle(fontSize: 10.5, color: _latencyColor(ch)),
               ),
+              if (ch.epg.isNotEmpty)
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: ch.supportsCatchup ? '节目单 / 回看' : '节目单',
+                  onPressed: () => _showProgramme(ch),
+                  icon: Icon(
+                    Icons.list_alt_rounded,
+                    color: AppPalette.textSecondary,
+                    size: 20,
+                  ),
+                ),
               _remindButton(ch, now),
               _favoriteButton(ch),
             ],
@@ -550,7 +744,7 @@ class _IptvScreenState extends State<IptvScreen> {
                   child: TextField(
                     onChanged: (v) => setState(() => _query = v),
                     decoration: InputDecoration(
-                      hintText: '搜索频道名或分组',
+                      hintText: '搜索频道名、分组或节目名（节目单）',
                       prefixIcon: const Icon(Icons.search_rounded, size: 20),
                       isDense: true,
                       filled: true,
@@ -562,6 +756,131 @@ class _IptvScreenState extends State<IptvScreen> {
                     ),
                   ),
                 ),
+
+                // Programme-guide search results (EPG titles).
+                if (_query.trim().isNotEmpty) ...[
+                  Builder(
+                    builder: (context) {
+                      final hits = IptvService.searchEpg(
+                        widget.state.iptvChannels,
+                        _query,
+                        now: now,
+                      );
+                      if (hits.isEmpty) {
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                          child: Text(
+                            widget.state.iptvChannels.any(
+                                  (c) => c.epg.isNotEmpty,
+                                )
+                                ? '节目单里没搜到「$_query」'
+                                : '还没有 EPG 节目单数据，导入带节目单的订阅后可按节目名搜索',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppPalette.textSecondary,
+                            ),
+                          ),
+                        );
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '节目单搜索结果 (${hits.length})',
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            for (final hit in hits.take(20))
+                              Container(
+                                margin: const EdgeInsets.only(bottom: 8),
+                                decoration: BoxDecoration(
+                                  color: AppPalette.iptvSurface,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: AppPalette.hairline,
+                                  ),
+                                ),
+                                child: ListTile(
+                                  dense: true,
+                                  title: Text(
+                                    hit.program.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    '${hit.channel.name} · '
+                                    '${DateFormat('MM-dd HH:mm').format(hit.program.start)}'
+                                    ' - ${DateFormat('HH:mm').format(hit.program.end)}',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: AppPalette.textSecondary,
+                                    ),
+                                  ),
+                                  trailing: Builder(
+                                    builder: (_) {
+                                      final prog = hit.program;
+                                      final isNow =
+                                          !now.isBefore(prog.start) &&
+                                          now.isBefore(prog.end);
+                                      final isPast = !prog.end.isAfter(now);
+                                      if (isNow) {
+                                        return const QualityBadge(
+                                          label: '正在播',
+                                          color: AppPalette.iptvLive,
+                                          filled: true,
+                                        );
+                                      }
+                                      if (isPast &&
+                                          hit.channel.supportsCatchup) {
+                                        return const QualityBadge(
+                                          label: '回看',
+                                          color: AppPalette.iptvAccent,
+                                        );
+                                      }
+                                      if (!isPast) {
+                                        return const QualityBadge(
+                                          label: '预约',
+                                          color: Colors.amber,
+                                        );
+                                      }
+                                      return const SizedBox.shrink();
+                                    },
+                                  ),
+                                  onTap: () {
+                                    final prog = hit.program;
+                                    final isNow =
+                                        !now.isBefore(prog.start) &&
+                                        now.isBefore(prog.end);
+                                    final isPast = !prog.end.isAfter(now);
+                                    if (isNow) {
+                                      _playChannel(hit.channel);
+                                    } else if (isPast) {
+                                      if (hit.channel.supportsCatchup) {
+                                        _playCatchup(hit.channel, prog);
+                                      } else {
+                                        _showProgramme(hit.channel);
+                                      }
+                                    } else {
+                                      _remindProgram(hit.channel, prog);
+                                    }
+                                  },
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ],
 
                 // Group Tabs
                 SizedBox(

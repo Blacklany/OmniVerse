@@ -41,17 +41,42 @@ class _MoviesScreenState extends State<MoviesScreen> {
   Timer? _debounce;
   int _searchGeneration = 0;
 
+  // Hero carousel (v1.1.1): auto-advance + manual swipe + dots.
+  final PageController _heroCtrl = PageController();
+  Timer? _heroTimer;
+  int _heroIndex = 0;
+
+  void _startHeroTimer() {
+    _heroTimer?.cancel();
+    _heroTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted || _isFiltering || !_heroCtrl.hasClients) return;
+      final count = CatalogOrganizer.heroCarousel(
+        widget.state.mediaCatalog,
+      ).length;
+      if (count < 2) return;
+      final next = (_heroIndex + 1) % count;
+      _heroCtrl.animateToPage(
+        next,
+        duration: const Duration(milliseconds: 450),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       widget.state.loadMovieCatalog();
     });
+    _startHeroTimer();
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _heroTimer?.cancel();
+    _heroCtrl.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -440,11 +465,13 @@ class _MoviesScreenState extends State<MoviesScreen> {
                       ],
                     ),
                   )
-                else
+                else if (_isFiltering)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: _buildHeroCard(hero),
-                  ),
+                  )
+                else
+                  _buildHeroCarousel(),
                 const SizedBox(height: 22),
 
                 if (widget.state.tvboxConfigs.isNotEmpty) ...[
@@ -570,6 +597,20 @@ class _MoviesScreenState extends State<MoviesScreen> {
                 // filtered grid below so the filter truly applies.
                 if (!_isFiltering &&
                     widget.state.mediaCatalog.isNotEmpty) ...[
+                  // 为你推荐: genre-weighted from watch history;
+                  // hidden entirely when there is no history.
+                  if (CatalogOrganizer.recommendations(
+                    widget.state.mediaCatalog,
+                    historyIds,
+                  ).isNotEmpty)
+                    ..._catalogRow(
+                      '为你推荐',
+                      CatalogOrganizer.recommendations(
+                        widget.state.mediaCatalog,
+                        historyIds,
+                      ),
+                      subtitle: '按你看过的类型推荐',
+                    ),
                   if (CatalogOrganizer.topRated(
                     widget.state.mediaCatalog,
                   ).isNotEmpty) ...[
@@ -641,7 +682,8 @@ class _MoviesScreenState extends State<MoviesScreen> {
                 crossAxisSpacing: 10,
                 childAspectRatio: 0.68,
               ),
-              itemBuilder: (_, i) => _buildPosterCard(items[i]),
+              itemBuilder: (_, i) =>
+                  FadeSlideIn(index: i, child: _buildPosterCard(items[i])),
             ),
           ),
           SliverToBoxAdapter(
@@ -651,6 +693,57 @@ class _MoviesScreenState extends State<MoviesScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildHeroCarousel() {
+    final heroes = CatalogOrganizer.heroCarousel(widget.state.mediaCatalog);
+    if (heroes.isEmpty) return const SizedBox.shrink();
+    if (heroes.length == 1) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: _buildHeroCard(heroes.first),
+      );
+    }
+    final index = _heroIndex.clamp(0, heroes.length - 1);
+    return Column(
+      children: [
+        SizedBox(
+          height: 410,
+          child: PageView.builder(
+            controller: _heroCtrl,
+            itemCount: heroes.length,
+            onPageChanged: (i) {
+              setState(() => _heroIndex = i);
+              // Manual swipe resets the auto-advance clock.
+              _startHeroTimer();
+            },
+            itemBuilder: (_, i) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: _buildHeroCard(heroes[i]),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var i = 0; i < heroes.length; i++)
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: i == index ? 18 : 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: i == index
+                      ? AppPalette.netflixRed
+                      : AppPalette.textSecondary.withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -1018,6 +1111,15 @@ class _MoviesScreenState extends State<MoviesScreen> {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
+        Container(
+          width: 4,
+          height: 20,
+          margin: const EdgeInsets.only(right: 8, bottom: 1),
+          decoration: BoxDecoration(
+            color: AppPalette.netflixRed,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
         Text(
           title,
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),

@@ -33,17 +33,30 @@ class OmniVerseApp extends StatefulWidget {
   State<OmniVerseApp> createState() => _OmniVerseAppState();
 }
 
-class _OmniVerseAppState extends State<OmniVerseApp> {
+class _OmniVerseAppState extends State<OmniVerseApp>
+    with WidgetsBindingObserver {
   late final AppState _state = widget.state ?? AppState();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _syncSystemBrightness();
     if (widget.state == null) _state.hydrate();
   }
 
+  void _syncSystemBrightness() {
+    final brightness =
+        WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    _state.setSystemBrightness(brightness == Brightness.light);
+  }
+
+  @override
+  void didChangePlatformBrightness() => _syncSystemBrightness();
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (widget.state == null) _state.dispose();
     super.dispose();
   }

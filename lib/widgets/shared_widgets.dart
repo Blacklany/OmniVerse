@@ -853,3 +853,37 @@ class OmniBottomNavBar extends StatelessWidget {
     );
   }
 }
+
+/// Restrained list-entrance animation (v1.1.1): fade + 10px rise,
+/// staggered by [index] (capped so long lists never lag). Runs once
+/// per mount; scrolling re-mounts replay it briefly, which reads as
+/// a soft cascade rather than a hard pop.
+class FadeSlideIn extends StatelessWidget {
+  const FadeSlideIn({super.key, required this.child, this.index = 0});
+
+  final Widget child;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    final delayMs = (index.clamp(0, 11)) * 28;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: 320 + delayMs),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) {
+        // Hold at 0 during the stagger delay portion.
+        final start = delayMs / (320 + delayMs);
+        final v = t <= start ? 0.0 : (t - start) / (1 - start);
+        return Opacity(
+          opacity: v,
+          child: Transform.translate(
+            offset: Offset(0, 10 * (1 - v)),
+            child: child,
+          ),
+        );
+      },
+      child: child,
+    );
+  }
+}
