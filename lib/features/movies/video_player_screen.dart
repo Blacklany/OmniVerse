@@ -80,6 +80,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   late StremioStream _activeStream;
   late final PlayerSubtitleController _subtitles;
   String? _error;
+  String? _lastAvError;
+  String? _lastMpvError;
   bool _buffering = false;
   bool _landscape = true;
   bool _fillScreen = false; // default: contain, full picture, no crop
@@ -357,6 +359,64 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     );
   }
 
+  /// Headers actually sent to both players: caller headers win, but
+  /// many CMS/CDN lines 403 without a UA or Referer, so fill defaults
+  /// (Referer = stream origin) when the caller did not provide them.
+  Map<String, String> _effectiveHeaders(String url) {
+    final out = <String, String>{};
+    var hasUa = false;
+    var hasReferer = false;
+    widget.httpHeaders.forEach((k, v) {
+      out[k] = v;
+      final lower = k.toLowerCase();
+      if (lower == 'user-agent') hasUa = true;
+      if (lower == 'referer' || lower == 'referrer') hasReferer = true;
+    });
+    if (!hasUa) {
+      out['User-Agent'] =
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) '
+          'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 '
+          'Mobile/15E148 Safari/604.1';
+    }
+    if (!hasReferer) {
+      final uri = Uri.tryParse(url);
+      if (uri != null && uri.host.isNotEmpty) {
+        out['Referer'] = '${uri.scheme}://${uri.host}/';
+      }
+    }
+    return out;
+  }
+
+  /// Classify a playback failure by its real cause instead of blaming
+  /// Range support for everything.
+  String _classifyPlaybackError() {
+    final all = '${_lastAvError ?? ''} ${_lastMpvError ?? ''}'.toLowerCase();
+    if (all.contains('403') || all.contains('401') ||
+        all.contains('forbidden') || all.contains('unauthorized')) {
+      return '这条线路被服务器拒绝（403 防盗链/需要登录态），'
+          '换播放器也播不了，请换一条线路（右下角画质按钮）';
+    }
+    if (all.contains('404') || all.contains('not found') ||
+        all.contains('410')) {
+      return '这条线路的地址已失效（404），请换一条线路（右下角画质按钮）';
+    }
+    if (all.contains('timed out') || all.contains('timeout') ||
+        all.contains('network') || all.contains('connection')) {
+      return '网络连接失败或超时，换播放器也没连上。'
+          '请检查网络/代理后重试，或换一条线路';
+    }
+    if (all.contains('-12939') || all.contains('byte range') ||
+        all.contains('content length')) {
+      return '这条线路的服务器不支持断点播放，换播放器也没播起来。'
+          '请换一条线路（右下角画质按钮）';
+    }
+    if (all.contains('certificate') || all.contains('ssl') ||
+        all.contains('tls')) {
+      return '这条线路的证书有问题，换播放器也没播起来，请换一条线路';
+    }
+    return '这条线路播放失败，换播放器也没播起来，请换一条线路（右下角画质按钮）';
+  }
+
   Future<void> _initStream(StremioStream stream) async {
     final generation = ++_generation;
     final old = _controller;
@@ -381,7 +441,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     try {
       final ctrl = VideoPlayerController.networkUrl(
         Uri.parse(url),
-        httpHeaders: widget.httpHeaders,
+        httpHeaders: _effectiveHeaders(url),
       );
       _controller = ctrl;
       await ctrl.initialize().timeout(const Duration(seconds: 20));
@@ -400,6 +460,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       });
       _maybeSkipIntro();
     } catch (e) {
+      _lastAvError = '$e';
       if (!mounted || generation != _generation) return;
       // AVPlayer cannot handle no-Range/no-Content-Length servers
       // (-12939) or MKV/x265: retry once with mpv before giving up.
@@ -408,8 +469,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         setState(() {
           _videoReady = false;
           _isPlaying = false;
-          _error = '这条线路的服务器不支持断点播放，换播放器也没播起来。'
-              '请换一条线路（右下角画质按钮）';
+          _error = _classifyPlaybackError();
         });
       }
     }
@@ -441,33 +501,39 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       _mpvController = mkv.VideoController(player);
       var opened = false;
       final ready = Completer<bool>();
+      void markReady() {
+        if (opened || !mounted || generation != _generation) return;
+        opened = true;
+        if (!ready.isCompleted) ready.complete(true);
+        setState(() {
+          _usingMpv = true;
+          _videoReady = true;
+          _isPlaying = true;
+          _error = null;
+        });
+        _maybeSkipIntro();
+        _playStartedAt ??= DateTime.now();
+      }
       _mpvSubs.add(
         player.stream.duration.listen((d) {
           if (!mounted || generation != _generation) return;
-          if (d > Duration.zero && !opened) {
-            opened = true;
-            if (!ready.isCompleted) ready.complete(true);
-            setState(() {
-              _usingMpv = true;
-              _videoReady = true;
-              _isPlaying = true;
-              _error = null;
-              _duration = d;
-            });
-            _maybeSkipIntro();
-            _playStartedAt ??= DateTime.now();
-          } else if (d > Duration.zero) {
+          if (d > Duration.zero) {
             setState(() => _duration = d);
+            markReady();
           }
         }),
       );
       _mpvSubs.add(
         player.stream.position.listen((pos) {
+          // Live / no-duration streams never report duration; a moving
+          // position also proves playback started.
+          if (pos > Duration.zero) markReady();
           if (mounted && _usingMpv) setState(() => _position = pos);
         }),
       );
       _mpvSubs.add(
         player.stream.playing.listen((playing) {
+          if (playing) markReady();
           if (mounted && _usingMpv) setState(() => _isPlaying = playing);
         }),
       );
@@ -477,19 +543,32 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         }),
       );
       _mpvSubs.add(
-        player.stream.error.listen((_) {
-          if (!ready.isCompleted) ready.complete(false);
+        player.stream.error.listen((err) {
+          // mpv emits non-fatal errors too; record for classification
+          // but let the ready/timeout race decide success.
+          _lastMpvError = '$err';
         }),
       );
+      // Plain-http and self-signed CDN lines: don't let TLS checks or
+      // short network timeouts kill the fallback.
+      try {
+        final platform = player.platform;
+        if (platform is mk.NativePlayer) {
+          await platform.setProperty('tls-verify', 'no');
+          await platform.setProperty('network-timeout', '20');
+          await platform.setProperty('demuxer-lavf-o', 'reconnect=1');
+        }
+      } catch (_) {}
       await player.open(
-        mk.Media(url, httpHeaders: widget.httpHeaders),
+        mk.Media(url, httpHeaders: _effectiveHeaders(url)),
       );
       await player.setRate(_speed);
       return await ready.future.timeout(
         const Duration(seconds: 25),
         onTimeout: () => opened,
       );
-    } catch (_) {
+    } catch (e) {
+      _lastMpvError = '$e';
       return false;
     }
   }
@@ -498,11 +577,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     if (!mounted || _controller == null) return;
     final val = _controller!.value;
     if (val.hasError && _error == null && !_usingMpv) {
+      _lastAvError = val.errorDescription;
       _initMpv(_activeStream, _generation).then((ok) {
         if (!ok && mounted) {
-          setState(
-            () => _error = '播放出错，换播放器也没播起来，请重试或换线路',
-          );
+          setState(() => _error = _classifyPlaybackError());
         }
       });
     }
