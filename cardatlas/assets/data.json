@@ -1,0 +1,2349 @@
+{
+ "date": "2026-12-24",
+ "regions": [
+  {
+   "code": "US",
+   "name": "美区",
+   "flag": "🇺🇸",
+   "note": "统一 Apple Gift Card，可充余额买订阅/App，也可官网买硬件。锁区，只能充美区 Apple ID。"
+  },
+  {
+   "code": "CA",
+   "name": "加区",
+   "flag": "🇨🇦",
+   "note": "统一卡，锁加区。跨境支付常被砍单。"
+  },
+  {
+   "code": "GB",
+   "name": "英区",
+   "flag": "🇬🇧",
+   "note": "统一卡 £，锁英区。"
+  },
+  {
+   "code": "DE",
+   "name": "德区",
+   "flag": "🇩🇪",
+   "note": "统一卡 €，锁德国区，欧元各国不互通。"
+  },
+  {
+   "code": "FR",
+   "name": "法区",
+   "flag": "🇫🇷",
+   "note": "统一卡 €，锁法国区。"
+  },
+  {
+   "code": "NL",
+   "name": "荷兰",
+   "flag": "🇳🇱",
+   "note": "统一卡 €，锁荷兰区。dundle 荷兰 8 折说法存疑。"
+  },
+  {
+   "code": "HK",
+   "name": "港区",
+   "flag": "🇭🇰",
+   "note": "分清 Apple Store 礼品卡（硬件）与 App Store Card，不能互换，充余额认准后者。"
+  },
+  {
+   "code": "JP",
+   "name": "日区",
+   "flag": "🇯🇵",
+   "note": "统一卡，乐天认定店/Amazon.co.jp 原价，活动返点。"
+  },
+  {
+   "code": "AU",
+   "name": "澳区",
+   "flag": "🇦🇺",
+   "note": "统一卡。Coles/Woolworths 20 倍积分约 10% 返还。"
+  },
+  {
+   "code": "TR",
+   "name": "土区",
+   "flag": "🇹🇷",
+   "note": "Oyunfor 本地原价+约2.5%手续费；SEAGM 溢价约10%。"
+  },
+  {
+   "code": "PH",
+   "name": "菲区",
+   "flag": "🇵🇭",
+   "note": "官方无账户余额支付结构问题，分清卡种；更稳妥绑 GCash 直付。"
+  },
+  {
+   "code": "TW",
+   "name": "台区",
+   "flag": "🇹🇼",
+   "note": "渠道最完整：PChome、超商。Apple 台湾官网仅硬件卡。"
+  },
+  {
+   "code": "IN",
+   "name": "印度",
+   "flag": "🇮🇳",
+   "note": "App Store Code 体系，Amazon.in/Flipkart/PhonePe 授权。"
+  },
+  {
+   "code": "KR",
+   "name": "韩区",
+   "flag": "🇰🇷",
+   "note": "⚠️ 无账户余额、无官方卡，买卡即坑。绑 kakaopay 等本地支付。"
+  },
+  {
+   "code": "SG",
+   "name": "新加坡",
+   "flag": "🇸🇬",
+   "note": "⚠️ 余额 2024-07-01 已停用，只剩实体店硬件卡。"
+  },
+  {
+   "code": "MY",
+   "name": "马来西亚",
+   "flag": "🇲🇾",
+   "note": "⚠️ 官网只卖硬件卡，无余额。绑 Touch'n'Go/ShopeePay 等。"
+  },
+  {
+   "code": "TH",
+   "name": "泰国",
+   "flag": "🇹🇭",
+   "note": "⚠️ 官网只卖硬件卡，无余额。绑 TrueMoney 等。"
+  },
+  {
+   "code": "VN",
+   "name": "越南",
+   "flag": "🇻🇳",
+   "note": "官方支持余额，但本地正规零售缺位，转售码谨慎。"
+  },
+  {
+   "code": "ID",
+   "name": "印尼",
+   "flag": "🇮🇩",
+   "note": "官方仅 adding funds 充值，无礼品卡，IDR 转售卡存疑。"
+  },
+  {
+   "code": "PL",
+   "name": "波兰",
+   "flag": "🇵🇱",
+   "note": "统一卡 PLN。"
+  },
+  {
+   "code": "SE",
+   "name": "瑞典",
+   "flag": "🇸🇪",
+   "note": "统一卡 SEK。"
+  },
+  {
+   "code": "CH",
+   "name": "瑞士",
+   "flag": "🇨🇭",
+   "note": "统一卡 CHF。无 Amazon 本地站。"
+  },
+  {
+   "code": "ES",
+   "name": "西班牙",
+   "flag": "🇪🇸",
+   "note": "统一卡 €，锁西班牙区。"
+  },
+  {
+   "code": "IT",
+   "name": "意大利",
+   "flag": "🇮🇹",
+   "note": "统一卡 €，锁意大利区。"
+  },
+  {
+   "code": "AE",
+   "name": "阿联酋",
+   "flag": "🇦🇪",
+   "note": "统一卡 AED，注意旧 Apple Store 硬件卡不能充 App Store。"
+  },
+  {
+   "code": "SA",
+   "name": "沙特",
+   "flag": "🇸🇦",
+   "note": "卡种口径冲突，硬件用途未核实，只按 App Store 余额预期购买。别买 Noon 的阿联酋卡。"
+  },
+  {
+   "code": "ZA",
+   "name": "南非",
+   "flag": "🇿🇦",
+   "note": "App Store & iTunes 余额卡，不能买硬件。iStore 自有卡不能充 App Store。"
+  },
+  {
+   "code": "BR",
+   "name": "巴西",
+   "flag": "🇧🇷",
+   "note": "App Store Card 仅数字服务，不能买硬件。"
+  },
+  {
+   "code": "MX",
+   "name": "墨西哥",
+   "flag": "🇲🇽",
+   "note": "App Store Card 仅 Apple 媒体服务。"
+  },
+  {
+   "code": "CN",
+   "name": "中区",
+   "flag": "🇨🇳",
+   "note": "中区卡渠道少，市场挂单溢价/来源风险。"
+  },
+  {
+   "code": "RU",
+   "name": "俄区",
+   "flag": "🇷🇺",
+   "note": "渠道有限，谨慎核实。"
+  },
+  {
+   "code": "EU",
+   "name": "欧区",
+   "flag": "🇪🇺",
+   "note": "欧元卡按国家锁区，德/法/奥不能互通。"
+  },
+  {
+   "code": "GLOBAL",
+   "name": "全球/多区",
+   "flag": "🌍",
+   "note": "跨区平台，买前核对卡区与账户区一致。"
+  }
+ ],
+ "channels": [
+  {
+   "id": "6252a55183",
+   "name": "Apple 官网（各国站）",
+   "tier": "A",
+   "regions": [
+    "US",
+    "CA",
+    "GB"
+   ],
+   "url": "https://www.apple.com/uk/shop/buy-giftcard/giftcard/50-pounds",
+   "payment": "信用卡/借记卡、Apple Pay 等（以各国结算页为准）；非本地账单地址常被砍单，不能用 Apple 账户余额买新礼品卡",
+   "denominations": "英区电子卡 £25–£500 可自选（Apple UK 帮助页）；美区电子卡常见 $10 起（第三方转述，未在官网页核到上限，标注未核实）；加区页面有 $50 CAD 商品页",
+   "price": "原价，无折扣。例：英区 £50 卡售 £50、加区 $50 卡售 50 CAD（商品页 JSON-LD）",
+   "reputation": "Apple 官方直营，无需第三方口碑",
+   "risk": "安全性最高；唯一门槛是支付卡地区。邮件发卡通常约 1 小时内（零售指南转述，以站内为准）",
+   "note": "- 网址：英区 https://www.apple.com/uk/shop/buy-giftcard/giftcard/50-pounds ；加区 https://www.apple.com/ca/shop/buy-giftcard/giftcard/50-dollars ；美/德/法等进对应国家 apple.com 的 gift card 页（以站内为准）\n- 支持地区：美区、加区、英区、欧区各国分别下单，卡面币种与账号区必须一致\n- 面额：英区电子卡 £25–£500 可自选（Apple UK 帮助页）；美区电子卡常见 $10 起（第三方转述，未在官网页核到上限，标注未核实）；加区页面有 $50 CAD 商品页\n- 支付方式：信用卡/借记卡、Apple Pay 等（以各国结算页为准）；非本地账单地址常被砍单，不能用 Apple 账户余额买新礼品卡\n- 折扣力度：原价，无折扣。例：英区 £50 卡售 £50、加区 $50 卡售 50 CAD（商品页 JSON-LD）\n- 口碑依据：Apple 官方直营，无需第三方口碑\n- 风险提示：安全性最高；唯一门槛是支付卡地区。邮件发卡通常约 1 小时内（零售指南转述，以站内为准）"
+  },
+  {
+   "id": "3d5f4d3d20",
+   "name": "Amazon（美 / 加 / 英）",
+   "tier": "A",
+   "regions": [
+    "US",
+    "CA",
+    "GB"
+   ],
+   "url": "https://www.amazon.com/dp/B08F3C99KN/ref=cm_sw_r_fa_ud_ct_3K29YRKMBBYJ9X8NNSR1",
+   "payment": "Amazon 账户绑定的信用卡等正规支付；卖家为 ACI Gift Cards（Amazon 旗下公司，美/加）/ Amazon EU S.à r.l. 分发（英）",
+   "denominations": "美区 $15–$500 邮件/短信发卡；加区 $15–$500 邮件发卡；英区有 £10 邮件卡商品页（更大面额以站内为准）",
+   "price": "日常原价（英区 £10 售 £10）；节点促销如 2026 黑五买 $100 送 $15 Amazon 券（Slickdeals/ deals 站记录，已过期，仅作力度参考）",
+   "reputation": "Amazon 自营发卡主体明确写在商品页；加区电子卡商品页显示 4.2 星（6,106 条，含诈骗提醒类评价）",
+   "risk": "只买 Amazon 自营/ACI 发卡的 listing，避开第三方卖家；跨境账号可能被风控砍单",
+   "note": "- 网址：美区 https://www.amazon.com/dp/B08F3C99KN/ref=cm_sw_r_fa_ud_ct_3K29YRKMBBYJ9X8NNSR1 ；加区 https://www.amazon.ca/Apple-Gift-Card-accessories-Delivery/dp/B093GZXXRT?_encoding=UTF8&pf_rd_m=A2EUQ1WTGCTBG2&pf_rd_s=merchandised-search-4&pf_rd_r=8WF704PAAGN243NP1EHD&pf_rd_p=7ecf773e-ec1d-4eba-aa8a-2048be343457&pf_rd_t=&pf_rd_i=19921261011 ；英区 https://www.amazon.co.uk/dp/B09XNJNKY2/ref=cm_sw_r_cso_fm_apin_dp_ss_4ZGVKD3VESH6K3HXPM60_1\n- 支持地区：amazon.com=美区、amazon.ca=加区、amazon.co.uk=英区；欧区各国 Amazon 是否在售本次未逐一核实，标注未核实\n- 面额：美区 $15–$500 邮件/短信发卡；加区 $15–$500 邮件发卡；英区有 £10 邮件卡商品页（更大面额以站内为准）\n- 支付方式：Amazon 账户绑定的信用卡等正规支付；卖家为 ACI Gift Cards（Amazon 旗下公司，美/加）/ Amazon EU S.à r.l. 分发（英）\n- 折扣力度：日常原价（英区 £10 售 £10）；节点促销如 2026 黑五买 $100 送 $15 Amazon 券（Slickdeals/ deals 站记录，已过期，仅作力度参考）\n- 口碑依据：Amazon 自营发卡主体明确写在商品页；加区电子卡商品页显示 4.2 星（6,106 条，含诈骗提醒类评价）\n- 风险提示：只买 Amazon 自营/ACI 发卡的 listing，避开第三方卖家；跨境账号可能被风控砍单"
+  },
+  {
+   "id": "3006f39c12",
+   "name": "Best Buy（美 / 加）",
+   "tier": "A",
+   "regions": [
+    "US",
+    "CA"
+   ],
+   "url": "https://www.bestbuy.com/product/50-apple-gift-card-app-store-apple-music-itunes-iphone-ipad-airpods-accessories-and-more-digital/6421950",
+   "payment": "信用卡等（美区需 BestBuy.com 账号；不能用 Best Buy 礼品卡买礼品卡，加区页明确写明）",
+   "denominations": "美区数字卡 $15/$25/$50/$100/$200 等；加区 $25/$50/$100/$200 邮件发卡（抓取时加区 $50 显示售罄）",
+   "price": "原价（美区 $50 售 $50、加区 $50 售 50 CAD）；黑五曾有买 $100 送 $15 Best Buy 券",
+   "reputation": "北美大型连锁零售商自营 listing，卖家标注 Sold by Best Buy",
+   "risk": "数字卡不可退；跨境支付可能被拒",
+   "note": "- 网址：美区 https://www.bestbuy.com/product/50-apple-gift-card-app-store-apple-music-itunes-iphone-ipad-airpods-accessories-and-more-digital/6421950 ；加区 https://www.bestbuy.ca/en-ca/product/apple-gift-card-50-digital-download-email-delivery/16699427?source=\n- 支持地区：美区、加区\n- 面额：美区数字卡 $15/$25/$50/$100/$200 等；加区 $25/$50/$100/$200 邮件发卡（抓取时加区 $50 显示售罄）\n- 支付方式：信用卡等（美区需 BestBuy.com 账号；不能用 Best Buy 礼品卡买礼品卡，加区页明确写明）\n- 折扣力度：原价（美区 $50 售 $50、加区 $50 售 50 CAD）；黑五曾有买 $100 送 $15 Best Buy 券\n- 口碑依据：北美大型连锁零售商自营 listing，卖家标注 Sold by Best Buy\n- 风险提示：数字卡不可退；跨境支付可能被拒"
+  },
+  {
+   "id": "6e9f7f7ef8",
+   "name": "Target / Walmart（美区）",
+   "tier": "A",
+   "regions": [
+    "US"
+   ],
+   "url": "https://www.target.com",
+   "payment": "信用卡、Target Circle/RedCard、Walmart Pay/PayPal 等（以站内为准）",
+   "denominations": "实体卡常见 $15/$25/$50/$100（第三方指南转述，以站内为准）；均有邮件发卡版",
+   "price": "日常原价；黑五 Target 曾有买 $100 送 $15 Target 券，RedCard/Circle 有积分返还类权益（非直接降价）",
+   "reputation": "美国大型连锁零售商；Slickdeals 2026-11-25 礼品卡促销汇总帖记录其 Apple 卡促销",
+   "risk": "主要服务美国本地支付；海外卡下单成功率未核实",
+   "note": "- 网址：target.com / walmart.com 站内搜 Apple Gift Card（本次未抓到可引用的商品页直链，标注未核实直链）\n- 支持地区：美区\n- 面额：实体卡常见 $15/$25/$50/$100（第三方指南转述，以站内为准）；均有邮件发卡版\n- 支付方式：信用卡、Target Circle/RedCard、Walmart Pay/PayPal 等（以站内为准）\n- 折扣力度：日常原价；黑五 Target 曾有买 $100 送 $15 Target 券，RedCard/Circle 有积分返还类权益（非直接降价）\n- 口碑依据：美国大型连锁零售商；Slickdeals 2026-11-25 礼品卡促销汇总帖记录其 Apple 卡促销\n- 风险提示：主要服务美国本地支付；海外卡下单成功率未核实"
+  },
+  {
+   "id": "fb54987634",
+   "name": "Currys（英区，实体卡为主）",
+   "tier": "A",
+   "regions": [
+    "GB"
+   ],
+   "url": "https://www.currys.co.uk/products/apple-gift-card-£25-10268909.html",
+   "payment": "信用卡等英国零售支付（以站内为准）",
+   "denominations": "£25/£50/£100 实体卡（商品页在售）",
+   "price": "原价（£25 售 £25）",
+   "reputation": "英国大型电器连锁；Startselect 英区指南把 Currys/Argos/Tesco/Sainsbury's 等列为实体卡购买点",
+   "risk": "实体卡需邮寄/自提，不是自动发码；只适合人在英国或有英国收货地址时",
+   "note": "- 网址：https://www.currys.co.uk/products/apple-gift-card-£25-10268909.html\n- 支持地区：英区\n- 面额：£25/£50/£100 实体卡（商品页在售）\n- 支付方式：信用卡等英国零售支付（以站内为准）\n- 折扣力度：原价（£25 售 £25）\n- 口碑依据：英国大型电器连锁；Startselect 英区指南把 Currys/Argos/Tesco/Sainsbury's 等列为实体卡购买点\n- 风险提示：实体卡需邮寄/自提，不是自动发码；只适合人在英国或有英国收货地址时"
+  },
+  {
+   "id": "b294db0cf5",
+   "name": "Startselect（英区 / 欧区，授权分销）",
+   "tier": "A",
+   "regions": [
+    "US",
+    "CA",
+    "GB",
+    "DE",
+    "FR",
+    "EU"
+   ],
+   "url": "https://startselect.com/fr-en/gift-cards/apple-gift-cards",
+   "payment": "iDEAL、PayPal、Klarna、Bancontact、信用卡等（因国家而异，商品页明示 iDEAL/PayPal/Klarna）",
+   "denominations": "法区 €15/€25/€50/€100 及自选面额；德区 €15/€25/€50/€100、自选 €10–€250（指南页）；英区 £10/£15/£25/£50 等（指南页链接）",
+   "price": "原价（法区页结构化数据：€15 卡售 €15、€50 售 €50、€100 售 €100）；无折扣，胜在本地支付全、发码快",
+   "reputation": "Trustpilot 4.4/5、约 43,300 条评价（2026-12 抓取）；自称 Apple 官方合作伙伴、700 万+ 用户、<10 秒发码（站方宣称）",
+   "risk": "选错国家站=买错区卡；个别评价提及无效码，保留订单号找客服",
+   "note": "- 网址：法区 https://startselect.com/fr-en/gift-cards/apple-gift-cards ；英区指南 https://startselect.com/gb-en/info/apple/where-to-buy-itunes-gift-cards ；德区指南 https://startselect.com/de-en/info/apple/where-to-buy-itunes-gift-cards\n- 支持地区：英区 £、德/法/荷/比/奥等欧区 €（按国家分站选卡）；美区/加区本次未核实其在售\n- 面额：法区 €15/€25/€50/€100 及自选面额；德区 €15/€25/€50/€100、自选 €10–€250（指南页）；英区 £10/£15/£25/£50 等（指南页链接）\n- 支付方式：iDEAL、PayPal、Klarna、Bancontact、信用卡等（因国家而异，商品页明示 iDEAL/PayPal/Klarna）\n- 折扣力度：原价（法区页结构化数据：€15 卡售 €15、€50 售 €50、€100 售 €100）；无折扣，胜在本地支付全、发码快\n- 口碑依据：Trustpilot 4.4/5、约 43,300 条评价（2026-12 抓取）；自称 Apple 官方合作伙伴、700 万+ 用户、<10 秒发码（站方宣称）\n- 风险提示：选错国家站=买错区卡；个别评价提及无效码，保留订单号找客服"
+  },
+  {
+   "id": "f6a04d5be8",
+   "name": "Pockyt Shop（美区卡，支付宝/微信支付，适合中国用户）",
+   "tier": "A",
+   "regions": [
+    "US",
+    "CN"
+   ],
+   "url": "https://shop.pockyt.io/product?_t=1797412547627#/pages/detail/index?brand=Apple%20Gift%20Card",
+   "payment": "支付宝、微信支付、AlipayHK、TNG、GCash 等（商品页明示）",
+   "denominations": "USD 2–500 自选，另有 $10/$20/$30/$40/$50/$100/$200 档位",
+   "price": "接近实时汇率+约 1% 服务费（中文社区 2026-09 实测 $20 卡约 ¥135.98，转述）；无大折扣。注意：2026-12-24 抓取时各档位显示 Out of stock，下单前先看库存",
+   "reputation": "运营方 Pockyt（原 Yuansfer，美国持牌支付公司背景，多篇中文攻略称其为授权跨境渠道）；本次未核到 Trustpilot 页，口碑以中文社区长期使用转述为主，标注部分未核实",
+   "risk": "数字卡售出不退；收件邮箱填错无法找回；支付宝用国际卡付款超 ¥200 可能加收 3%（攻略转述）；认准 shop.pockyt.io 与官方小程序，防仿冒站",
+   "note": "- 网址：https://shop.pockyt.io/product?_t=1797412547627#/pages/detail/index?brand=Apple%20Gift%20Card （或支付宝切美国城市后搜 Pockyt Shop 小程序）\n- 支持地区：美区 Apple Gift Card（页面标注 United States / US Residents Only）\n- 面额：USD 2–500 自选，另有 $10/$20/$30/$40/$50/$100/$200 档位\n- 支付方式：支付宝、微信支付、AlipayHK、TNG、GCash 等（商品页明示）\n- 折扣力度：接近实时汇率+约 1% 服务费（中文社区 2026-09 实测 $20 卡约 ¥135.98，转述）；无大折扣。注意：2026-12-24 抓取时各档位显示 Out of stock，下单前先看库存\n- 口碑依据：运营方 Pockyt（原 Yuansfer，美国持牌支付公司背景，多篇中文攻略称其为授权跨境渠道）；本次未核到 Trustpilot 页，口碑以中文社区长期使用转述为主，标注部分未核实\n- 风险提示：数字卡售出不退；收件邮箱填错无法找回；支付宝用国际卡付款超 ¥200 可能加收 3%（攻略转述）；认准 shop.pockyt.io 与官方小程序，防仿冒站\n\n---"
+  },
+  {
+   "id": "89117457bb",
+   "name": "Jerry Cards（美区）",
+   "tier": "B",
+   "regions": [
+    "US"
+   ],
+   "url": "https://www.jerrycards.com/news/jerry-cards-us-apple-gift-card-in-20-seconds",
+   "payment": "Apple Pay、PayPal、信用卡",
+   "denominations": "$25–$500（站方页）；分享页另写 $5–$500，以站内为准",
+   "price": "无折扣、溢价销售（站方在 Trustpilot 回复承认 2026-12 价格上涨、称美区卡全球缺货成本上升）；具体售价本次未抓到商品页，标注未核实、以站内为准",
+   "reputation": "Trustpilot 约 9,200 条、4.5–4.6/5；自称 2009 年运营至今、99% 订单秒到、不发货全额退款（站方回复）",
+   "risk": "价格贵；偶有延迟与已兑换投诉；适合「只要能买到美区卡」场景，不适合图便宜",
+   "note": "- 网址：https://www.jerrycards.com/news/jerry-cards-us-apple-gift-card-in-20-seconds （站内 Shop 入口买卡）\n- 支持地区：美区卡全球发码\n- 面额：$25–$500（站方页）；分享页另写 $5–$500，以站内为准\n- 支付方式：Apple Pay、PayPal、信用卡\n- 折扣力度：无折扣、溢价销售（站方在 Trustpilot 回复承认 2026-12 价格上涨、称美区卡全球缺货成本上升）；具体售价本次未抓到商品页，标注未核实、以站内为准\n- 口碑依据：Trustpilot 约 9,200 条、4.5–4.6/5；自称 2009 年运营至今、99% 订单秒到、不发货全额退款（站方回复）\n- 风险提示：价格贵；偶有延迟与已兑换投诉；适合「只要能买到美区卡」场景，不适合图便宜"
+  },
+  {
+   "id": "022fcd3989",
+   "name": "MyGiftCardSupply（美区为主）",
+   "tier": "B",
+   "regions": [
+    "US"
+   ],
+   "url": "https://www.mygiftcardsupply.com/blog/content-with-united-states-itunes-cards/",
+   "payment": "PayPal、信用卡/借记卡、Bitcoin（Trustpilot 介绍页）",
+   "denominations": "美区 $10/$15/$25/$50/$100（站方博客），另有 $200 报价记录",
+   "price": "明显溢价。第三方比价（2026-11-16）记录：$50 卡售 $58.92、$100 卡售 $116.92、$200 卡售 $229.92；另一比价页价格更高。网上流传的「1–3% 折扣」与实测报价矛盾，以站内结算价为准",
+   "reputation": "Trustpilot 3.8/5、约 7,220 条；自称运营 12 年以上、美国公司（Boulder, Colorado）",
+   "risk": "溢价高、无性价比；差评含无效码/地区不符；非必要不优先",
+   "note": "- 网址：https://www.mygiftcardsupply.com/blog/content-with-united-states-itunes-cards/ （站内商品页买卡）\n- 支持地区：美区及多国卡（Trustpilot 介绍页称专营 US 与国际卡）\n- 面额：美区 $10/$15/$25/$50/$100（站方博客），另有 $200 报价记录\n- 支付方式：PayPal、信用卡/借记卡、Bitcoin（Trustpilot 介绍页）\n- 折扣力度：明显溢价。第三方比价（2026-11-16）记录：$50 卡售 $58.92、$100 卡售 $116.92、$200 卡售 $229.92；另一比价页价格更高。网上流传的「1–3% 折扣」与实测报价矛盾，以站内结算价为准\n- 口碑依据：Trustpilot 3.8/5、约 7,220 条；自称运营 12 年以上、美国公司（Boulder, Colorado）\n- 风险提示：溢价高、无性价比；差评含无效码/地区不符；非必要不优先"
+  },
+  {
+   "id": "f4161a0f39",
+   "name": "dundle（英 / 加 / 欧 / 美）",
+   "tier": "C",
+   "regions": [
+    "US",
+    "CA",
+    "GB",
+    "NL",
+    "EU"
+   ],
+   "url": "https://dundle.com/gb/itunes/",
+   "payment": "PayPal、Apple Pay、Google Pay、信用卡等（英区 6 种、加区 5 种，商品页明示）；免注册、邮箱收码、秒发",
+   "denominations": "英区 £5–£200 自选（商品页）；加区面额以站内为准",
+   "price": "以原价+服务费为主（结算页为准，本次商品页结构化价格为异常低值/售罄状态，不可信，标注未核实）；不要期待折扣",
+   "reputation": "Trustpilot 3.8/5、约 79,900 条；荷兰 Korsit B.V. 运营、2012 年起售卡（第三方评测核到注册信息）",
+   "risk": "2026-11/12 差评集中爆发「Apple/Xbox 码已被兑换、退款慢、身份验证循环」；买前看近期评价，小额试单",
+   "note": "- 网址：英区 https://dundle.com/gb/itunes/ ；加区 https://dundle.com/ca/itunes/\n- 支持地区：英区 £5–£200、加区 CAD、欧区多国、美区（美区卡有已兑换投诉记录）\n- 面额：英区 £5–£200 自选（商品页）；加区面额以站内为准\n- 支付方式：PayPal、Apple Pay、Google Pay、信用卡等（英区 6 种、加区 5 种，商品页明示）；免注册、邮箱收码、秒发\n- 折扣力度：以原价+服务费为主（结算页为准，本次商品页结构化价格为异常低值/售罄状态，不可信，标注未核实）；不要期待折扣\n- 口碑依据：Trustpilot 3.8/5、约 79,900 条；荷兰 Korsit B.V. 运营、2012 年起售卡（第三方评测核到注册信息）\n- 风险提示：2026-11/12 差评集中爆发「Apple/Xbox 码已被兑换、退款慢、身份验证循环」；买前看近期评价，小额试单"
+  },
+  {
+   "id": "3402565105",
+   "name": "Recharge.com（欧区为主）",
+   "tier": "B",
+   "regions": [
+    "NL",
+    "ES",
+    "EU"
+   ],
+   "url": "https://www.recharge.com/en/nl/apple?auth=login",
+   "payment": "iDEAL、Klarna、Apple Pay、PayPal、信用卡（因国家而异）",
+   "denominations": "€10–€250（标题页），结构化价格 €15–€100",
+   "price": "原价+透明服务费（站方 Trustpilot 回复明示收服务费）；Apple 卡不适用其折扣码（站方回复）",
+   "reputation": "Trustpilot 3.9/5、约 97,900 条",
+   "risk": "差评含 Apple 卡已兑换、验证失败、客服推诿；服务费使总价高于面额",
+   "note": "- 网址：https://www.recharge.com/en/nl/apple?auth=login （荷兰站示例；另有西班牙等国站）\n- 支持地区：荷兰/西班牙等欧区国家站，€ 卡按国选\n- 面额：€10–€250（标题页），结构化价格 €15–€100\n- 支付方式：iDEAL、Klarna、Apple Pay、PayPal、信用卡（因国家而异）\n- 折扣力度：原价+透明服务费（站方 Trustpilot 回复明示收服务费）；Apple 卡不适用其折扣码（站方回复）\n- 口碑依据：Trustpilot 3.9/5、约 97,900 条\n- 风险提示：差评含 Apple 卡已兑换、验证失败、客服推诿；服务费使总价高于面额"
+  },
+  {
+   "id": "b6f1721396",
+   "name": "aufladen.de（德区）",
+   "tier": "B",
+   "regions": [
+    "DE",
+    "NL"
+   ],
+   "url": "https://de.trustpilot.com/review/aufladen.de?page=8",
+   "payment": "PayPal、Klarna 等（评价与第三方页提及；PayPal 另收费）",
+   "denominations": "以站内为准（本次未抓商品页，标注未核实）",
+   "price": "原价+服务费（第三方页：按产品/支付方式收服务费，结算页显示）",
+   "reputation": "Trustpilot 4.3/5、约 4,150 条；运营方 RLN.com B.V.（荷兰注册），自称 2003 年起售预付码（第三方页转述）",
+   "risk": "服务费叠加、个别未到账投诉；德区卡只充德国账号",
+   "note": "- 网址：aufladen.de（Trustpilot 页 https://de.trustpilot.com/review/aufladen.de?page=8 ）\n- 支持地区：德国 € 卡及德国预付充值\n- 面额：以站内为准（本次未抓商品页，标注未核实）\n- 支付方式：PayPal、Klarna 等（评价与第三方页提及；PayPal 另收费）\n- 折扣力度：原价+服务费（第三方页：按产品/支付方式收服务费，结算页显示）\n- 口碑依据：Trustpilot 4.3/5、约 4,150 条；运营方 RLN.com B.V.（荷兰注册），自称 2003 年起售预付码（第三方页转述）\n- 风险提示：服务费叠加、个别未到账投诉；德区卡只充德国账号"
+  },
+  {
+   "id": "ec28252bd6",
+   "name": "PCGameSupply（美 / 加等）",
+   "tier": "B",
+   "regions": [
+    "US",
+    "CA"
+   ],
+   "url": "https://ca.trustpilot.com/review/www.pcgamesupply.com",
+   "payment": "PayPal、Visa/Mastercard、Bitcoin、Interac e-Transfer 等（第三方转述+评价提及，以站内为准）",
+   "denominations": "以站内为准（本次未抓商品页，标注未核实）",
+   "price": "无可靠折扣证据，以站内为准",
+   "reputation": "Trustpilot 3.7/5、约 45,680 条；加拿大公司（Calgary，第三方转述）",
+   "risk": "差评明确提及 Apple 卡已兑换/余额为 0、验证门槛、客服慢；只小额、用 PayPal/信用卡",
+   "note": "- 网址：pcgamesupply.com（Trustpilot 页 https://ca.trustpilot.com/review/www.pcgamesupply.com ）\n- 支持地区：美区/加区等数字卡（以站内为准）\n- 面额：以站内为准（本次未抓商品页，标注未核实）\n- 支付方式：PayPal、Visa/Mastercard、Bitcoin、Interac e-Transfer 等（第三方转述+评价提及，以站内为准）\n- 折扣力度：无可靠折扣证据，以站内为准\n- 口碑依据：Trustpilot 3.7/5、约 45,680 条；加拿大公司（Calgary，第三方转述）\n- 风险提示：差评明确提及 Apple 卡已兑换/余额为 0、验证门槛、客服慢；只小额、用 PayPal/信用卡"
+  },
+  {
+   "id": "48b7590707",
+   "name": "Bitrefill（欧区/多国，加密货币支付）",
+   "tier": "B",
+   "regions": [
+    "US",
+    "DE",
+    "EU"
+   ],
+   "url": "https://www.bitrefill.com/de/en/gift-cards/itunes-germany/50-euro/",
+   "payment": "Bitcoin/Lightning、Ethereum、USDT/USDC、Litecoin、Dogecoin、Dash、Binance Pay 等加密货币为主（商品页明示）；部分地区另有法币支付，未核实",
+   "denominations": "德区有 €50 卡页，结构化价格起价 €5（多面额，以站内为准）",
+   "price": "面额价+加密汇率/费用，以结算页为准；无折扣证据",
+   "reputation": "Trustpilot 4.5/5、约 3,020 条；自称 2014 年起运营、覆盖 170+ 国家",
+   "risk": "加密支付不可逆；2026-12 有 Apple 卡已兑换且退款拖延的差评；有克隆钓鱼站（pay-bitrgift.com 等），务必手动输入 bitrefill.com；只适合手里有加密且小额场景",
+   "note": "- 网址：德区 https://www.bitrefill.com/de/en/gift-cards/itunes-germany/50-euro/\n- 支持地区：德区 € 卡商品页已核；另有多国卡（含美/英，以站内目录为准）\n- 面额：德区有 €50 卡页，结构化价格起价 €5（多面额，以站内为准）\n- 支付方式：Bitcoin/Lightning、Ethereum、USDT/USDC、Litecoin、Dogecoin、Dash、Binance Pay 等加密货币为主（商品页明示）；部分地区另有法币支付，未核实\n- 折扣力度：面额价+加密汇率/费用，以结算页为准；无折扣证据\n- 口碑依据：Trustpilot 4.5/5、约 3,020 条；自称 2014 年起运营、覆盖 170+ 国家\n- 风险提示：加密支付不可逆；2026-12 有 Apple 卡已兑换且退款拖延的差评；有克隆钓鱼站（pay-bitrgift.com 等），务必手动输入 bitrefill.com；只适合手里有加密且小额场景"
+  },
+  {
+   "id": "f2b321e005",
+   "name": "CardCash（美区二手转售）",
+   "tier": "C",
+   "regions": [
+    "US"
+   ],
+   "url": "",
+   "payment": "",
+   "denominations": "",
+   "price": "",
+   "reputation": "",
+   "risk": "",
+   "note": "- 网址：cardcash.com\n- 疑点：2009 年成立、BBB A+、曾被纳斯达克上市公司收购，属正规经营；但卖的是二手回收卡，Trustpilot 仅约 2.4–2.8/5（约 3,650 条，不同抓取口径）、近期差评多为余额被清零；只有 45 天余额保障，过期不赔。折扣曾被宣传「最高 8%」，但 2026-12 第三方实测各品牌折扣 0%–4.4%。为几美元折扣承担余额被盗刷/账号风险，不值得。不推荐用于 Apple 卡长期账号充值。"
+  },
+  {
+   "id": "419b6a7871",
+   "name": "Gamecardsdirect（欧区）",
+   "tier": "C",
+   "regions": [
+    "NL",
+    "EU"
+   ],
+   "url": "",
+   "payment": "",
+   "denominations": "",
+   "price": "",
+   "reputation": "",
+   "risk": "",
+   "note": "- 网址：gamecardsdirect.com\n- 疑点：荷兰公司、Trustpilot 3.3/5（约 4,220 条）；2026-09 至 11 大量「付款未发码/已兑换」差评，站方回复称 2026-10 发生严重技术问题/安全事件、网站一度无法访问、订单交付中断。事件是否完全恢复未核实。暂避，等近期评价恢复正常再说。"
+  },
+  {
+   "id": "2120628a33",
+   "name": "BitTopup",
+   "tier": "C",
+   "regions": [
+    "US"
+   ],
+   "url": "https://bittopup.com",
+   "payment": "",
+   "denominations": "",
+   "price": "",
+   "reputation": "",
+   "risk": "",
+   "note": "- 网址：bittopup.com\n- 疑点：自称 2016 年起做游戏充值，但 Trustpilot 仅约 383 条、4.2/5，且多数评价集中在近 12 个月；其站内文章把自己排为「美区 Apple 卡最便宜第 1、5–10% 折扣」，属自我营销排名，与正规渠道溢价的实测行情矛盾，Apple 卡货源与授权未核实。待核实，不作为推荐。"
+  },
+  {
+   "id": "8c11702e10",
+   "name": "Fleximart（fleximart.ae）",
+   "tier": "C",
+   "regions": [
+    "US",
+    "GB"
+   ],
+   "url": "https://fleximart.ae/product-category/apple-gift-cards/united-kingdom",
+   "payment": "",
+   "denominations": "",
+   "price": "",
+   "reputation": "",
+   "risk": "",
+   "note": "- 网址：https://fleximart.ae/product-category/apple-gift-cards/united-kingdom\n- 疑点：Trustpilot 仅 139 条、3.4/5；差评提及付款后要手持银行卡拍照/视频 KYC、护照验证、退款拖延；英区 £ 卡以 USD 报价且高于汇率折算。评价量与验证方式都不达「正规省事」标准。不推荐。"
+  },
+  {
+   "id": "378f4e996c",
+   "name": "MRCODA（mrcoda.com）",
+   "tier": "C",
+   "regions": [
+    "US",
+    "CA"
+   ],
+   "url": "https://mrcoda.com/product/apple-gift-card-canada/",
+   "payment": "",
+   "denominations": "",
+   "price": "",
+   "reputation": "",
+   "risk": "",
+   "note": "- 网址：https://mrcoda.com/product/apple-gift-card-canada/\n- 疑点：商品页 SEO 文案齐全（加区 5–200 CAD、1–5 分钟发码、PayPal/加密/USDT），但本次搜索未核到 Trustpilot 等独立口碑页，运营年限与授权来源未核实。待核实，新站无评价按规则排除在推荐外。"
+  },
+  {
+   "id": "04263af7e1",
+   "name": "Apple 日本官网（Apple JP）",
+   "tier": "A",
+   "regions": [
+    "US",
+    "JP"
+   ],
+   "url": "https://www.aisubdeal.com/gift-cards/japan/",
+   "payment": "未核实（境外发卡行信用卡能否通过，AISubDeal 明示「未测试」）",
+   "denominations": "预设 ¥3,000 / ¥5,000 / ¥10,000；自定义 ¥1,000–¥250,000（AISubDeal 2026-12-19 页面数据；GiftVeri 2026-11-13 复核同口径）",
+   "price": "",
+   "reputation": "Apple 官方渠道，无需第三方口碑",
+   "risk": "可能要求日本支付方式/账单地址；发货为邮件版（二手来源称通常数小时，`Hours (typical)`，未实测）",
+   "note": "- 网址：以站内为准（本次搜索未返回可逐字引用的商品页 URL；二手来源称 apple.com/jp 商店内 Apple Gift Card 邮件版）\n- 支持地区：日区\n- 面额：预设 ¥3,000 / ¥5,000 / ¥10,000；自定义 ¥1,000–¥250,000（AISubDeal 2026-12-19 页面数据；GiftVeri 2026-11-13 复核同口径）\n- 支付方式：未核实（境外发卡行信用卡能否通过，AISubDeal 明示「未测试」）\n- 折扣：无，原价。¥1,000 ≈ US$6.18（2026-12-19 观测）\n- 口碑依据：Apple 官方渠道，无需第三方口碑\n- 风险提示：可能要求日本支付方式/账单地址；发货为邮件版（二手来源称通常数小时，`Hours (typical)`，未实测）\n- 来源：https://www.aisubdeal.com/gift-cards/japan/ ；https://www.giftveri.com/en/guides/apple-gift-card-regions-currencies"
+  },
+  {
+   "id": "75c413d78e",
+   "name": "Amazon.co.jp（Amazon Gift Cards Japan 合同会社自营）",
+   "tier": "A",
+   "regions": [
+    "JP"
+   ],
+   "url": "https://www.amazon.co.jp/dp/B0FP2RBF9Z/ref=cm_sw_r_cso_cp_mwn_dp_XRZV8T0Y177MRFTKTAGZ",
+   "payment": "信用卡/借记卡、运营商支付等（二手来源）；Amazon 余额原则上不能买 Apple 礼品卡",
+   "denominations": "Eメール送信型 ¥1,000–¥50,000 可自定义（二手来源；商品页实测 ¥5,000 在售、卖家为 Amazon Gift Cards Japan 合同会社。注意该页抓取时间为 2026-03-20，价格/库存以站内为准）",
+   "price": "",
+   "reputation": "商品页 4.4/5（3,538 条评价，抓取时点同上）；卖家为 Amazon 自有礼品卡公司",
+   "risk": "只认准卖家「Amazon Gift Cards Japan 合同会社」，第三方出品者不收录；需日本 Amazon 账户，境外卡支付成功率未核实；不可退货退款",
+   "note": "- 网址：https://www.amazon.co.jp/dp/B0FP2RBF9Z/ref=cm_sw_r_cso_cp_mwn_dp_XRZV8T0Y177MRFTKTAGZ\n- 支持地区：日区\n- 面额：Eメール送信型 ¥1,000–¥50,000 可自定义（二手来源；商品页实测 ¥5,000 在售、卖家为 Amazon Gift Cards Japan 合同会社。注意该页抓取时间为 2026-03-20，价格/库存以站内为准）\n- 支付方式：信用卡/借记卡、运营商支付等（二手来源）；Amazon 余额原则上不能买 Apple 礼品卡\n- 折扣：原价；活动返点——2026-11-30 至 12-03 Prime 会员 Eメール型 5% 返点（已结束）、同期对象限定品牌礼品卡满 ¥10,000 返 1,500 点（至 12-07，已结束）。24 小时内购买上限 ¥50,000\n- 口碑依据：商品页 4.4/5（3,538 条评价，抓取时点同上）；卖家为 Amazon 自有礼品卡公司\n- 风险提示：只认准卖家「Amazon Gift Cards Japan 合同会社」，第三方出品者不收录；需日本 Amazon 账户，境外卡支付成功率未核实；不可退货退款\n- 来源：上列商品页；https://premium.gamepedia.jp/shopping/archives/74594 ；https://www.butterswelding.com/2026/12/appleamazon.html"
+  },
+  {
+   "id": "44758942e2",
+   "name": "Apple 澳大利亚官网（Apple AU）",
+   "tier": "A",
+   "regions": [
+    "AU"
+   ],
+   "url": "https://www.apple.com/au/shop/buy-giftcard/giftcard/30-dollars",
+   "payment": "未核实（以结账页为准）",
+   "denominations": "邮件版预设 A$30 / A$50 / A$100（ShopBack 2026-12 指南口径；A$30 页实测价 A$30.00，2026-12-24 抓取）",
+   "price": "",
+   "reputation": "Apple 官方；卡由 Apple Pty Limited 发行",
+   "risk": "境外支付方式能否通过未核实；二合一卡，App Store 与硬件通用",
+   "note": "- 网址：https://www.apple.com/au/shop/buy-giftcard/giftcard/30-dollars\n- 支持地区：澳区\n- 面额：邮件版预设 A$30 / A$50 / A$100（ShopBack 2026-12 指南口径；A$30 页实测价 A$30.00，2026-12-24 抓取）\n- 支付方式：未核实（以结账页为准）\n- 折扣：无，原价\n- 口碑依据：Apple 官方；卡由 Apple Pty Limited 发行\n- 风险提示：境外支付方式能否通过未核实；二合一卡，App Store 与硬件通用\n- 来源：上列官网页；https://www.shopback.com.au/guide/shopping/buy-apple-gift-card-australia-one-discount"
+  },
+  {
+   "id": "93e72af099",
+   "name": "Qantas Marketplace（澳航官方商城）",
+   "tier": "A",
+   "regions": [
+    "AU"
+   ],
+   "url": "https://marketplace.qantas.com/au/p/apple-digital-gift-card-au100126615/AU100126615/AU203779",
+   "payment": "现金支付赚积分，或 Points + Pay 用积分抵（页面明示；具体卡组织未核实）",
+   "denominations": "A$25–A$500 固定面额（实测 A$200 页价 A$200.00、A$250 / A$500 同为原价）",
+   "price": "",
+   "reputation": "Qantas 官方 Frequent Flyer 商城；FreePoints / GCDB 等澳洲积分站长期跟踪其活动",
+   "risk": "需 Qantas Frequent Flyer 账户；发货慢于自动发卡站；积分返还价值取决于个人用法，不是现金折扣",
+   "note": "- 网址：https://marketplace.qantas.com/au/p/apple-digital-gift-card-au100126615/AU100126615/AU203779\n- 支持地区：澳区（页面明示仅限澳大利亚 Apple 交易/兑换）\n- 面额：A$25–A$500 固定面额（实测 A$200 页价 A$200.00、A$250 / A$500 同为原价）\n- 支付方式：现金支付赚积分，或 Points + Pay 用积分抵（页面明示；具体卡组织未核实）\n- 折扣：原价 + 积分：常态 3 Qantas Points / A$1；活动期 10 点/A$1（2026-12-02 至 12-09，已结束）。用积分买卡价值很差，多家澳洲积分站提醒把滑杆设为全现金\n- 发货：邮件发码，通常 12 小时内、最长 2 个工作日（页面明示，非秒发）\n- 口碑依据：Qantas 官方 Frequent Flyer 商城；FreePoints / GCDB 等澳洲积分站长期跟踪其活动\n- 风险提示：需 Qantas Frequent Flyer 账户；发货慢于自动发卡站；积分返还价值取决于个人用法，不是现金折扣\n- 来源：上列商品页；https://freepoints.com.au/qantas-marketplace-2-dec-2026/ ；https://gcdb.com.au/offer/15039/"
+  },
+  {
+   "id": "1c7be97f7e",
+   "name": "Coles / Woolworths / BIG W（澳区超市店内）",
+   "tier": "A",
+   "regions": [
+    "AU"
+   ],
+   "url": "https://freepoints.com.au/gift-card-history/",
+   "payment": "店内常规支付（未逐项核实）",
+   "denominations": "常见 A$20 / A$50 / A$100 / A$200 及可变面额（活动报道口径）",
+   "price": "",
+   "reputation": "澳洲两大超市集团；活动由 FreePoints / WhatsCheap / FlightHacks 长期记录（自 2019 年起的历史表）",
+   "risk": "实体卡篡改（tampering）风险，多家来源提醒付款前检查包装；人须在澳洲；积分非现金",
+   "note": "- 网址：线下门店（无在线发码；本次未核实到官方商品页 URL）\n- 支持地区：澳区\n- 面额：常见 A$20 / A$50 / A$100 / A$200 及可变面额（活动报道口径）\n- 支付方式：店内常规支付（未逐项核实）\n- 折扣：原价 + 周期性积分活动：20x Flybuys（Coles）/ 20x Everyday Rewards（Woolworths、BIG W）约每两周轮换一次，约等于 10% 返还（2,000 Everyday Rewards = A$10 口径）。最近一轮：Coles 2026-12-09 至 12-15 20x（已结束）；限购 5–10 张/天、仅店内\n- 口碑依据：澳洲两大超市集团；活动由 FreePoints / WhatsCheap / FlightHacks 长期记录（自 2019 年起的历史表）\n- 风险提示：实体卡篡改（tampering）风险，多家来源提醒付款前检查包装；人须在澳洲；积分非现金\n- 来源：https://freepoints.com.au/gift-card-history/ ；https://whatscheap.com.au/gift-cards/apple ；https://flighthacks.com.au/weekly-gift-card-points-offers/"
+  },
+  {
+   "id": "5426dd6248",
+   "name": "Apple 香港官网 + 香港本地零售（港区，务必分清卡种）",
+   "tier": "A",
+   "regions": [
+    "HK"
+   ],
+   "url": "https://www.apple.com/hk/shop/buy-giftcard/giftcard/200-dollars",
+   "payment": "官网未核实；线下 7-Eleven、OK 便利店、百佳、惠康、一田等（二手来源：MoneyHero 2026-12-07、moneyhk101 2026-12）",
+   "denominations": "",
+   "price": "",
+   "reputation": "Apple 官方 + 香港本地连锁零售",
+   "risk": "买错卡种无法互换/退款；人不在香港时线下渠道用不了；官网硬件卡对充 App Store 余额无用",
+   "note": "- 网址：https://www.apple.com/hk/shop/buy-giftcard/giftcard/200-dollars ；说明页 https://www.apple.com/hk-zh/shop/help/gifting\n- 支持地区：港区\n- 面额：\n  - Apple Store 礼品卡（硬件卡）：官网邮件版 HK$200 起，购物协助页称 HK$200–HK$40,000；实测 HK$200 页价 HK$200.00（2026-12-24 抓取）。不能用于 iTunes / App Store（官网明示）\n  - App Store Card（数字内容卡）：便利店/超市有售，面额口径不一——一来源称固定 HK$200 / HK$500 / HK$1,000 + 自选 HK$150–HK$5,000，另一来源称固定面额或便利店自订金额；统一面额表未核实\n- 支付方式：官网未核实；线下 7-Eleven、OK 便利店、百佳、惠康、一田等（二手来源：MoneyHero 2026-12-07、moneyhk101 2026-12）\n- 折扣：无，原价；二手来源称靠信用卡超市/网购回赠变相优惠（3%–8% 为卡种宣传口径，未核实）\n- 口碑依据：Apple 官方 + 香港本地连锁零售\n- 风险提示：买错卡种无法互换/退款；人不在香港时线下渠道用不了；官网硬件卡对充 App Store 余额无用\n- 来源：上列官网页；https://www.moneyhero.com.hk/zh/credit-card/blog/apple-gift-card-hk-%E9%BB%9E%E7%94%A8-%E5%84%AA%E6%83%A0-%E8%B3%BC%E8%B2%B7%E6%8C%87%E5%8D%97 ；https://www.moneyhk101.com/apple-gift-card/\n\n---"
+  },
+  {
+   "id": "ac090e9a3c",
+   "name": "Playasia（Play-Asia）",
+   "tier": "B",
+   "regions": [
+    "US",
+    "HK",
+    "JP",
+    "AU"
+   ],
+   "url": "https://www.play-asia.com/en/digital/itunes/14/711z9",
+   "payment": "Visa / Mastercard / JCB / Amex / Discover、PayPal、BitPay 加密币（二手来源汇总，以结账页为准）",
+   "denominations": "",
+   "price": "",
+   "reputation": "2002 年创立于香港（Asia Entertainment Technology Limited）；Trustpilot 3.4/5（25,390 条）；官网自称 4.7 星与 Trustpilot 现值不符，以 Trustpilot 为准",
+   "risk": "溢价高；客服与退款慢是差评集中点；优先用 PayPal/信用卡保留争议权；下单前确认面额币种与账户区一致",
+   "note": "- 网址：https://www.play-asia.com/en/digital/itunes/14/711z9\n- 支持地区：日区、港区（本次核实到这两区在售；澳区未核实到在售）\n- 面额与实测价（2026-12-24 搜索索引价，列表页打开后商品区未渲染，价格以站内为准）：\n  - 日区：¥500 / US$5.20、¥1,000 / US$9.09、¥1,500 / US$12.99、¥2,000 / US$16.79、¥3,000 / US$23.99、¥4,000 / US$34.29、¥5,000 / US$36.49、¥10,000 / US$72.89、¥20,000 / US$139.99、¥50,000 / US$349.99\n  - 港区：HK$200 / US$31.29、HK$300 / US$46.89、HK$500 / US$76.19\n  - 折算溢价约 15%–25%（如 ¥10,000 按 ¥1,000≈US$6.18 折算面额约 US$61.8，售价 US$72.89）\n- 支付方式：Visa / Mastercard / JCB / Amex / Discover、PayPal、BitPay 加密币（二手来源汇总，以结账页为准）\n- 发货：数字码，多数即时；Trustpilot 有「preparing order」延迟、个别订单要求手持护照+信用卡拍照验证的投诉\n- 口碑依据：2002 年创立于香港（Asia Entertainment Technology Limited）；Trustpilot 3.4/5（25,390 条）；官网自称 4.7 星与 Trustpilot 现值不符，以 Trustpilot 为准\n- 风险提示：溢价高；客服与退款慢是差评集中点；优先用 PayPal/信用卡保留争议权；下单前确认面额币种与账户区一致\n- 来源：上列列表页；https://www.trustpilot.com/review/www.play-asia.com?page=2 ；https://gg.deals/store/play-asia/ ；https://www.play-asia.com/en/info/helpabout"
+  },
+  {
+   "id": "52abadee44",
+   "name": "SEAGM",
+   "tier": "B",
+   "regions": [
+    "US",
+    "HK",
+    "JP",
+    "AU",
+    "MY"
+   ],
+   "url": "https://www.seagm.com/landing/itunes-gift-card",
+   "payment": "PayPal、信用卡、网上银行、电子钱包、加密币、支付宝（二手来源汇总，依国家/币种而异）",
+   "denominations": "日区 ¥150 / ¥300 / ¥500 / ¥1,000 / ¥1,500 / ¥3,000 / ¥5,000 / ¥10,000 / ¥15,000 / ¥20,000 / ¥25,000 / ¥30,000 / ¥40,000 / ¥50,000（SEAGM 帮助/商品说明口径）",
+   "price": "",
+   "reputation": "2007 年创立（SEA Gamer Mall Sdn Bhd，马来西亚，官网里程碑页）；Trustpilot 当前评分因违反指南被隐藏（au.trustpilot 页明示），评论两极——有长期用户好评，也有已兑换码、KYC 反复失败、退款拖延的投诉（含一例美区 Apple 卡到手已被兑换的中文长评）",
+   "risk": "下单可能触发 KYC；退款 7–14 个工作日口径；买到即刻兑换并保留凭证；只用可争议支付方式",
+   "note": "- 网址：https://www.seagm.com/landing/itunes-gift-card\n- 支持地区：日区（核实）、澳区（Trustpilot 评论中有 A$50 / A$20 澳区卡购买记录）；港区是否在售未核实\n- 面额：日区 ¥150 / ¥300 / ¥500 / ¥1,000 / ¥1,500 / ¥3,000 / ¥5,000 / ¥10,000 / ¥15,000 / ¥20,000 / ¥25,000 / ¥30,000 / ¥40,000 / ¥50,000（SEAGM 帮助/商品说明口径）\n- 折扣：无，溢价。日区 ¥1,000 ≈ US$7.52（AISubDeal 2026-12-24 观测，约 +22%）；具体价以站内为准（落地页打开未渲染价格表）\n- 支付方式：PayPal、信用卡、网上银行、电子钱包、加密币、支付宝（二手来源汇总，依国家/币种而异）\n- 发货：落地页称付款后即时发码到账户「My Cards」；预购商品可能需数个工作日\n- 口碑依据：2007 年创立（SEA Gamer Mall Sdn Bhd，马来西亚，官网里程碑页）；Trustpilot 当前评分因违反指南被隐藏（au.trustpilot 页明示），评论两极——有长期用户好评，也有已兑换码、KYC 反复失败、退款拖延的投诉（含一例美区 Apple 卡到手已被兑换的中文长评）\n- 风险提示：下单可能触发 KYC；退款 7–14 个工作日口径；买到即刻兑换并保留凭证；只用可争议支付方式\n- 来源：上列落地页；https://corp.seagm.com/ ；https://www.trustpilot.com/review/seagm.com ；https://www.aisubdeal.com/gift-cards/japan/"
+  },
+  {
+   "id": "c2850506ed",
+   "name": "Bitrefill",
+   "tier": "B",
+   "regions": [
+    "US",
+    "HK",
+    "JP",
+    "AU"
+   ],
+   "url": "https://www.bitrefill.com/sx/en/gift-cards/itunes-japan/",
+   "payment": "BTC（含闪电网络）、ETH、USDT、USDC、LTC、DOGE、Dash、Binance Pay（商品页明示）；卡支付是否可用未核实",
+   "denominations": "日区以站内可选金额为准（页面结构化数据 ¥1,000）；澳区/港区缺货时面额未核实",
+   "price": "",
+   "reputation": "2014 年起运营；Trustpilot 4.5/5（3,026 条）",
+   "risk": "加密币支付无 chargeback，错区/错卡种损失自担；溢价随供应商浮动，下单前与面额汇率对比；澳区/港区库存不稳定",
+   "note": "- 网址：日区 https://www.bitrefill.com/sx/en/gift-cards/itunes-japan/ ；澳区 https://www.bitrefill.com/eg/en/gift-cards/apple-store-australia/ ；港区 https://www.bitrefill.com/ar/en/gift-cards/apple-store-hong-kong/\n- 支持地区：日区在售（实测 InStock）；澳区页存在但 A$100 显示缺货（OutOfStock）；港区卖的是 Apple Store 硬件卡（HK$200，缺货），不是 App Store 余额卡\n- 面额：日区以站内可选金额为准（页面结构化数据 ¥1,000）；澳区/港区缺货时面额未核实\n- 折扣：无，溢价且波动大。日区 ¥10,000 卡 2026-12-23 售 US$67.26（约 +8.7%），前一天溢价 15.9%（uiddo 观测）；AISubDeal 2026-12-19 观测 ¥1,000 ≈ US$7.17\n- 支付方式：BTC（含闪电网络）、ETH、USDT、USDC、LTC、DOGE、Dash、Binance Pay（商品页明示）；卡支付是否可用未核实\n- 发货：付款确认后邮件即时发码（商品页明示）\n- 口碑依据：2014 年起运营；Trustpilot 4.5/5（3,026 条）\n- 风险提示：加密币支付无 chargeback，错区/错卡种损失自担；溢价随供应商浮动，下单前与面额汇率对比；澳区/港区库存不稳定\n- 来源：上列商品页；https://au.trustpilot.com/review/bitrefill.com ；https://uiddo.com/guides/japan-gift-card-prices"
+  },
+  {
+   "id": "05fbe9881a",
+   "name": "dundle（原 Startselect 系，Korsit B.V.）",
+   "tier": "C",
+   "regions": [
+    "NL",
+    "AU"
+   ],
+   "url": "https://dundle.com/au/itunes/25-aud-au/",
+   "payment": "",
+   "denominations": "",
+   "price": "",
+   "reputation": "",
+   "risk": "",
+   "note": "- 网址：https://dundle.com/au/itunes/25-aud-au/\n- 疑点：公司本身正规（荷兰 Korsit B.V.，2012 年起；Trustpilot 3.8/5、79,930 条），但澳区价格离谱——实测 A$25 卡标价 A$19.99（约 8 折），A$100 标 A$79.99，远低于正规渠道原价/溢价带；且 2026-12 中下旬 Trustpilot 集中出现「Apple/Xbox/PSN 码到手已兑换」投诉。商品页内嵌的 4.9/5（635 条）与 Trustpilot 全站 3.8 分不一致。在价格来源与近期已兑换投诉澄清前，不列入正规推荐\n- 来源：上列商品页（2026-12-24 实测）；https://www.trustpilot.com/review/dundle.com ；https://www.eneba.com/hub/cheap-in-game-currency/is-dundle-legit/ （竞品站文章，仅作公司信息参考）"
+  },
+  {
+   "id": "0d7e77a981",
+   "name": "OffGamers",
+   "tier": "C",
+   "regions": [
+    "GLOBAL"
+   ],
+   "url": "https://uk.trustpilot.com/review/www.offgamers.com?page=10",
+   "payment": "",
+   "denominations": "",
+   "price": "",
+   "reputation": "",
+   "risk": "",
+   "note": "- 疑点：Trustpilot 2.9/5（约 7,653 条）；有「两张 Apple 礼品卡到手已被兑换、两周后才全额退款」的完整投诉记录（2026-10/11），及付款后缺货、验证拖延投诉。运营多年但口碑不达「正规推荐」线\n- 来源：https://uk.trustpilot.com/review/www.offgamers.com?page=10 ；https://www.mmodude.com/reviews/offgamers/"
+  },
+  {
+   "id": "07e8318b7a",
+   "name": "Codashop",
+   "tier": "C",
+   "regions": [
+    "GLOBAL"
+   ],
+   "url": "https://www.liezhe.com/codashop/",
+   "payment": "",
+   "denominations": "",
+   "price": "",
+   "reputation": "",
+   "risk": "",
+   "note": "- 疑点：Coda 旗下正规充值站、港/日/澳均有分站，但本次搜索未核实到其在售 Apple Gift Card（核实到的均为游戏点数商品），故不收录\n- 来源：https://www.liezhe.com/codashop/ （二手介绍）\n\n---"
+  },
+  {
+   "id": "d4b886979c",
+   "name": "Oyunfor（土耳其本地，首选）",
+   "tier": "A",
+   "regions": [
+    "TR"
+   ],
+   "url": "https://www.oyunfor.com/apple-store/apple-store-itunes-gift-card",
+   "payment": "信用卡（3D Secure）、Binance Pay 等；中文教程实测：Iyzico 通道手续费约 2.49%，可尝试银联/Visa/Mastercard，是否成功取决于发卡行风控；注册可用 +86 手机号、邮箱建议 Gmail/Outlook",
+   "denominations": "100–2000 TRY（商品页 JSON-LD 价格区间 100.00–2000.00 TRY；中文教程实测有 250–1750 等档位，以站内为准）",
+   "price": "无折扣、按面值原价（500 TL 卖 500 TL），另加约 2.5% 支付手续费；这是正规渠道的正常价格，低于此价很多的土区卡应警惕来源",
+   "reputation": "Trustpilot 3.7/5、70 条评价（trustpilot.com/review/oyunfor.com）；站内商品评分 4.9（1316 条，站方数据仅供参考）；多篇中文实测教程（2026 年）将其列为土区首选正规渠道，称其为土耳其本地授权卖家。公司地址 Kusadasi, Aydın, Turkey，Trustpilot 公司页称获 85+ 游戏公司授权",
+   "risk": "网站为土耳其语、翻译与登录体验被多条评价吐槽；浏览器自动翻译曾导致提交报错（实测视频称关掉 Chrome 自动翻译、用站内语言切换可解）；境外卡/IP 可能被风控砍单，需 3D 验证短信；评价量（70 条）不大，分数中等",
+   "note": "- 网址：https://www.oyunfor.com/apple-store/apple-store-itunes-gift-card\n- 支持地区：土耳其（页面明示仅限土耳其 App Store / Apple Music / Arcade / iCloud+ 等，Apple Distribution International Ltd. 发行）\n- 面额：100–2000 TRY（商品页 JSON-LD 价格区间 100.00–2000.00 TRY；中文教程实测有 250–1750 等档位，以站内为准）\n- 支付方式：信用卡（3D Secure）、Binance Pay 等；中文教程实测：Iyzico 通道手续费约 2.49%，可尝试银联/Visa/Mastercard，是否成功取决于发卡行风控；注册可用 +86 手机号、邮箱建议 Gmail/Outlook\n- 折扣力度：无折扣、按面值原价（500 TL 卖 500 TL），另加约 2.5% 支付手续费；这是正规渠道的正常价格，低于此价很多的土区卡应警惕来源\n- 发货：付款后卡密在订单页（Aldığım Ürünler）并邮件发送，教程实测几分钟内到账\n- 口碑依据：Trustpilot 3.7/5、70 条评价（trustpilot.com/review/oyunfor.com）；站内商品评分 4.9（1316 条，站方数据仅供参考）；多篇中文实测教程（2026 年）将其列为土区首选正规渠道，称其为土耳其本地授权卖家。公司地址 Kusadasi, Aydın, Turkey，Trustpilot 公司页称获 85+ 游戏公司授权\n- 风险提示：网站为土耳其语、翻译与登录体验被多条评价吐槽；浏览器自动翻译曾导致提交报错（实测视频称关掉 Chrome 自动翻译、用站内语言切换可解）；境外卡/IP 可能被风控砍单，需 3D 验证短信；评价量（70 条）不大，分数中等"
+  },
+  {
+   "id": "4d1ddd6d40",
+   "name": "SEAGM（跨区聚合，土区卡）",
+   "tier": "B",
+   "regions": [
+    "TR",
+    "PH",
+    "MY"
+   ],
+   "url": "https://www.seagm.com/landing/itunes-gift-card",
+   "payment": "支付宝、PayPal、信用卡、电子钱包、网银等（中文页面可切 CNY 显示人民币）",
+   "denominations": "土区多档（中文教程实测 500 TL、2000 TL 等档；具体档位以站内为准，未逐档核实）",
+   "price": "溢价约 10%。观测价：2026-12-24 比价站记录 100 TL 约 $2.13（≈109.87 TL 等值）；2026-10-17/18 中文实测 500 TL 约 ¥71.75–72",
+   "reputation": "运营主体 SEA Gamer Mall Sdn Bhd（马来西亚，公司注册号 201201016057），自称 15–19 年经验、第三方称 2010 年起运营；Trustpilot 约 3.8/5、8,074 条评价",
+   "risk": "Trustpilot 目前隐藏其评分并称移除了虚假评价，分数需打折看；近期 1 星评价集中在「卡已被兑换/无法兑换 + 客服拖延数周」，含 2026-12 的土区 Apple 卡已兑换投诉；条款称数字商品原则上不退款、看过码不退。建议小额先试、兑换后保留订单截图，买大额前先看最新评价",
+   "note": "- 网址：https://www.seagm.com/landing/itunes-gift-card （站内搜 iTunes Gift Card (TR)）\n- 支持地区：多国，含土区 iTunes Gift Card (TR)；菲区 Apple 卡未核实到在售（站内目录有 UniPin Voucher PH、Steam Wallet PHP 等菲区产品，但未见 Apple/iTunes PH）\n- 面额：土区多档（中文教程实测 500 TL、2000 TL 等档；具体档位以站内为准，未逐档核实）\n- 支付方式：支付宝、PayPal、信用卡、电子钱包、网银等（中文页面可切 CNY 显示人民币）\n- 折扣力度：溢价约 10%。观测价：2026-12-24 比价站记录 100 TL 约 $2.13（≈109.87 TL 等值）；2026-10-17/18 中文实测 500 TL 约 ¥71.75–72\n- 发货：自动发卡，付款后在「我的卡密」取码，页面称即时邮件送达\n- 口碑依据：运营主体 SEA Gamer Mall Sdn Bhd（马来西亚，公司注册号 201201016057），自称 15–19 年经验、第三方称 2010 年起运营；Trustpilot 约 3.8/5、8,074 条评价\n- 风险提示：Trustpilot 目前隐藏其评分并称移除了虚假评价，分数需打折看；近期 1 星评价集中在「卡已被兑换/无法兑换 + 客服拖延数周」，含 2026-12 的土区 Apple 卡已兑换投诉；条款称数字商品原则上不退款、看过码不退。建议小额先试、兑换后保留订单截图，买大额前先看最新评价"
+  },
+  {
+   "id": "f610c5fc57",
+   "name": "Bitrefill（跨区聚合，加密货币支付，土区卡）",
+   "tier": "B",
+   "regions": [
+    "US",
+    "TR",
+    "PH",
+    "SE"
+   ],
+   "url": "https://www.Bitrefill.com/al/en/gift-cards/itunes-turkey/",
+   "payment": "仅加密货币（BTC/ETH/USDT/USDC 等及 Binance Pay），无银行卡/支付宝",
+   "denominations": "页面观测到 10 TRY、25 TRY 等小面额在售/售罄状态并存，完整档位以站内为准",
+   "price": "以站内为准，未核实到具体溢价率；第三方评测称其利润藏在标价里、部分卡溢价可达两位数百分比，买前务必与面值比价",
+   "reputation": "2014 年起运营（瑞典 Airfill Prepaid AB）；Trustpilot 约 4.5–4.6/5、2,800+ 条；App Store 4.8/5",
+   "risk": "只收加密货币、无银行卡拒付保护，付错/买错区基本无法追回；2026-12 Trustpilot 有多条 Apple 卡「已被兑换」且处理拖延的投诉；第三方称其 2026-03 发生过安全事件（约 18,500 条购买记录暴露），介意者慎用",
+   "note": "- 网址：https://www.Bitrefill.com/al/en/gift-cards/itunes-turkey/ （搜索结果原文链接；站内按国家选 Türkiye 的 App Store & iTunes 卡）\n- 支持地区：土区 App Store & iTunes 卡在售（页面明示仅土耳其账户、仅数字内容不能买 Apple Store 硬件）；菲区 Apple 卡未核实\n- 面额：页面观测到 10 TRY、25 TRY 等小面额在售/售罄状态并存，完整档位以站内为准\n- 支付方式：仅加密货币（BTC/ETH/USDT/USDC 等及 Binance Pay），无银行卡/支付宝\n- 折扣力度：以站内为准，未核实到具体溢价率；第三方评测称其利润藏在标价里、部分卡溢价可达两位数百分比，买前务必与面值比价\n- 发货：付款后几乎即时邮件发码\n- 口碑依据：2014 年起运营（瑞典 Airfill Prepaid AB）；Trustpilot 约 4.5–4.6/5、2,800+ 条；App Store 4.8/5\n- 风险提示：只收加密货币、无银行卡拒付保护，付错/买错区基本无法追回；2026-12 Trustpilot 有多条 Apple 卡「已被兑换」且处理拖延的投诉；第三方称其 2026-03 发生过安全事件（约 18,500 条购买记录暴露），介意者慎用"
+  },
+  {
+   "id": "ceac7ac482",
+   "name": "idefix（土耳其本地电商，溢价高，仅作正规备选）",
+   "tier": "B",
+   "regions": [
+    "TR"
+   ],
+   "url": "https://www.idefix.com/app-store-itunes-250-tl-tutarinda-app-store-hediye-karti-p-17526976?vendorId=28016",
+   "payment": "以站内结算为准，未核实（土耳其本地电商，通常需土耳其支付方式，境外卡可用性未核实）",
+   "denominations": "100 / 250 / 500 / 1000 TL",
+   "price": "溢价约 30%：250 TL 面值页面价 325 TRY（2026-12-24 打开核实）",
+   "reputation": "idefix 为土耳其老牌图书/电商平台（D&R 集团旗下为公开常识，本次未单独核实其 Trustpilot 分数，标注未核实）；该商品带 vendorId，属平台第三方卖家挂牌",
+   "risk": "溢价明显高于 Oyunfor，且是市场卖家而非平台自营；只在 Oyunfor 买不到时考虑，且先确认卖家与发货方式",
+   "note": "- 网址：https://www.idefix.com/app-store-itunes-250-tl-tutarinda-app-store-hediye-karti-p-17526976?vendorId=28016\n- 支持地区：土耳其（页面明示仅 iTunes / Apple Music / App Store Türkiye，邮件发卡）\n- 面额：100 / 250 / 500 / 1000 TL\n- 支付方式：以站内结算为准，未核实（土耳其本地电商，通常需土耳其支付方式，境外卡可用性未核实）\n- 折扣力度：溢价约 30%：250 TL 面值页面价 325 TRY（2026-12-24 打开核实）\n- 口碑依据：idefix 为土耳其老牌图书/电商平台（D&R 集团旗下为公开常识，本次未单独核实其 Trustpilot 分数，标注未核实）；该商品带 vendorId，属平台第三方卖家挂牌\n- 风险提示：溢价明显高于 Oyunfor，且是市场卖家而非平台自营；只在 Oyunfor 买不到时考虑，且先确认卖家与发货方式\n\n---"
+  },
+  {
+   "id": "acac080760",
+   "name": "Eneba 菲区挂牌（正规平台，但价格离谱）",
+   "tier": "B",
+   "regions": [
+    "PH"
+   ],
+   "url": "",
+   "payment": "Visa/Mastercard 等，手续费另加",
+   "denominations": "500 / 1,000 / 3,000 / 5,000 PHP 共 4 档（2026-12-24 比价站观测，当日仅 Eneba 一家在售）",
+   "price": "溢价约 71%–77%：500 PHP 实付约 887.23 PHP；1,000 PHP 实付约 1,736.71 PHP；3,000 PHP 实付约 5,134.59 PHP；5,000 PHP 约 8,532.49 PHP（含手续费，2026-12-24 观测）",
+   "reputation": "同上节 Eneba（Trustpilot 约 4.3–4.4/5、约 30 万条）",
+   "risk": "价格已贵到失去跨区省钱意义；且菲区余额付订阅的可用性未实测（见上）。除非有特殊需求，不建议买",
+   "note": "- 网址：eneba.com 站内搜 Apple iTunes Gift Card Philippines（商品页 URL 未核实）\n- 支持地区：菲律宾账户（PHP）\n- 面额：500 / 1,000 / 3,000 / 5,000 PHP 共 4 档（2026-12-24 比价站观测，当日仅 Eneba 一家在售）\n- 支付方式：Visa/Mastercard 等，手续费另加\n- 折扣力度：溢价约 71%–77%：500 PHP 实付约 887.23 PHP；1,000 PHP 实付约 1,736.71 PHP；3,000 PHP 实付约 5,134.59 PHP；5,000 PHP 约 8,532.49 PHP（含手续费，2026-12-24 观测）\n- 口碑依据：同上节 Eneba（Trustpilot 约 4.3–4.4/5、约 30 万条）\n- 风险提示：价格已贵到失去跨区省钱意义；且菲区余额付订阅的可用性未实测（见上）。除非有特殊需求，不建议买"
+  },
+  {
+   "id": "be7be61deb",
+   "name": "DITO Telecommunity（菲律宾本地运营商，产品存在但细节未核实）",
+   "tier": "C",
+   "regions": [
+    "US",
+    "PH"
+   ],
+   "url": "https://dito.ph/entertainment-partners/video/itunes",
+   "payment": "DITO 话费余额（load）、电子钱包、借记/信用卡，或线下 DITO 零售店；兑换码发到 DITO 手机号与邮箱",
+   "denominations": "未核实（官网页面未显示面额与价格，需进 DITO App 查看）",
+   "price": "未核实",
+   "reputation": "运营商官方渠道，正规性本身无疑问；但页面文案陈旧（仍以 iTunes 音乐为主），且未写明卡的账户地区与币种——不能确认它卖的是菲区 PHP 卡还是美区 USD 卡",
+   "risk": "需要 DITO 号码/App，境外用户基本用不了；下单前必须在 App 内确认面额币种与适用账户地区；DITO 母公司近期有债务违约新闻（Rappler 2026-12 报道），长期服务稳定性存疑",
+   "note": "- 网址：https://dito.ph/entertainment-partners/video/itunes\n- 支持地区：菲律宾（DITO 为菲律宾第三大运营商，官网页面在售 iTunes Gift Card）\n- 面额：未核实（官网页面未显示面额与价格，需进 DITO App 查看）\n- 支付方式：DITO 话费余额（load）、电子钱包、借记/信用卡，或线下 DITO 零售店；兑换码发到 DITO 手机号与邮箱\n- 折扣力度：未核实\n- 口碑依据：运营商官方渠道，正规性本身无疑问；但页面文案陈旧（仍以 iTunes 音乐为主），且未写明卡的账户地区与币种——不能确认它卖的是菲区 PHP 卡还是美区 USD 卡\n- 风险提示：需要 DITO 号码/App，境外用户基本用不了；下单前必须在 App 内确认面额币种与适用账户地区；DITO 母公司近期有债务违约新闻（Rappler 2026-12 报道），长期服务稳定性存疑\n\n---"
+  },
+  {
+   "id": "4d68e12c29",
+   "name": "MTCGAME（mtcgame.com）",
+   "tier": "C",
+   "regions": [
+    "TR"
+   ],
+   "url": "",
+   "payment": "",
+   "denominations": "",
+   "price": "",
+   "reputation": "",
+   "risk": "",
+   "note": "- 疑点：Trustpilot 隐藏其评分并删除虚假评价（48,157 条评价中 86% 五星，量级异常）；多条投诉称大额订单被要求提供手持证件自拍、身份证、银行卡照片做「验证」，另有已用/假码、退款拖延投诉。中文教程称其土区 1000 TL 约 $22.05（2026-10-17，溢价约一成）、支持银联、订单页+邮箱发码，价格本身不离谱，但口碑数据可信度低、KYC 要求过界。结论：能用 Oyunfor/SEAGM 就不用它；若用，只小额、只用可拒付的支付方式、绝不提供证件自拍。"
+  },
+  {
+   "id": "28ef3d9a6f",
+   "name": "GPDS Game Shop / GamerBlitz / JPS Game Shop（菲区本地小站群）",
+   "tier": "C",
+   "regions": [
+    "US",
+    "PH"
+   ],
+   "url": "",
+   "payment": "",
+   "denominations": "",
+   "price": "",
+   "reputation": "",
+   "risk": "",
+   "note": "- 现象：三站页面模板、支付方式清单（GCash/Maya/GrabPay/QRPH/Visa/Mastercard/PayPal/Wise/USDT）高度雷同，疑似同一运营方多站；均宣称卖菲区 iTunes 卡、1–5 分钟发码。GPDS 自称 2018 年菲律宾本地、Trustpilot 4.3/5（自家对比文口径，未独立核实）；比价站记录 GPDS 菲区 1,000 PHP 售 1,100 PHP（溢价10%）但 2026-12-19 已售罄。\n- 疑点：独立第三方评价证据不足、站群式运营、菲区卡来源不明（官方渠道本身稀缺）。结论：待核实；如尝试，只小额、GCash 付款保留凭证、先兑换成功再大额。"
+  },
+  {
+   "id": "e40f5888bb",
+   "name": "GamerMarkt（gamermarkt.com）",
+   "tier": "C",
+   "regions": [
+    "TR"
+   ],
+   "url": "",
+   "payment": "",
+   "denominations": "",
+   "price": "",
+   "reputation": "",
+   "risk": "",
+   "note": "- 现象：土区卡 100–2000 TL 齐全、标价如 100 TL = €1.89、1000 TL = €18.88（2026-12-24 打开核实），页面称平均 3 分钟发货、卖家 279,515 笔销售/95.9% 好评（站内数据）。\n- 疑点：未核实到独立 Trustpilot/论坛口碑，卖家数据为站方自报；支付方式未在页面核实。结论：待核实，不作为首选。"
+  },
+  {
+   "id": "34221615e0",
+   "name": "PChome 24h 購物（官方授权线上通路，首选）",
+   "tier": "A",
+   "regions": [
+    "TW"
+   ],
+   "url": "https://24h.pchome.com.tw/store/DYCE06",
+   "payment": "PChome 站内常规支付（信用卡等，具体以结账页为准，未逐项核实）；境外卡可用性未核实",
+   "denominations": "",
+   "price": "",
+   "reputation": "",
+   "risk": "",
+   "note": "- 网址：https://24h.pchome.com.tw/store/DYCE06 （InComm 2023-11-08 新闻稿给出的店铺链接；本次未打开站内商品页，当前库存未核实）\n- 地区/面额：台区 App Store Card 电子卡，NT$50 / 300 / 500 / 1,000 / 2,000 / 3,000 / 6,000 共七档（InComm Payments 新闻稿，2023-11-08，称这是台湾首个电商通路）\n- 支付方式：PChome 站内常规支付（信用卡等，具体以结账页为准，未逐项核实）；境外卡可用性未核实\n- 溢价/折扣：面额原价（超商/线上通路口径一致，无折扣不加价；偶有平台点数/信用卡回赠，二手来源）\n- 口碑来源：Apple 台湾官网列出的四个 App Store Card 通路之一（7-ELEVEN、全家、莱尔富、PChome 24h，二手转述官网 2026-11 版礼品卡页）；分销商为 InComm Payments（全球预付卡分销商）；PChome 自称台湾电商中唯一 Apple 全线授权经销商\n- 风险：需台湾 PChome 账户与本地支付的可能性高，境外用户未必能下单；电子序号售出不退\n- 来源：https://en.prnasia.com/releases/apac/incomm-payments-launches-app-store-cards-on-pchome-taiwan-s-premier-e-commerce-platform-425858.shtml ；https://baliman.tw/blog/post/apple-gift-card-711"
+  },
+  {
+   "id": "4387352e19",
+   "name": "台湾超商：7-ELEVEN / 全家 FamilyMart / 莱尔富 Hi-Life（官方通路，线下）",
+   "tier": "A",
+   "regions": [
+    "TW"
+   ],
+   "url": "https://baliman.tw/blog/post/apple-gift-card-711",
+   "payment": "柜台现金/超商常规支付；莱尔富 HiPay 不能买 App Store 卡（二手来源转述莱尔富官方说明）",
+   "denominations": "",
+   "price": "",
+   "reputation": "",
+   "risk": "",
+   "note": "- 网址：线下门店（无在线发码）；机台分别为 ibon / FamiPort / Life-ET\n- 地区/面额：台区 App Store Card。实体固定面额 NT$500 / 1,000 / 2,000，自选面额实体卡 NT$300–6,000；机台序号 NT$50–6,000（二手来源 2026 年整理，口径一致；莱尔富 2021-10 开卖时 InComm 公布同口径）\n- 支付方式：柜台现金/超商常规支付；莱尔富 HiPay 不能买 App Store 卡（二手来源转述莱尔富官方说明）\n- 溢价/折扣：原价；全家偶有满额送抵用券等短期活动（二手来源，未核实当前活动）\n- 口碑来源：Apple 台湾官网通路名单（同上）；OK 超商不在官方名单内，不要去 OK 找\n- 风险：人须在台湾；实体卡刮码前确认卡种是 App Store Card 不是 Apple Store 礼品卡（超商只卖前者）\n- 来源：https://baliman.tw/blog/post/apple-gift-card-711 ；https://thefintechtimes.com/hi-life-stocks-stores-with-incomm-payments-app-store-card"
+  },
+  {
+   "id": "b81b572ca5",
+   "name": "Apple 台湾官网（仅硬件卡，对充余额无用）",
+   "tier": "A",
+   "regions": [
+    "TW"
+   ],
+   "url": "https://uptogo.com.tw/%e8%b2%a1%e7%b6%93/%e4%bf%a1%e7%94%a8%e5%8d%a1/%e7%a6%ae%e5%93%81%e5%8d%a1/apple%e7%a6%ae%e5%93%81%e5%8d%a1%e5%8f%b0%e7%81%a3%e8%b3%bc%e8%b2%b7%ef%bc%9f/",
+   "payment": "未核实（以结账页为准）",
+   "denominations": "",
+   "price": "",
+   "reputation": "",
+   "risk": "",
+   "note": "- 网址：apple.com/tw 礼品卡页（本次搜索未返回可逐字引用的商品页 URL，不臆造）\n- 地区/面额：Apple Store 礼品卡（硬件），二手来源称自选 NT$800–65,000，另一来源称最高 NT$150,000，上限口径冲突、未核实\n- 支付方式：未核实（以结账页为准）\n- 溢价/折扣：原价\n- 口碑来源：Apple 官方\n- 风险：买错即废——此卡不能充 App Store 余额；要充余额走 PChome/超商的 App Store Card\n- 来源：https://uptogo.com.tw/%e8%b2%a1%e7%b6%93/%e4%bf%a1%e7%94%a8%e5%8d%a1/%e7%a6%ae%e5%93%81%e5%8d%a1/apple%e7%a6%ae%e5%93%81%e5%8d%a1%e5%8f%b0%e7%81%a3%e8%b3%bc%e8%b2%b7%ef%bc%9f/"
+  },
+  {
+   "id": "fd3ce5eeb1",
+   "name": "Amazon.in（授权商户，首选之一）",
+   "tier": "A",
+   "regions": [
+    "IN"
+   ],
+   "url": "https://www.amazon.in/dp/B0CSYF3BGZ",
+   "payment": "Amazon.in 账户绑定支付（UPI/卡等，未逐项核实）；Amazon 余额能否买未核实",
+   "denominations": "",
+   "price": "",
+   "reputation": "",
+   "risk": "",
+   "note": "- 网址：https://www.amazon.in/dp/B0CSYF3BGZ\n- 地区/面额：印度 App Store Code，₹100–10,000 自选金额，邮件发码；商品页卖家/发货方为 PineLabs（抓取时点为搜索索引，约 248 天前，当前库存以站内为准）\n- 支付方式：Amazon.in 账户绑定支付（UPI/卡等，未逐项核实）；Amazon 余额能否买未核实\n- 溢价/折扣：原价（₹100 售 ₹100，商品页结构化价格）\n- 口碑来源：Apple 合作商户名单含 Amazon India / Amazon Pay（二手来源 TechPP 2024-03 转述）；Indian Express 报道 Amazon 印度上架 App Store 卡（₹200–5,000 起步档，2021 年）\n- 风险：只认准该 App Store Code listing，避开第三方卖家的「Apple 礼品卡」；需印度 Amazon 账户与本地支付，境外卡未核实；不可退\n- 来源：上列商品页；https://techpp.com/2024/03/24/buy-and-redeem-an-apple-gift-card-in-india/ ；https://indianexpress.com/article/technology/tech-news-technology/apples-app-store-gift-cards-will-now-available-in-india-via-amazon-7648618/"
+  },
+  {
+   "id": "48bd008218",
+   "name": "Flipkart（授权商户，但卖家评价需甄别）",
+   "tier": "A",
+   "regions": [
+    "IN"
+   ],
+   "url": "https://www.flipkart.com/apple-app-store-code/p/itm48147711a07b9",
+   "payment": "UPI、卡等 Flipkart 常规支付（商品页有 UPI 银行优惠字样）；数字码无货到付款、不可退",
+   "denominations": "",
+   "price": "",
+   "reputation": "",
+   "risk": "",
+   "note": "- 网址：https://www.flipkart.com/apple-app-store-code/p/itm48147711a07b9\n- 地区/面额：印度 App Store Code，₹100 / 200 / 449 / 500 / 799 / 899 / 1,000 / 2,000 / 2,249 / 2,999 / 4,499 / 5,000 / 7,500 / 10,000 等档（搜索索引口径）\n- 支付方式：UPI、卡等 Flipkart 常规支付（商品页有 UPI 银行优惠字样）；数字码无货到付款、不可退\n- 溢价/折扣：标价常低于面额约 3%–10%（如 ₹500 售 ₹450–485、₹200 售 ₹194、₹5,000 售 ₹4,850，不同 listing/时点）；另有 SuperCoins 返还\n- 口碑来源：Flipkart 为印度大型电商；但该商品评价两极——有 listing 4.3 分，也有 2.5 分、卖家 EuronetIndia 评价不足且有「Fraud Vendor」差评（2024-06，称付款未收到码）\n- 风险：折扣 listing 的卖家身份必须逐单核对，优先选评价量大的卖家；小额先试、到码立刻兑换；折扣价与官方原价的差价不值得大额冒险\n- 来源：上列商品页及同站其他面额页（搜索索引）"
+  },
+  {
+   "id": "0d5766fed9",
+   "name": "PhonePe（授权商户，epay/Euronet 分销）",
+   "tier": "A",
+   "regions": [
+    "IN"
+   ],
+   "url": "https://www.phonepe.com/press/phonepe-enables-seamless-purchase-of-app-store-codes-on-its-platform/",
+   "payment": "PhonePe/UPI（需印度手机号与 UPI 账户）",
+   "denominations": "",
+   "price": "",
+   "reputation": "",
+   "risk": "",
+   "note": "- 网址：PhonePe App 内（Recharge & Bill Payment → App Store Code）；新闻稿 https://www.phonepe.com/press/phonepe-enables-seamless-purchase-of-app-store-codes-on-its-platform/\n- 地区/面额：印度 App Store Code，₹100–10,000（PhonePe 2022-08-09 官方新闻稿；分销商为 epay/Euronet Worldwide，称其为 Apple 在印度的 App Store Code 分销商）\n- 支付方式：PhonePe/UPI（需印度手机号与 UPI 账户）\n- 溢价/折扣：原价口径（新闻稿未提折扣；当前价未核实）\n- 口碑来源：PhonePe 官方新闻稿 + 多家印度媒体同日报道\n- 风险：境外用户基本用不了（UPI 门槛）；2022 年上架后当前是否仍在售未打开 App 核实，标部分未核实"
+  },
+  {
+   "id": "2de94361c7",
+   "name": "Apple 新加坡（仅实体 Apple Store 硬件卡）",
+   "tier": "A",
+   "regions": [
+    "SG"
+   ],
+   "url": "https://www.apple.com/sg/legal/giftcards/applestore/sg/",
+   "payment": "实体店购买（未核实细节）",
+   "denominations": "",
+   "price": "",
+   "reputation": "",
+   "risk": "",
+   "note": "- 网址：条款页 https://www.apple.com/sg/legal/giftcards/applestore/sg/ （本次未核实到在线购买页）\n- 地区/面额：Apple Store Gift Card，面额未核实；由 Apple South Asia Pte. Ltd. 发行\n- 支付方式：实体店购买（未核实细节）\n- 溢价/折扣：原价\n- 口碑来源：Apple 官方条款\n- 风险：只能在新加坡实体 Apple Store 用（Orchard Road / Marina Bay Sands / Jewel Changi Airport），官方条款明示不能用于 apple.com、iTunes Store、App Store、经销商与电话订单；且新加坡账户余额 2024-07-01 起已停用，旧 App Store/iTunes 卡兑换后余款会被退回默认支付方式。买来付订阅等于白买\n- 来源：上列条款页；https://www.macrumors.com/2024/04/05/apple-id-balances-being-discontinued-in-singapore/"
+  },
+  {
+   "id": "03db684fbd",
+   "name": "Apple 马来西亚官网（仅硬件卡）",
+   "tier": "A",
+   "regions": [
+    "MY"
+   ],
+   "url": "https://www.apple.com/my/shop/buy-giftcard/giftcard/RM-500",
+   "payment": "官网结账（未逐项核实）",
+   "denominations": "",
+   "price": "",
+   "reputation": "",
+   "risk": "",
+   "note": "- 网址：https://www.apple.com/my/shop/buy-giftcard/giftcard/RM-500 ；说明页 https://www.apple.com/my-edu/shop/help/gifting\n- 地区/面额：Apple Store Gift Card，RM60–8,500 自选（官网购物协助页），在线商店/电话 1800-80-6419/实体店购买\n- 支付方式：官网结账（未逐项核实）\n- 溢价/折扣：原价（RM500 页价 RM500）\n- 口碑来源：Apple 官方；发行方 Apple Malaysia Sdn. Bhd.，条款 https://www.apple.com/legal/giftcards/applestore/my/\n- 风险：官方明示不能用于 iTunes Store / App Store（不能买 iTunes 礼品卡、不能充余额）；马来西亚账户官方清单无余额一项。买来付订阅无用\n- 来源：上列官网页"
+  },
+  {
+   "id": "07f004d437",
+   "name": "Apple 泰国官网（仅硬件卡）",
+   "tier": "A",
+   "regions": [
+    "TH"
+   ],
+   "url": "https://www.apple.com/th-en/shop/gift-cards",
+   "payment": "官网结账（未核实）",
+   "denominations": "",
+   "price": "",
+   "reputation": "",
+   "risk": "",
+   "note": "- 网址：https://www.apple.com/th-en/shop/gift-cards\n- 地区/面额：Apple Store Gift Card，官网称可在 Apple Store / apple.com / 电话 1800-01-9209 买硬件与配件；面额未核实（二手比价站称 ฿800 / 1,700 / 3,000，未打开商品页核对，标未核实）\n- 支付方式：官网结账（未核实）\n- 溢价/折扣：原价\n- 口碑来源：Apple 官方；黑五/返校活动发放的也是同种 Store 卡（活动条款页可查）\n- 风险：泰国账户官方清单无余额，Store 卡不能充 App Store；转售站的 THB 500/800/1,000「iTunes 卡」溢价约 67%–84%（见文末）且无官方兑换支撑，不要买\n- 来源：上列官网页；https://www.apple.com/th-en/shop/gifts/black-friday-event/terms-conditions"
+  },
+  {
+   "id": "d1566d6744",
+   "name": "Apple 瑞典官网",
+   "tier": "A",
+   "regions": [
+    "SE"
+   ],
+   "url": "https://www.apple.com/se/shop/gift-cards",
+   "payment": "以官网结算页为准",
+   "denominations": "邮件版，二手汇总 SEK 50–5,000，常见 250/500/1,000 kr",
+   "price": "面值",
+   "reputation": "Apple 官方",
+   "risk": "仅瑞典账户；硬件+App Store 均可",
+   "note": "| Apple 瑞典官网 | https://www.apple.com/se/shop/gift-cards （例：https://www.apple.com/se/shop/buy-giftcard/giftcard/1000-kronor ） | 邮件版，二手汇总 SEK 50–5,000，常见 250/500/1,000 kr | 以官网结算页为准 | 面值 | Apple 官方 | 仅瑞典账户；硬件+App Store 均可 |"
+  },
+  {
+   "id": "a503362942",
+   "name": "Digitec",
+   "tier": "A",
+   "regions": [
+    "CH"
+   ],
+   "url": "https://www.digitec.ch/en/s1/product/apple-gift-card-30-chf-digital-gift-cards-21021257",
+   "payment": "以结算页为准（未核实）",
+   "denominations": "CHF 30/50/100/200，邮件交付",
+   "price": "面值",
+   "reputation": "瑞士大型电商自营商品页",
+   "risk": "仅瑞士；硬件+App Store",
+   "note": "| Digitec | https://www.digitec.ch/en/s1/product/apple-gift-card-30-chf-digital-gift-cards-21021257 | CHF 30/50/100/200，邮件交付 | 以结算页为准（未核实） | 面值 | 瑞士大型电商自营商品页 | 仅瑞士；硬件+App Store |"
+  },
+  {
+   "id": "1511fcdb4a",
+   "name": "Galaxus",
+   "tier": "A",
+   "regions": [
+    "CH"
+   ],
+   "url": "https://www.galaxus.ch/en/s1/product/apple-gift-card-100-chf-digital-gift-cards-21021254",
+   "payment": "以结算页为准（未核实）",
+   "denominations": "CHF 30/50/100/200，邮件交付",
+   "price": "面值",
+   "reputation": "同上（与 Digitec 同集团）",
+   "risk": "有评价称发码可能等数天/周末延迟，急用慎选",
+   "note": "| Galaxus | https://www.galaxus.ch/en/s1/product/apple-gift-card-100-chf-digital-gift-cards-21021254 | CHF 30/50/100/200，邮件交付 | 以结算页为准（未核实） | 面值 | 同上（与 Digitec 同集团） | 有评价称发码可能等数天/周末延迟，急用慎选 |"
+  },
+  {
+   "id": "77ee105477",
+   "name": "MediaMarkt.nl",
+   "tier": "A",
+   "regions": [
+    "NL"
+   ],
+   "url": "https://www.mediamarkt.nl/nl/product/_apple-giftcard-15-euro-nl-1906088.html",
+   "payment": "以结算页为准（未核实）",
+   "denominations": "已核实 €15 数字码（其他面额未核实）",
+   "price": "面值",
+   "reputation": "大型本地零售自营商品页",
+   "risk": "仅荷兰；硬件+App Store",
+   "note": "| MediaMarkt.nl | https://www.mediamarkt.nl/nl/product/_apple-giftcard-15-euro-nl-1906088.html | 已核实 €15 数字码（其他面额未核实） | 以结算页为准（未核实） | 面值 | 大型本地零售自营商品页 | 仅荷兰；硬件+App Store |"
+  },
+  {
+   "id": "f9e320af29",
+   "name": "Apple 西班牙官网",
+   "tier": "A",
+   "regions": [
+    "ES"
+   ],
+   "url": "https://www.apple.com/es/shop/buy-giftcard/giftcard/25-euros",
+   "payment": "以官网结算页为准",
+   "denominations": "邮件版（€25 页已核实）",
+   "price": "面值",
+   "reputation": "Apple 官方",
+   "risk": "仅西班牙账户",
+   "note": "| Apple 西班牙官网 | https://www.apple.com/es/shop/buy-giftcard/giftcard/25-euros | 邮件版（€25 页已核实） | 以官网结算页为准 | 面值 | Apple 官方 | 仅西班牙账户 |"
+  },
+  {
+   "id": "5ce0df7dab",
+   "name": "Amazon.es",
+   "tier": "A",
+   "regions": [
+    "ES"
+   ],
+   "url": "https://www.amazon.es/apple-gift-card-email-delivery/s?k=apple+gift+card+email+delivery",
+   "payment": "以结算页为准",
+   "denominations": "€10–250（€100 listing 见于约 356 天前抓取）",
+   "price": "面值（旧抓取）",
+   "reputation": "Amazon 本地站",
+   "risk": "抓取较旧，当前库存/卖家须复核；只买 Amazon 自营",
+   "note": "| Amazon.es | https://www.amazon.es/apple-gift-card-email-delivery/s?k=apple+gift+card+email+delivery | €10–250（€100 listing 见于约 356 天前抓取） | 以结算页为准 | 面值（旧抓取） | Amazon 本地站 | 抓取较旧，当前库存/卖家须复核；只买 Amazon 自营 |"
+  },
+  {
+   "id": "9fbcd5e611",
+   "name": "Apple 意大利官网",
+   "tier": "A",
+   "regions": [
+    "IT"
+   ],
+   "url": "https://www.apple.com/it/shop/buy-giftcard/giftcard/25-euros",
+   "payment": "以官网结算页为准",
+   "denominations": "邮件版（€25 页已核实）",
+   "price": "面值",
+   "reputation": "Apple 官方",
+   "risk": "仅意大利账户",
+   "note": "| Apple 意大利官网 | https://www.apple.com/it/shop/buy-giftcard/giftcard/25-euros | 邮件版（€25 页已核实） | 以官网结算页为准 | 面值 | Apple 官方 | 仅意大利账户 |"
+  },
+  {
+   "id": "68adeb4a07",
+   "name": "MediaWorld.it",
+   "tier": "A",
+   "regions": [
+    "IT"
+   ],
+   "url": "https://www.mediaworld.it/it/product/_apple-gift-card-valore-15-euro-digitale-per-litalia-598881.html",
+   "payment": "以结算页为准（未核实）",
+   "denominations": "已核实 €15 数字版（其他面额未逐一核实）；类目页 https://www.mediaworld.it/it/specials/carte-prepagate-e-gift-card 称码邮件分钟级送达、每单限 2 个数字码",
+   "price": "面值（以商品页为准）",
+   "reputation": "意大利大型零售自营页（MediaMarkt 集团）",
+   "risk": "仅意大利；别与 MediaWorld 自有 Gift Card 混淆",
+   "note": "| MediaWorld.it | https://www.mediaworld.it/it/product/_apple-gift-card-valore-15-euro-digitale-per-litalia-598881.html | 已核实 €15 数字版（其他面额未逐一核实）；类目页 https://www.mediaworld.it/it/specials/carte-prepagate-e-gift-card 称码邮件分钟级送达、每单限 2 个数字码 | 以结算页为准（未核实） | 面值（以商品页为准） | 意大利大型零售自营页（MediaMarkt 集团） | 仅意大利；别与 MediaWorld 自有 Gift Card 混淆 |"
+  },
+  {
+   "id": "d306350f60",
+   "name": "Apple 法国官网",
+   "tier": "A",
+   "regions": [
+    "FR"
+   ],
+   "url": "https://www.apple.com/fr/shop/buy-giftcard/giftcard/25-euros",
+   "payment": "以官网结算页为准",
+   "denominations": "邮件版（€25 页已核实）",
+   "price": "面值",
+   "reputation": "Apple 官方",
+   "risk": "仅法国账户",
+   "note": "| Apple 法国官网 | https://www.apple.com/fr/shop/buy-giftcard/giftcard/25-euros | 邮件版（€25 页已核实） | 以官网结算页为准 | 面值 | Apple 官方 | 仅法国账户 |"
+  },
+  {
+   "id": "14a1796946",
+   "name": "Fnac.com",
+   "tier": "A",
+   "regions": [
+    "FR"
+   ],
+   "url": "https://www.fnac.com/a16984695/Apple-Gift-Card-25-Euro",
+   "payment": "以结算页为准（未核实）",
+   "denominations": "€25/50/100，数字发送",
+   "price": "面值（InStock，抓取 1–24 天前）",
+   "reputation": "法国大型零售自营页；商品页注明零售商以 Apple Distribution International Ltd 代理身份分销、无过期",
+   "risk": "仅法国；别买成 Fnac Darty 自有 e-carte",
+   "note": "| Fnac.com | https://www.fnac.com/a16984695/Apple-Gift-Card-25-Euro （另有 €50 https://www.fnac.com/a16984696/Apple-Gift-Card-50-Euro 、€100 https://www.fnac.com/a16984697/Apple-Gift-Card-100-Euro ） | €25/50/100，数字发送 | 以结算页为准（未核实） | 面值（InStock，抓取 1–24 天前） | 法国大型零售自营页；商品页注明零售商以 Apple Distribution International Ltd 代理身份分销、无过期 | 仅法国；别买成 Fnac Darty 自有 e-carte |"
+  },
+  {
+   "id": "73f7bb5e58",
+   "name": "Carrefour.fr",
+   "tier": "A",
+   "regions": [
+    "FR"
+   ],
+   "url": "https://www.carrefour.fr/r/e-carte-coffret-cadeau/e-cartes+marque,apple",
+   "payment": "以结算页为准（未核实）",
+   "denominations": "€15/25/50，邮件交付",
+   "price": "面值",
+   "reputation": "大型零售自营页",
+   "risk": "仅法国",
+   "note": "| Carrefour.fr | https://www.carrefour.fr/r/e-carte-coffret-cadeau/e-cartes+marque,apple | €15/25/50，邮件交付 | 以结算页为准（未核实） | 面值 | 大型零售自营页 | 仅法国 |"
+  },
+  {
+   "id": "99da09a841",
+   "name": "Amazon.fr",
+   "tier": "A",
+   "regions": [
+    "FR"
+   ],
+   "url": "https://www.amazon.fr/dp/B0FTV6JV9K/ref=cm_sw_r_fa_ud_dp_0NY5CTG6SEV0BC4CQT1A",
+   "payment": "以结算页为准",
+   "denominations": "邮件版（面额未核实；另有邮寄版 €25/€50 见于约 353 天前抓取）",
+   "price": "面值（旧抓取）",
+   "reputation": "Amazon 本地站",
+   "risk": "抓取较旧，复核卖家/库存；只买 Amazon 自营",
+   "note": "| Amazon.fr | https://www.amazon.fr/dp/B0FTV6JV9K/ref=cm_sw_r_fa_ud_dp_0NY5CTG6SEV0BC4CQT1A | 邮件版（面额未核实；另有邮寄版 €25/€50 见于约 353 天前抓取） | 以结算页为准 | 面值（旧抓取） | Amazon 本地站 | 抓取较旧，复核卖家/库存；只买 Amazon 自营 |"
+  },
+  {
+   "id": "ea01d258e4",
+   "name": "MediaMarkt.de",
+   "tier": "A",
+   "regions": [
+    "DE"
+   ],
+   "url": "https://www.mediamarkt.de/de/product/_apple-geschenkkarte-wert-100-euro-2987125.html",
+   "payment": "以结算页为准（未核实）",
+   "denominations": "€25/50/100，邮件交付",
+   "price": "面值",
+   "reputation": "大型本地零售自营页",
+   "risk": "仅德国；码无过期（商品条款）",
+   "note": "| MediaMarkt.de | https://www.mediamarkt.de/de/product/_apple-geschenkkarte-wert-100-euro-2987125.html （另 €25/€50 同系列） | €25/50/100，邮件交付 | 以结算页为准（未核实） | 面值 | 大型本地零售自营页 | 仅德国；码无过期（商品条款） |"
+  },
+  {
+   "id": "7e772c0c42",
+   "name": "Saturn.de",
+   "tier": "A",
+   "regions": [
+    "DE"
+   ],
+   "url": "https://www.saturn.de/de/brand/apple/apple-gift-card",
+   "payment": "以结算页为准（未核实）；分期会产生利息总价，别用分期买卡",
+   "denominations": "€15/25/50/75/100，邮件交付，面值（抓取 2–5 天前）",
+   "price": "面值",
+   "reputation": "大型本地零售自营页；页面注明由 transact Elektronische Zahlungssysteme GmbH 代售",
+   "risk": "仅德国；与 MediaMarkt 同集团",
+   "note": "| Saturn.de | https://www.saturn.de/de/brand/apple/apple-gift-card （例 €100：https://www.saturn.de/de/product/_apple-geschenkkarte-wert-100-euro-2987125.html ） | €15/25/50/75/100，邮件交付，面值（抓取 2–5 天前） | 以结算页为准（未核实）；分期会产生利息总价，别用分期买卡 | 面值 | 大型本地零售自营页；页面注明由 transact Elektronische Zahlungssysteme GmbH 代售 | 仅德国；与 MediaMarkt 同集团 |"
+  },
+  {
+   "id": "b599372d26",
+   "name": "Guthaben.de",
+   "tier": "B",
+   "regions": [
+    "DE"
+   ],
+   "url": "https://www.guthaben.de/apple-gift-card/infos/wo-apple-karte-kaufen",
+   "payment": "Sofort、PayPal、银行卡、转账等（商品页示例）",
+   "denominations": "€15/25/50/100，邮件码",
+   "price": "面值+交易/服务费（多条评价称费用偏高、有人多付近 €7）；Apple 等品牌常被排除在折扣码外",
+   "reputation": "Trustpilot 约 4.5/5、约 6.99 万评；有已兑换码、邮件不到达投诉但客服多有回复",
+   "risk": "老牌转售可用但不便宜；优先面值无费渠道",
+   "note": "| Guthaben.de | https://www.guthaben.de/apple-gift-card/infos/wo-apple-karte-kaufen | €15/25/50/100，邮件码 | Sofort、PayPal、银行卡、转账等（商品页示例） | 面值+交易/服务费（多条评价称费用偏高、有人多付近 €7）；Apple 等品牌常被排除在折扣码外 | Trustpilot 约 4.5/5、约 6.99 万评；有已兑换码、邮件不到达投诉但客服多有回复 | 老牌转售可用但不便宜；优先面值无费渠道 |"
+  },
+  {
+   "id": "d5c4f1731a",
+   "name": "Amazon.de",
+   "tier": "A",
+   "regions": [
+    "DE"
+   ],
+   "url": "https://www.amazon.de/dp/B09YVZZNK1/ref=cm_sw_r_fa_ud_dp_SYS17Z4JBQP9CN5QQSMZ",
+   "payment": "以结算页为准",
+   "denominations": "邮寄版德国卡（面额/库存未核实，抓取约 233 天前）",
+   "price": "以商品页为准",
+   "reputation": "Amazon 本地站",
+   "risk": "旧抓取，复核卖家；邮件版未核实",
+   "note": "| Amazon.de | https://www.amazon.de/dp/B09YVZZNK1/ref=cm_sw_r_fa_ud_dp_SYS17Z4JBQP9CN5QQSMZ | 邮寄版德国卡（面额/库存未核实，抓取约 233 天前） | 以结算页为准 | 以商品页为准 | Amazon 本地站 | 旧抓取，复核卖家；邮件版未核实 |"
+  },
+  {
+   "id": "e7956a72ee",
+   "name": "Apple 阿联酋官网",
+   "tier": "A",
+   "regions": [
+    "AE"
+   ],
+   "url": "",
+   "payment": "以官网结算页为准",
+   "denominations": "二手汇总 AED 50–5,000",
+   "price": "面值",
+   "reputation": "Apple 官方",
+   "risk": "认准统一 Apple Gift Card；旧 Apple Store Gift Card 不能充 App Store",
+   "note": "| Apple 阿联酋官网 | 具体商品 URL 未核实 | 二手汇总 AED 50–5,000 | 以官网结算页为准 | 面值 | Apple 官方 | 认准统一 Apple Gift Card；旧 Apple Store Gift Card 不能充 App Store |"
+  },
+  {
+   "id": "a375129659",
+   "name": "Amazon.ae",
+   "tier": "A",
+   "regions": [
+    "AE"
+   ],
+   "url": "https://www.amazon.ae/apple-store-gift-card-uae/s?k=apple+store+gift+card+uae",
+   "payment": "以结算页为准",
+   "denominations": "AED 50/100/500 邮件版（约 345 天前抓取）",
+   "price": "面值（旧抓取）",
+   "reputation": "Amazon 本地站",
+   "risk": "复核当前卖家/库存，只买 Amazon 自营",
+   "note": "| Amazon.ae | https://www.amazon.ae/apple-store-gift-card-uae/s?k=apple+store+gift+card+uae | AED 50/100/500 邮件版（约 345 天前抓取） | 以结算页为准 | 面值（旧抓取） | Amazon 本地站 | 复核当前卖家/库存，只买 Amazon 自营 |"
+  },
+  {
+   "id": "acef5c7e8a",
+   "name": "Sharaf DG UAE",
+   "tier": "A",
+   "regions": [
+    "AE"
+   ],
+   "url": "https://uae.sharafdg.com/product/apple-gift-card-250-aed/",
+   "payment": "该 listing 仅信用卡/借记卡",
+   "denominations": "AED 250 页已核实；页面称 AED 50–5,000",
+   "price": "Sharaf 自营面值；同页第三方卖家 AED 263+运费（溢价）",
+   "reputation": "本地大型零售自营页",
+   "risk": "只选 Sharaf 自营报价；仅阿联酋，硬件+App Store",
+   "note": "| Sharaf DG UAE | https://uae.sharafdg.com/product/apple-gift-card-250-aed/ | AED 250 页已核实；页面称 AED 50–5,000 | 该 listing 仅信用卡/借记卡 | Sharaf 自营面值；同页第三方卖家 AED 263+运费（溢价） | 本地大型零售自营页 | 只选 Sharaf 自营报价；仅阿联酋，硬件+App Store |"
+  },
+  {
+   "id": "65d0ec0157",
+   "name": "Noon UAE",
+   "tier": "C",
+   "regions": [
+    "AE"
+   ],
+   "url": "https://www.noon.com/uae-en/apple-gift-card-for-app-store-itunes-uae-50-aed/ZDC0B0C3D16E991A2AEA8Z/p/?o=e844361dcf0541de",
+   "payment": "以结算页为准",
+   "denominations": "AED 50/100/250/350/600 等 listing",
+   "price": "大幅溢价：AED 50 卖 75–89、100 卖 145、250 卖 329、600 卖 699",
+   "reputation": "Noon 为 2016 年创立的本地电商，但卡多为第三方卖家",
+   "risk": "不推荐：溢价高且第三方码风险；有面值渠道时别用",
+   "note": "| Noon UAE | https://www.noon.com/uae-en/apple-gift-card-for-app-store-itunes-uae-50-aed/ZDC0B0C3D16E991A2AEA8Z/p/?o=e844361dcf0541de | AED 50/100/250/350/600 等 listing | 以结算页为准 | 大幅溢价：AED 50 卖 75–89、100 卖 145、250 卖 329、600 卖 699 | Noon 为 2016 年创立的本地电商，但卡多为第三方卖家 | 不推荐：溢价高且第三方码风险；有面值渠道时别用 |"
+  },
+  {
+   "id": "069c58e3ae",
+   "name": "Jarir Bookstore KSA",
+   "tier": "A",
+   "regions": [
+    "SA"
+   ],
+   "url": "https://www.jarir.com/sa-en/apple-sim-internet-call-and-payment-card-658205.html",
+   "payment": "以结算页为准（未核实）",
+   "denominations": "SAR 100/250/500/1,000/2,000/3,000/4,000/5,000，邮件交付（SAR 500 页已核实）",
+   "price": "面值",
+   "reputation": "沙特大型零售自营页",
+   "risk": "仅沙特；硬件用途未核实",
+   "note": "| Jarir Bookstore KSA | https://www.jarir.com/sa-en/apple-sim-internet-call-and-payment-card-658205.html | SAR 100/250/500/1,000/2,000/3,000/4,000/5,000，邮件交付（SAR 500 页已核实） | 以结算页为准（未核实） | 面值 | 沙特大型零售自营页 | 仅沙特；硬件用途未核实 |"
+  },
+  {
+   "id": "dacb1a7a6f",
+   "name": "Amazon.sa",
+   "tier": "A",
+   "regions": [
+    "SA"
+   ],
+   "url": "https://www.amazon.sa/-/en/itunes-gift-card/s?k=itunes+gift+card",
+   "payment": "电子支付（不支持 COD）",
+   "denominations": "SAR 100/250/500 邮件版，面值（抓取约 342–353 天前；SAR 500 页当时显示缺货、仅电子支付、不可退）",
+   "price": "面值（旧抓取）",
+   "reputation": "Amazon 本地站",
+   "risk": "复核当前库存/卖家；商品文案一处称 App Store/iTunes/Apple Music 专用，与标题硬件暗示冲突",
+   "note": "| Amazon.sa | https://www.amazon.sa/-/en/itunes-gift-card/s?k=itunes+gift+card （例 SAR 500：https://www.amazon.sa/-/en/SAR-Store-iTunes-Gift-Card/dp/B0CHSLJXNY ） | SAR 100/250/500 邮件版，面值（抓取约 342–353 天前；SAR 500 页当时显示缺货、仅电子支付、不可退） | 电子支付（不支持 COD） | 面值（旧抓取） | Amazon 本地站 | 复核当前库存/卖家；商品文案一处称 App Store/iTunes/Apple Music 专用，与标题硬件暗示冲突 |"
+  },
+  {
+   "id": "25ba01d104",
+   "name": "PicPay App",
+   "tier": "A",
+   "regions": [
+    "BR"
+   ],
+   "url": "https://canaltech.com.br/ios/como-comprar-gift-card-da-apple-no-brasil/",
+   "payment": "PicPay 余额/绑卡",
+   "denominations": "R$20/50/100/150（2022 年 Canaltech：https://canaltech.com.br/ios/como-comprar-gift-card-da-apple-no-brasil/ ；2026 年二手仍称 PicPay Shop 卖 App Store 卡）",
+   "price": "以 App 内为准",
+   "reputation": "巴西大型数字银行/支付 App",
+   "risk": "当前是否在售、面额以 App 内为准，未实测；码发出后通常不可退",
+   "note": "| PicPay App | App 内 Store（无网页商品页） | R$20/50/100/150（2022 年 Canaltech：https://canaltech.com.br/ios/como-comprar-gift-card-da-apple-no-brasil/ ；2026 年二手仍称 PicPay Shop 卖 App Store 卡） | PicPay 余额/绑卡 | 以 App 内为准 | 巴西大型数字银行/支付 App | 当前是否在售、面额以 App 内为准，未实测；码发出后通常不可退 |"
+  },
+  {
+   "id": "c9814e70bf",
+   "name": "Amazon.com.mx",
+   "tier": "A",
+   "regions": [
+    "MX"
+   ],
+   "url": "https://www.amazon.com.mx/dp/B09HPRHYSS/",
+   "payment": "Visa/Mastercard/Amex/Carnet，页面提及合作店现金支付",
+   "denominations": "邮件版，已核实 $100 MXN 选项（其他面额以页面为准）",
+   "price": "面值（以商品页为准）",
+   "reputation": "Amazon 本地站；页面显示由 Servicios Comerciales Amazon Mexico S. de R.L. de C.V. 销售/交付",
+   "risk": "不可退；仅墨西哥账户；不要指望买硬件",
+   "note": "| Amazon.com.mx | https://www.amazon.com.mx/dp/B09HPRHYSS/ | 邮件版，已核实 $100 MXN 选项（其他面额以页面为准） | Visa/Mastercard/Amex/Carnet，页面提及合作店现金支付 | 面值（以商品页为准） | Amazon 本地站；页面显示由 Servicios Comerciales Amazon Mexico S. de R.L. de C.V. 销售/交付 | 不可退；仅墨西哥账户；不要指望买硬件 |"
+  },
+  {
+   "id": "cb79a03045",
+   "name": "OXXO 门店",
+   "tier": "A",
+   "regions": [
+    "MX"
+   ],
+   "url": "",
+   "payment": "现金",
+   "denominations": "实体/可变 MXN 100–2,000（二手+2026 年小票图）",
+   "price": "面值",
+   "reputation": "墨西哥大型便利店连锁",
+   "risk": "保留激活小票；面额以门店为准",
+   "note": "| OXXO 门店 | 无直接商品页 | 实体/可变 MXN 100–2,000（二手+2026 年小票图） | 现金 | 面值 | 墨西哥大型便利店连锁 | 保留激活小票；面额以门店为准 |"
+  },
+  {
+   "id": "60cb347ec1",
+   "name": "Amazon.de",
+   "tier": "B",
+   "regions": [
+    "DE"
+   ],
+   "url": "https://www.amazon.de/dp/B09YVZZNK1/ref=cm_sw_r_fa_ud_dp_SYS17Z4JBQP9CN5QQSMZ",
+   "payment": "",
+   "denominations": "邮寄版德国卡（面额/库存未核实，抓取约 233 天前）",
+   "price": "以结算页为准",
+   "reputation": "以商品页为准",
+   "risk": "旧抓取，复核卖家；邮件版未核实",
+   "note": "| Amazon.de | https://www.amazon.de/dp/B09YVZZNK1/ref=cm_sw_r_fa_ud_dp_SYS17Z4JBQP9CN5QQSMZ | 邮寄版德国卡（面额/库存未核实，抓取约 233 天前） | 以结算页为准 | 以商品页为准 | Amazon 本地站 | 旧抓取，复核卖家；邮件版未核实 |"
+  },
+  {
+   "id": "5ae8413c1b",
+   "name": "FNB / RMB Private Bank App",
+   "tier": "A",
+   "regions": [
+    "ZA"
+   ],
+   "url": "https://www.fnb.co.za/ways-to-bank/iTunes-gift-cards.html",
+   "payment": "",
+   "denominations": "R150–R3,000，邮件码",
+   "price": "FNB/RMB 账户/App 内支付",
+   "reputation": "以 App 内为准（未核实是否加费）",
+   "risk": "需 FNB/RMB 客户；仅南非账户；余额卡不能买硬件",
+   "note": "| FNB / RMB Private Bank App | https://www.fnb.co.za/ways-to-bank/iTunes-gift-cards.html | R150–R3,000，邮件码 | FNB/RMB 账户/App 内支付 | 以 App 内为准（未核实是否加费） | 南非大型银行官方页 | 需 FNB/RMB 客户；仅南非账户；余额卡不能买硬件 |"
+  },
+  {
+   "id": "4922a2ab68",
+   "name": "Pick n Pay 收银台 / Checkers·Shoprite Sixty60 App",
+   "tier": "B",
+   "regions": [
+    "GLOBAL"
+   ],
+   "url": "",
+   "payment": "",
+   "denominations": "未核实",
+   "price": "以门店/App 为准",
+   "reputation": "以门店为准",
+   "risk": "当前面额/库存未核实",
+   "note": "| Pick n Pay 收银台 / Checkers·Shoprite Sixty60 App | 无直接商品页 | 未核实 | 以门店/App 为准 | 以门店为准 | 二手来源 | 当前面额/库存未核实 |"
+  },
+  {
+   "id": "4227348c38",
+   "name": "Amazon.com.br",
+   "tier": "B",
+   "regions": [
+    "BR"
+   ],
+   "url": "https://www.boxdepandora.com.br/p/B0HPG7YJJK/apple-store-card-r-50-codigo-digital",
+   "payment": "",
+   "denominations": "R$20/R$50 数字码（二手）",
+   "price": "Pix、银行卡、boleto（二手）",
+   "reputation": "面值（二手）",
+   "risk": "卖家/当前库存以 Amazon 商品页为准；名称虽写 Store，巴西是 App Store 余额，不能买硬件",
+   "note": "| Amazon.com.br | 直接商品 URL 未捕获；二手追踪页：https://www.boxdepandora.com.br/p/B0HPG7YJJK/apple-store-card-r-50-codigo-digital （R$50，ASIN B0HPG7YJJK） | R$20/R$50 数字码（二手） | Pix、银行卡、boleto（二手） | 面值（二手） | Amazon 本地站（经二手追踪） | 卖家/当前库存以 Amazon 商品页为准；名称虽写 Store，巴西是 App Store 余额，不能买硬件 |"
+  },
+  {
+   "id": "a9d4c505b2",
+   "name": "Gamivo",
+   "tier": "B",
+   "regions": [
+    "US",
+    "CN"
+   ],
+   "url": "https://www.gamivo.com",
+   "payment": "",
+   "denominations": "美区 $10–100+、中区 ¥10/100/1000、土/印等",
+   "price": "明显溢价",
+   "reputation": "约 3.8–3.9/5，约 4.5–5 万条",
+   "risk": "谨慎，防 SMART 订阅捆绑",
+   "note": "| Gamivo | 第三方市场 | 美区 $10–100+、中区 ¥10/100/1000、土/印等 | 明显溢价 | 约 3.8–3.9/5，约 4.5–5 万条 | 未核实 | 谨慎，防 SMART 订阅捆绑 |"
+  },
+  {
+   "id": "6eaa916c92",
+   "name": "HRK (hrkgame)",
+   "tier": "B",
+   "regions": [
+    "PL"
+   ],
+   "url": "https://www.hrkgame.com",
+   "payment": "",
+   "denominations": "美/英/波兰（比价站记录）",
+   "price": "溢价",
+   "reputation": "4.3/5，31,576 条",
+   "risk": "谨慎",
+   "note": "| HRK (hrkgame) | 自营转售（灰） | 美/英/波兰（比价站记录） | 溢价 | 4.3/5，31,576 条 | 未核实 | 谨慎 |"
+  },
+  {
+   "id": "95ef825a2e",
+   "name": "Instant Gaming",
+   "tier": "B",
+   "regions": [
+    "FR"
+   ],
+   "url": "https://www.instant-gaming.com",
+   "payment": "",
+   "denominations": "法区 €25/50/100",
+   "price": "曾略低于面值，现价未核实",
+   "reputation": "4.7/5，约 84–85 万条",
+   "risk": "可小额试，锁区",
+   "note": "| Instant Gaming | 自营转售（灰） | 法区 €25/50/100 | 曾略低于面值，现价未核实 | 4.7/5，约 84–85 万条 | 2010 起（口径有 2011/2013 之说） | 可小额试，锁区 |"
+  },
+  {
+   "id": "4b601887e2",
+   "name": "MMOGA",
+   "tier": "C",
+   "regions": [
+    "GB",
+    "TR"
+   ],
+   "url": "https://www.mmoga.net",
+   "payment": "",
+   "denominations": "英区 £15、土区 25 TRY 等",
+   "price": "溢价",
+   "reputation": "3.7/5，约 14.1 万条（mmoga.de）",
+   "risk": "存疑，见下",
+   "note": "| MMOGA | 自营转售（灰） | 英区 £15、土区 25 TRY 等 | 溢价 | 3.7/5，约 14.1 万条（mmoga.de） | 未核实 | 存疑，见下 |"
+  },
+  {
+   "id": "142eef9fae",
+   "name": "G2A",
+   "tier": "B",
+   "regions": [
+    "US",
+    "SE"
+   ],
+   "url": "https://www.g2a.com",
+   "payment": "",
+   "denominations": "美区多面额、瑞典 250 SEK 等多区",
+   "price": "大幅溢价+服务费",
+   "reputation": "约 4.0/5，约 35 万条",
+   "risk": "谨慎，价差极大",
+   "note": "| G2A | 第三方市场 | 美区多面额、瑞典 250 SEK 等多区 | 大幅溢价+服务费 | 约 4.0/5，约 35 万条 | 未核实 | 谨慎，价差极大 |"
+  },
+  {
+   "id": "663529cfbe",
+   "name": "K4G",
+   "tier": "B",
+   "regions": [
+    "PL"
+   ],
+   "url": "https://k4g.com",
+   "payment": "",
+   "denominations": "美/英/波兰",
+   "price": "大幅溢价",
+   "reputation": "4.5/5，21,100 条",
+   "risk": "谨慎，退款责任在供应商",
+   "note": "| K4G | 第三方市场（代理模式） | 美/英/波兰 | 大幅溢价 | 4.5/5，21,100 条 | 未核实（域名 2004 注册≠开站） | 谨慎，退款责任在供应商 |"
+  },
+  {
+   "id": "647e337443",
+   "name": "Difmark",
+   "tier": "B",
+   "regions": [
+    "SA"
+   ],
+   "url": "https://difmark.com",
+   "payment": "",
+   "denominations": "美/中/沙特/澳（2026-06 比价，旧）",
+   "price": "旧数据近面值，现价未核实",
+   "reputation": "约 4.0/5，1 万+条（二手转述）",
+   "risk": "谨慎",
+   "note": "| Difmark | 第三方市场 P2P | 美/中/沙特/澳（2026-06 比价，旧） | 旧数据近面值，现价未核实 | 约 4.0/5，1 万+条（二手转述） | 未核实 | 谨慎 |"
+  },
+  {
+   "id": "8273b59631",
+   "name": "Z2U",
+   "tier": "C",
+   "regions": [
+    "GLOBAL"
+   ],
+   "url": "https://www.z2u.com",
+   "payment": "",
+   "denominations": "美/英/加/澳/印等多区 iTunes 卡",
+   "price": "未核实",
+   "reputation": "主域无档案；z2u.top 4.8/5，3,714 条（非主域）",
+   "risk": "不推荐，见下",
+   "note": "| Z2U | 第三方市场 P2P | 美/英/加/澳/印等多区 iTunes 卡 | 未核实 | 主域无档案；z2u.top 4.8/5，3,714 条（非主域） | 未核实 | 不推荐，见下 |"
+  },
+  {
+   "id": "881c2e6998",
+   "name": "Loaded（原 CDKeys）",
+   "tier": "B",
+   "regions": [
+    "US",
+    "GB"
+   ],
+   "url": "https://www.loaded.com/gift-cards/apple",
+   "payment": "",
+   "denominations": "美区 $5–100、英 £100、土 100–1000 TL 类目",
+   "price": "略低于面值标价但全售罄",
+   "reputation": "4.7/5，约 23.1 万条",
+   "risk": "无货，蹲补货",
+   "note": "| Loaded（原 CDKeys） | 自营转售（灰） | 美区 $5–100、英 £100、土 100–1000 TL 类目 | 略低于面值标价但全售罄 | 4.7/5，约 23.1 万条 | 2013 起（另有 2008 说） | 无货，蹲补货 |"
+  },
+  {
+   "id": "86a271720e",
+   "name": "Gameflip",
+   "tier": "B",
+   "regions": [
+    "GLOBAL"
+   ],
+   "url": "https://gameflip.com",
+   "payment": "",
+   "denominations": "$25/50/100 为主，卖家自选区",
+   "price": "折扣未核实（指南称 5–10%，不可靠）",
+   "reputation": "自称 4.4，条数未核实",
+   "risk": "二手风险，3 天保障期",
+   "note": "| Gameflip | 第三方市场/二手卡 | $25/50/100 为主，卖家自选区 | 折扣未核实（指南称 5–10%，不可靠） | 自称 4.4，条数未核实 | 2014 | 二手风险，3 天保障期 |"
+  },
+  {
+   "id": "a50fe79bbc",
+   "name": "Eldorado",
+   "tier": "B",
+   "regions": [
+    "GB"
+   ],
+   "url": "https://www.eldorado.gg",
+   "payment": "",
+   "denominations": "美 $10/30、英 £5（2026-06 比价，旧）",
+   "price": "旧数据近面值，现价未核实",
+   "reputation": "4.4/5，289,602 条（2026-11 转述）",
+   "risk": "谨慎，买家费 8%+$0.30",
+   "note": "| Eldorado | 第三方市场 P2P | 美 $10/30、英 £5（2026-06 比价，旧） | 旧数据近面值，现价未核实 | 4.4/5，289,602 条（2026-11 转述） | 2018 | 谨慎，买家费 8%+$0.30 |"
+  },
+  {
+   "id": "2948563591",
+   "name": "LootBar",
+   "tier": "C",
+   "regions": [
+    "US"
+   ],
+   "url": "https://lootbar.gg",
+   "payment": "",
+   "denominations": "美区 iTunes 卡",
+   "price": "旧比价溢价",
+   "reputation": "未核实（SEO 文自称 4.9，不采信）",
+   "risk": "存疑，见下",
+   "note": "| LootBar | 充值/交易平台（模式未核实） | 美区 iTunes 卡 | 旧比价溢价 | 未核实（SEO 文自称 4.9，不采信） | 未核实 | 存疑，见下 |"
+  },
+  {
+   "id": "558a40fd65",
+   "name": "Driffle",
+   "tier": "B",
+   "regions": [
+    "FR",
+    "PL"
+   ],
+   "url": "https://driffle.com/pl/store/apple-gift-cards",
+   "payment": "",
+   "denominations": "法 €25/50、美/波兰多面额 $5–250",
+   "price": "溢价（法区约 +5%）",
+   "reputation": "4.4/5，约 1.1–1.25 万条",
+   "risk": "谨慎，防 Plus/Protect 捆绑",
+   "note": "| Driffle | 第三方市场 | 法 €25/50、美/波兰多面额 $5–250 | 溢价（法区约 +5%） | 4.4/5，约 1.1–1.25 万条 | 2021 | 谨慎，防 Plus/Protect 捆绑 |"
+  },
+  {
+   "id": "a73c4ff3b0",
+   "name": "GameBoost",
+   "tier": "B",
+   "regions": [
+    "RU"
+   ],
+   "url": "https://gameboost.com",
+   "payment": "",
+   "denominations": "俄区 500 RUB 等 iTunes 卡类目",
+   "price": "未核实",
+   "reputation": "4.5/5，约 2.5 万条",
+   "risk": "谨慎",
+   "note": "| GameBoost | 第三方市场 | 俄区 500 RUB 等 iTunes 卡类目 | 未核实 | 4.5/5，约 2.5 万条 | 未核实 | 谨慎 |"
+  },
+  {
+   "id": "dfde7071a2",
+   "name": "Keys4Coins",
+   "tier": "B",
+   "regions": [
+    "GLOBAL"
+   ],
+   "url": "https://keys4coins.com",
+   "payment": "",
+   "denominations": "Apple/iTunes 品牌在列，区/面额未核实",
+   "price": "未核实",
+   "reputation": "约 3.9/5，仅 22 条",
+   "risk": "样本太小，加密不可逆",
+   "note": "| Keys4Coins | 自营转售（加密支付） | Apple/iTunes 品牌在列，区/面额未核实 | 未核实 | 约 3.9/5，仅 22 条 | 2014（二手转述） | 样本太小，加密不可逆 |"
+  },
+  {
+   "id": "b3805cce6b",
+   "name": "Coinsbee",
+   "tier": "B",
+   "regions": [
+    "GLOBAL"
+   ],
+   "url": "https://coinsbee.com",
+   "payment": "",
+   "denominations": "Apple 卡在列，曾演示买 $500 卡",
+   "price": "溢价未核实",
+   "reputation": "约 4.5–4.6/5，约 544–667 条",
+   "risk": "谨慎，评分有邀请灌水",
+   "note": "| Coinsbee | 自营转售（加密支付） | Apple 卡在列，曾演示买 $500 卡 | 溢价未核实 | 约 4.5–4.6/5，约 544–667 条 | 2019 | 谨慎，评分有邀请灌水 |"
+  },
+  {
+   "id": "2fda2443fd",
+   "name": "Giftcards.com",
+   "tier": "A",
+   "regions": [
+    "US"
+   ],
+   "url": "https://www.giftcards.com/us/en/catalog/product-details/apple-egift-card",
+   "payment": "",
+   "denominations": "美区 $15–500 邮件卡",
+   "price": "原价",
+   "reputation": "约 3.7/5，16,626 条",
+   "risk": "正规首选之一（仅美区）",
+   "note": "| Giftcards.com | 自营授权型零售（Blackhawk） | 美区 $15–500 邮件卡 | 原价 | 约 3.7/5，16,626 条 | 1999，2016 被 Blackhawk 收购 | 正规首选之一（仅美区） |"
+  },
+  {
+   "id": "8272b1d560",
+   "name": "Raise / GCX",
+   "tier": "B",
+   "regions": [
+    "US"
+   ],
+   "url": "https://www.raise.com",
+   "payment": "",
+   "denominations": "美区 Apple/iTunes 在列",
+   "price": "Raise 返现；GCX 二手折扣（旧口径 3–7%）",
+   "reputation": "未核实",
+   "risk": "注意已拆分，见下",
+   "note": "| Raise / GCX | 新卡返现 App + 二手市场 | 美区 Apple/iTunes 在列 | Raise 返现；GCX 二手折扣（旧口径 3–7%） | 未核实 | 2013 | 注意已拆分，见下 |"
+  },
+  {
+   "id": "0314f75958",
+   "name": "eGifter",
+   "tier": "B",
+   "regions": [
+    "US"
+   ],
+   "url": "https://www.egifter.com",
+   "payment": "",
+   "denominations": "美区 Apple 在列，面额未核实",
+   "price": "原价+积分（曾 2.65%）",
+   "reputation": "4.1/5，8,514 条",
+   "risk": "相对正规",
+   "note": "| eGifter | 自营转售（新卡原价） | 美区 Apple 在列，面额未核实 | 原价+积分（曾 2.65%） | 4.1/5，8,514 条 | 未核实 | 相对正规 |"
+  },
+  {
+   "id": "48a76e1c8f",
+   "name": "PrepaidForge",
+   "tier": "B",
+   "regions": [
+    "NL"
+   ],
+   "url": "https://prepaidforge.com",
+   "payment": "",
+   "denominations": "iTunes 等 e-gift card 批发目录",
+   "price": "批发折扣分级",
+   "reputation": "未核实",
+   "risk": "仅商家，非消费者渠道",
+   "note": "| PrepaidForge | B2B 批发（Korsit 系补充） | iTunes 等 e-gift card 批发目录 | 批发折扣分级 | 未核实 | 2016，荷兰 Eindhoven | 仅商家，非消费者渠道 |"
+  },
+  {
+   "id": "0ec89bb413",
+   "name": "GG.deals",
+   "tier": "B",
+   "regions": [
+    "CN"
+   ],
+   "url": "https://gg.deals",
+   "payment": "",
+   "denominations": "美 $50、中国 ¥68 等 146 个版本页",
+   "price": "不卖卡",
+   "reputation": "不适用",
+   "risk": "比价可用，价含券/费假设",
+   "note": "| GG.deals | 比价站 | 美 $50、中国 ¥68 等 146 个版本页 | 不卖卡 | 不适用 | 未核实 | 比价可用，价含券/费假设 |"
+  },
+  {
+   "id": "4bd21def1f",
+   "name": "Allkeyshop",
+   "tier": "B",
+   "regions": [
+    "PL",
+    "SE"
+   ],
+   "url": "https://www.allkeyshop.com",
+   "payment": "",
+   "denominations": "美 $2–1000、英/波兰/瑞典等多区页",
+   "price": "不卖卡",
+   "reputation": "不适用",
+   "risk": "比价可用，抓取有滞后",
+   "note": "| Allkeyshop | 比价站 | 美 $2–1000、英/波兰/瑞典等多区页 | 不卖卡 | 不适用 | 未核实 | 比价可用，抓取有滞后 |"
+  },
+  {
+   "id": "d466a2a50d",
+   "name": "GiftCardGranny",
+   "tier": "B",
+   "regions": [
+    "GLOBAL"
+   ],
+   "url": "https://www.giftcardgranny.com",
+   "payment": "",
+   "denominations": "官网明说不卖 Apple 卡，导流至 CardCash/Raise/eBay 等",
+   "price": "不直接卖",
+   "reputation": "未核实",
+   "risk": "只作比价入口",
+   "note": "| GiftCardGranny | 比价/导流（自营店不卖 Apple） | 官网明说不卖 Apple 卡，导流至 CardCash/Raise/eBay 等 | 不直接卖 | 未核实 | 2009 | 只作比价入口 |"
+  },
+  {
+   "id": "1a7c36a20a",
+   "name": "Startselect（波兰站）",
+   "tier": "A",
+   "regions": [
+    "PL"
+   ],
+   "url": "https://startselect.com/pl-en/apple-gift-card-20-pln-email-delivery/67501",
+   "payment": "",
+   "denominations": "PLN 20/50/100/150，可变 20–1,000",
+   "price": "面值",
+   "reputation": "",
+   "risk": "",
+   "note": "| 波兰 | PLN 20/50/100/150，可变 20–1,000 | 面值 | https://startselect.com/pl-en/apple-gift-card-20-pln-email-delivery/67501 |"
+  },
+  {
+   "id": "2ca45a4e22",
+   "name": "Startselect（瑞士站）",
+   "tier": "A",
+   "regions": [
+    "CH"
+   ],
+   "url": "https://startselect.com/ch-en/gift-cards/apple-gift-cards",
+   "payment": "",
+   "denominations": "CHF 30/50/100/200",
+   "price": "面值（以结算页为准）",
+   "reputation": "",
+   "risk": "",
+   "note": "| 瑞士 | CHF 30/50/100/200 | 面值（以结算页为准） | https://startselect.com/ch-en/gift-cards/apple-gift-cards |"
+  },
+  {
+   "id": "0517c805fb",
+   "name": "Startselect（荷兰站）",
+   "tier": "A",
+   "regions": [
+    "NL"
+   ],
+   "url": "https://startselect.com/nl-en/gift-cards/apple-gift-cards",
+   "payment": "",
+   "denominations": "€10/15/25/50/100",
+   "price": "面值",
+   "reputation": "",
+   "risk": "",
+   "note": "| 荷兰 | €10/15/25/50/100 | 面值 | https://startselect.com/nl-en/gift-cards/apple-gift-cards |"
+  },
+  {
+   "id": "054d9b15e7",
+   "name": "Startselect（西班牙站）",
+   "tier": "A",
+   "regions": [
+    "ES"
+   ],
+   "url": "https://startselect.com/es-en/gift-cards/apple-gift-cards",
+   "payment": "",
+   "denominations": "€15/25/50/100",
+   "price": "面值（以结算页为准）",
+   "reputation": "",
+   "risk": "",
+   "note": "| 西班牙 | €15/25/50/100 | 面值（以结算页为准） | https://startselect.com/es-en/gift-cards/apple-gift-cards |"
+  },
+  {
+   "id": "6d43da5d3c",
+   "name": "Startselect（意大利站）",
+   "tier": "A",
+   "regions": [
+    "IT"
+   ],
+   "url": "https://startselect.com/it-en/apple-gift-card-100-eur-email-delivery/67464",
+   "payment": "",
+   "denominations": "€10/15/25/50/100/250，可变 €10–250",
+   "price": "面值",
+   "reputation": "",
+   "risk": "",
+   "note": "| 意大利 | €10/15/25/50/100/250，可变 €10–250 | 面值 | https://startselect.com/it-en/apple-gift-card-100-eur-email-delivery/67464 |"
+  },
+  {
+   "id": "3eff8546b9",
+   "name": "Startselect（法国站）",
+   "tier": "A",
+   "regions": [
+    "FR"
+   ],
+   "url": "https://startselect.com/fr-en/gift-cards/apple-gift-cards",
+   "payment": "",
+   "denominations": "€10/15/25/50/100",
+   "price": "面值",
+   "reputation": "",
+   "risk": "",
+   "note": "| 法国 | €10/15/25/50/100 | 面值 | https://startselect.com/fr-en/gift-cards/apple-gift-cards |"
+  },
+  {
+   "id": "eebff5838c",
+   "name": "Startselect（德国站）",
+   "tier": "A",
+   "regions": [
+    "DE"
+   ],
+   "url": "https://startselect.com/de-en/gift-cards/apple-gift-cards",
+   "payment": "",
+   "denominations": "€15/25/50/100，可变 €10–250",
+   "price": "面值",
+   "reputation": "",
+   "risk": "",
+   "note": "| 德国 | €15/25/50/100，可变 €10–250 | 面值 | https://startselect.com/de-en/gift-cards/apple-gift-cards |"
+  },
+  {
+   "id": "08894dfec3",
+   "name": "Startselect（阿联酋站）",
+   "tier": "A",
+   "regions": [
+    "AE"
+   ],
+   "url": "https://startselect.com/ae-en/gift-cards/apple-gift-cards",
+   "payment": "",
+   "denominations": "AED 100/250/500",
+   "price": "以结算页为准",
+   "reputation": "",
+   "risk": "",
+   "note": "| 阿联酋 | AED 100/250/500 | 以结算页为准 | https://startselect.com/ae-en/gift-cards/apple-gift-cards |"
+  },
+  {
+   "id": "2d4f05768a",
+   "name": "Startselect（沙特站）",
+   "tier": "A",
+   "regions": [
+    "SA"
+   ],
+   "url": "https://startselect.com/sa-en/sar-100-apple-gift-card-email-delivery/72924",
+   "payment": "",
+   "denominations": "SAR 100/250/500，仅沙特账户",
+   "price": "面值",
+   "reputation": "",
+   "risk": "",
+   "note": "| 沙特 | SAR 100/250/500，仅沙特账户 | 面值 | https://startselect.com/sa-en/sar-100-apple-gift-card-email-delivery/72924 |"
+  },
+  {
+   "id": "f182ef3614",
+   "name": "Recharge.com（波兰站）",
+   "tier": "B",
+   "regions": [
+    "PL"
+   ],
+   "url": "https://www.recharge.com/en/pl/apple",
+   "payment": "",
+   "denominations": "PLN 20–1,000（固定 20/50/100/150）",
+   "price": "BLIK、Apple Pay、银行卡",
+   "reputation": "",
+   "risk": "",
+   "note": "| 波兰 | PLN 20–1,000（固定 20/50/100/150） | BLIK、Apple Pay、银行卡 | https://www.recharge.com/en/pl/apple |"
+  },
+  {
+   "id": "8b234ac873",
+   "name": "Recharge.com（瑞典站）",
+   "tier": "B",
+   "regions": [
+    "SE"
+   ],
+   "url": "https://www.recharge.com/en/se/apple",
+   "payment": "",
+   "denominations": "标题 SEK 50–5,000（结构化价格 150–1,000）",
+   "price": "Swish、银行卡、Apple Pay",
+   "reputation": "",
+   "risk": "",
+   "note": "| 瑞典 | 标题 SEK 50–5,000（结构化价格 150–1,000） | Swish、银行卡、Apple Pay | https://www.recharge.com/en/se/apple |"
+  },
+  {
+   "id": "c58f3bda9d",
+   "name": "Recharge.com（瑞士站）",
+   "tier": "B",
+   "regions": [
+    "CH"
+   ],
+   "url": "https://www.recharge.com/en/ch/apple?auth=login",
+   "payment": "",
+   "denominations": "CHF 30–250（30/50/100/150）",
+   "price": "TWINT、银行卡、Apple Pay",
+   "reputation": "",
+   "risk": "",
+   "note": "| 瑞士 | CHF 30–250（30/50/100/150） | TWINT、银行卡、Apple Pay | https://www.recharge.com/en/ch/apple?auth=login |"
+  },
+  {
+   "id": "aff107e456",
+   "name": "Recharge.com（荷兰站）",
+   "tier": "B",
+   "regions": [
+    "NL"
+   ],
+   "url": "https://www.recharge.com/en/nl/apple",
+   "payment": "",
+   "denominations": "€10–250（15/25/50/100）",
+   "price": "iDEAL、Klarna、Apple Pay",
+   "reputation": "",
+   "risk": "",
+   "note": "| 荷兰 | €10–250（15/25/50/100） | iDEAL、Klarna、Apple Pay | https://www.recharge.com/en/nl/apple |"
+  },
+  {
+   "id": "839e384312",
+   "name": "Recharge.com（西班牙站）",
+   "tier": "B",
+   "regions": [
+    "ES"
+   ],
+   "url": "https://www.recharge.com/en/es/apple",
+   "payment": "",
+   "denominations": "€10–250（15/25/50/100）",
+   "price": "银行卡、Apple Pay、PayPal",
+   "reputation": "",
+   "risk": "",
+   "note": "| 西班牙 | €10–250（15/25/50/100） | 银行卡、Apple Pay、PayPal | https://www.recharge.com/en/es/apple |"
+  },
+  {
+   "id": "dfbd9cc7e1",
+   "name": "Recharge.com（意大利站）",
+   "tier": "B",
+   "regions": [
+    "IT"
+   ],
+   "url": "https://www.recharge.com/en/it/apple?currency=eur&_rsc=wp4oo",
+   "payment": "",
+   "denominations": "€10–250（15/25/50/100）",
+   "price": "PayPal、Visa、Mastercard、Apple Pay",
+   "reputation": "",
+   "risk": "",
+   "note": "| 意大利 | €10–250（15/25/50/100） | PayPal、Visa、Mastercard、Apple Pay | https://www.recharge.com/en/it/apple?currency=eur&_rsc=wp4oo |"
+  },
+  {
+   "id": "b6c3e6b071",
+   "name": "Recharge.com（法国站）",
+   "tier": "B",
+   "regions": [
+    "FR"
+   ],
+   "url": "https://www.recharge.com/en/fr/apple?auth=login",
+   "payment": "",
+   "denominations": "标题 €10–250、正文写 €10–150（口径冲突）；固定 15/25/50/100",
+   "price": "银行卡、Apple Pay、PayPal",
+   "reputation": "",
+   "risk": "",
+   "note": "| 法国 | 标题 €10–250、正文写 €10–150（口径冲突）；固定 15/25/50/100 | 银行卡、Apple Pay、PayPal | https://www.recharge.com/en/fr/apple?auth=login |"
+  },
+  {
+   "id": "44861d9cdd",
+   "name": "Recharge.com（德国站）",
+   "tier": "B",
+   "regions": [
+    "DE"
+   ],
+   "url": "https://www.recharge.com/en/de/apple",
+   "payment": "",
+   "denominations": "€10–250（15/25/50/100）",
+   "price": "Klarna、PayPal、Apple Pay",
+   "reputation": "",
+   "risk": "",
+   "note": "| 德国 | €10–250（15/25/50/100） | Klarna、PayPal、Apple Pay | https://www.recharge.com/en/de/apple |"
+  },
+  {
+   "id": "06798b58b6",
+   "name": "Recharge.com（阿联酋站）",
+   "tier": "B",
+   "regions": [
+    "AE"
+   ],
+   "url": "https://www.recharge.com/en/ae/apple",
+   "payment": "",
+   "denominations": "AED 50–500",
+   "price": "Apple Pay、银行卡、PayPal",
+   "reputation": "",
+   "risk": "",
+   "note": "| 阿联酋 | AED 50–500 | Apple Pay、银行卡、PayPal | https://www.recharge.com/en/ae/apple |"
+  },
+  {
+   "id": "8255f53274",
+   "name": "Recharge.com（沙特站）",
+   "tier": "B",
+   "regions": [
+    "SA"
+   ],
+   "url": "https://www.recharge.com/en/sa/apple",
+   "payment": "",
+   "denominations": "SAR 50–500（50/100/250/500）",
+   "price": "Apple Pay、银行卡、PayPal",
+   "reputation": "",
+   "risk": "",
+   "note": "| 沙特 | SAR 50–500（50/100/250/500） | Apple Pay、银行卡、PayPal | https://www.recharge.com/en/sa/apple |"
+  },
+  {
+   "id": "43f50b43f0",
+   "name": "dundle（瑞典站）",
+   "tier": "C",
+   "regions": [
+    "SE"
+   ],
+   "url": "https://dundle.com/se/en/itunes/",
+   "payment": "",
+   "denominations": "面额未完整核实",
+   "price": "有本国 Apple 页",
+   "reputation": "",
+   "risk": "",
+   "note": "| 瑞典 | 面额未完整核实 | 有本国 Apple 页 | https://dundle.com/se/en/itunes/ |"
+  },
+  {
+   "id": "591279cae2",
+   "name": "dundle（瑞士站）",
+   "tier": "C",
+   "regions": [
+    "CH"
+   ],
+   "url": "https://dundle.com/ch/en/itunes/",
+   "payment": "",
+   "denominations": "CHF 5/10/15/20/25/30/40/50/75/100/120/200；PayPal、Apple Pay、Visa/Mastercard 等",
+   "price": "已核实",
+   "reputation": "",
+   "risk": "",
+   "note": "| 瑞士 | CHF 5/10/15/20/25/30/40/50/75/100/120/200；PayPal、Apple Pay、Visa/Mastercard 等 | 已核实 | https://dundle.com/ch/en/itunes/ |"
+  },
+  {
+   "id": "87584f1fb8",
+   "name": "dundle（意大利站）",
+   "tier": "C",
+   "regions": [
+    "IT"
+   ],
+   "url": "https://dundle.com/it/en/itunes/",
+   "payment": "",
+   "denominations": "PayPal、Apple Pay、Visa/Mastercard 等",
+   "price": "有本国 Apple 页",
+   "reputation": "",
+   "risk": "",
+   "note": "| 意大利 | PayPal、Apple Pay、Visa/Mastercard 等 | 有本国 Apple 页 | https://dundle.com/it/en/itunes/ |"
+  },
+  {
+   "id": "97e3935bb5",
+   "name": "dundle（阿联酋站）",
+   "tier": "C",
+   "regions": [
+    "AE"
+   ],
+   "url": "https://dundle.com/ae/itunes/",
+   "payment": "",
+   "denominations": "结构化价格出现 AED 14.69 且 OutOfStock，属异常数据，不作正常价引用",
+   "price": "页面存在，价格/库存未核实",
+   "reputation": "",
+   "risk": "",
+   "note": "| 阿联酋 | 结构化价格出现 AED 14.69 且 OutOfStock，属异常数据，不作正常价引用 | 页面存在，价格/库存未核实 | https://dundle.com/ae/itunes/ |"
+  },
+  {
+   "id": "e4d05ed3af",
+   "name": "dundle（荷兰站）",
+   "tier": "C",
+   "regions": [
+    "NL"
+   ],
+   "url": "https://dundle.com/nl/en/itunes/where-to-buy-apple-gift-cards/",
+   "payment": "",
+   "denominations": "指南页称 €5–200、€100→€79.99（约 8 折），但相关商品多为 OutOfStock",
+   "price": "存疑：现可购价格/库存未核实，不把 8 折当可靠折扣",
+   "reputation": "",
+   "risk": "",
+   "note": "| 荷兰 | 指南页称 €5–200、€100→€79.99（约 8 折），但相关商品多为 OutOfStock | 存疑：现可购价格/库存未核实，不把 8 折当可靠折扣 | https://dundle.com/nl/en/itunes/where-to-buy-apple-gift-cards/ |"
+  },
+  {
+   "id": "62cac70f98",
+   "name": "乐天市场 Apple Gift Card 認定店",
+   "tier": "A",
+   "regions": [
+    "JP"
+   ],
+   "url": "https://www.rakuten.co.jp/",
+   "payment": "信用卡等（以站内为准）",
+   "denominations": "日区面额以站内为准",
+   "price": "活动返点 5%–10%（节点促销）",
+   "reputation": "乐天官方认定店",
+   "risk": "只认认定店，避开普通卖家溢价 listing",
+   "note": ""
+  },
+  {
+   "id": "a1f3e308dd",
+   "name": "Eneba",
+   "tier": "B",
+   "regions": [
+    "GLOBAL",
+    "US",
+    "TR",
+    "PH"
+   ],
+   "url": "https://www.eneba.com/",
+   "payment": "信用卡、PayPal 等",
+   "denominations": "多区多面额",
+   "price": "市场溢价，含服务费",
+   "reputation": "第三方市场，老牌平台",
+   "risk": "卖家参差，看评分销量；已兑换投诉",
+   "note": ""
+  },
+  {
+   "id": "e60e7ef13f",
+   "name": "Kinguin",
+   "tier": "B",
+   "regions": [
+    "GLOBAL"
+   ],
+   "url": "https://www.kinguin.net/",
+   "payment": "信用卡、PayPal 等",
+   "denominations": "多区多面额",
+   "price": "市场溢价",
+   "reputation": "老牌 key 市场",
+   "risk": "卖家参差，服务费",
+   "note": ""
+  },
+  {
+   "id": "0d86c2f05f",
+   "name": "Gameseal",
+   "tier": "B",
+   "regions": [
+    "GLOBAL",
+    "TR",
+    "PH"
+   ],
+   "url": "https://gameseal.com/",
+   "payment": "信用卡等",
+   "denominations": "多区",
+   "price": "溢价",
+   "reputation": "跨区 key 市场",
+   "risk": "小额试单",
+   "note": ""
+  },
+  {
+   "id": "1fe7be6117",
+   "name": "UniPin",
+   "tier": "B",
+   "regions": [
+    "GLOBAL"
+   ],
+   "url": "https://www.unipin.com/",
+   "payment": "本地支付等",
+   "denominations": "以站内为准",
+   "price": "以站内为准",
+   "reputation": "跨区充值平台",
+   "risk": "核对卡区",
+   "note": ""
+  },
+  {
+   "id": "6fedb30488",
+   "name": "Apple 波兰官网",
+   "tier": "A",
+   "regions": [
+    "PL"
+   ],
+   "url": "https://www.apple.com/pl/shop/gift-cards",
+   "payment": "以官网结算页为准",
+   "denominations": "PLN 20–1,000 邮件版",
+   "price": "面值",
+   "reputation": "Apple 官方",
+   "risk": "仅波兰账户",
+   "note": ""
+  },
+  {
+   "id": "dbd15b247c",
+   "name": "Apple 荷兰官网",
+   "tier": "A",
+   "regions": [
+    "NL"
+   ],
+   "url": "https://www.apple.com/nl/shop/gift-cards",
+   "payment": "以官网结算页为准",
+   "denominations": "€10–2,000（待官网复核）",
+   "price": "面值",
+   "reputation": "Apple 官方",
+   "risk": "仅荷兰账户",
+   "note": ""
+  },
+  {
+   "id": "9f43add7dc",
+   "name": "Apple 瑞士官网",
+   "tier": "A",
+   "regions": [
+    "CH"
+   ],
+   "url": "https://www.apple.com/ch/shop/gift-cards",
+   "payment": "以官网结算页为准",
+   "denominations": "CHF 30–500（口径冲突以官网为准）",
+   "price": "面值",
+   "reputation": "Apple 官方",
+   "risk": "仅瑞士账户",
+   "note": ""
+  },
+  {
+   "id": "802a977332",
+   "name": "Apple 韩国（无余额卡）",
+   "tier": "C",
+   "regions": [
+    "KR"
+   ],
+   "url": "https://www.apple.com/kr/",
+   "payment": "",
+   "denominations": "无官方账户余额礼品卡",
+   "price": "—",
+   "reputation": "Apple 官方",
+   "risk": "韩区无余额，市面转售码不要买来付订阅，绑 kakaopay 等本地支付",
+   "note": ""
+  },
+  {
+   "id": "67a7ecdb03",
+   "name": "越南（无本地正规零售）",
+   "tier": "C",
+   "regions": [
+    "VN"
+   ],
+   "url": "",
+   "payment": "",
+   "denominations": "官方支持余额但本地正规零售缺位",
+   "price": "—",
+   "reputation": "",
+   "risk": "转售码风险高，谨慎",
+   "note": ""
+  },
+  {
+   "id": "6a1a0f5b73",
+   "name": "印尼（仅 adding funds）",
+   "tier": "C",
+   "regions": [
+    "ID"
+   ],
+   "url": "",
+   "payment": "",
+   "denominations": "官方仅充值、无礼品卡",
+   "price": "—",
+   "reputation": "",
+   "risk": "IDR 转售卡存疑",
+   "note": ""
+  }
+ ],
+ "deals": [
+  {
+   "title": "澳区超市 20 倍积分",
+   "region": "AU",
+   "desc": "Coles / Woolworths / BIG W 节点 20x 积分，约 10% 返还，澳区最划算的正规打法。",
+   "note": "活动周期短，以门店/App 公告为准"
+  },
+  {
+   "title": "日区乐天/Amazon 返点",
+   "region": "JP",
+   "desc": "乐天认定店、Amazon.co.jp 活动返点 5%–10%。",
+   "note": "认准认定店与自营 listing"
+  },
+  {
+   "title": "美区买 $100 送 $15 券",
+   "region": "US",
+   "desc": "Target / Best Buy / Amazon 黑五等节点「买 $100 Apple 卡送 $15 本店券」。",
+   "note": "节点促销，非长期；券为本店券"
+  },
+  {
+   "title": "Pockyt 支付宝/微信买美区卡",
+   "region": "US",
+   "desc": "接近实时汇率+约1%服务费，适合无美区支付方式时。",
+   "note": "先看库存；认准 shop.pockyt.io 防仿冒"
+  },
+  {
+   "title": "土区 Oyunfor 原价",
+   "region": "TR",
+   "desc": "本地站原价+约2.5%手续费，土区首选。",
+   "note": "支付方式以站内为准"
+  },
+  {
+   "title": "Instant Gaming 法区曾低于面值",
+   "region": "FR",
+   "desc": "2026-11 记录法区 €25 售 €23.79，现价未核实。",
+   "note": "灰色转售，锁区，小额试"
+  },
+  {
+   "title": "Loaded 美区卡略低于面值但售罄",
+   "region": "US",
+   "desc": "类目 14 件全部 Sold Out，可蹲补货。",
+   "note": "有类目≠有货"
+  },
+  {
+   "title": "eGifter / Giftcards.com 原价+积分",
+   "region": "US",
+   "desc": "美区新卡原价，eGifter 曾有 2.65% 积分。",
+   "note": "美国支付门槛"
+  }
+ ]
+}
