@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -39,8 +40,12 @@ class Deal {
   Deal(Map j) : title = j['title'], region = j['region'], desc = j['desc'], note = j['note'] ?? '';
 }
 
+const kRemoteDataUrl =
+    'https://raw.githubusercontent.com/Blacklany/OmniVerse/main/cardatlas/data.json';
+
 class Store {
   static String date = '';
+  static String dataSource = '内置数据';
   static List<Region> regions = [];
   static List<Channel> channels = [];
   static List<Deal> deals = [];
@@ -50,9 +55,58 @@ class Store {
     for (final r in regions) { if (r.code == code) return r; }
     return null;
   }
+  static bool _valid(Map j) =>
+      j['channels'] is List &&
+      (j['channels'] as List).length > 50 &&
+      j['regions'] is List &&
+      j['deals'] is List;
+
+  static Future<String?> _fetchRemote() async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final req = await client.getUrl(Uri.parse(kRemoteDataUrl));
+      final resp = await req.close().timeout(const Duration(seconds: 10));
+      if (resp.statusCode != 200) return null;
+      return await resp.transform(utf8.decoder).join();
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   static Future<void> load() async {
-    final raw = await rootBundle.loadString('assets/data.json');
-    final j = jsonDecode(raw) as Map;
+    final prefs = await SharedPreferences.getInstance();
+    Map? j;
+    // 1) 远程数据（改数据只推 JSON 不用发版）
+    final remote = await _fetchRemote();
+    if (remote != null) {
+      try {
+        final parsed = jsonDecode(remote) as Map;
+        if (_valid(parsed)) {
+          j = parsed;
+          dataSource = '远程数据';
+          await prefs.setString('cached_data_json', remote);
+        }
+      } catch (_) {}
+    }
+    // 2) 本地缓存 3) 内置数据
+    if (j == null) {
+      final cached = prefs.getString('cached_data_json');
+      if (cached != null) {
+        try {
+          final parsed = jsonDecode(cached) as Map;
+          if (_valid(parsed)) {
+            j = parsed;
+            dataSource = '本地缓存';
+          }
+        } catch (_) {}
+      }
+    }
+    if (j == null) {
+      j = jsonDecode(await rootBundle.loadString('assets/data.json')) as Map;
+      dataSource = '内置数据';
+    }
     date = j['date'] ?? '';
     regions = (j['regions'] as List).map((e) => Region.fromJson(e)).toList();
     channels = (j['channels'] as List).map((e) => Channel(e)).toList();
@@ -104,6 +158,7 @@ class _HomeState extends State<Home> {
   int tab = 0;
   bool ready = false;
   String query = '';
+  final TextEditingController searchCtl = TextEditingController();
   @override
   void initState() {
     super.initState();
@@ -157,13 +212,38 @@ class _HomeState extends State<Home> {
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: SearchBar(
+          controller: searchCtl,
           hintText: '搜索站名 / 地区 / 支付方式（如 支付宝）',
           leading: const Icon(Icons.search),
+          trailing: [
+            if (query.isNotEmpty)
+              IconButton(
+                icon: const Icon(Icons.clear),
+                tooltip: '清除搜索',
+                onPressed: () => setState(() {
+                  query = '';
+                  searchCtl.clear();
+                }),
+              ),
+          ],
           onChanged: (v) => setState(() => query = v),
         ),
       ),
       if (query.trim().isNotEmpty) ...[
-        Padding(padding: const EdgeInsets.all(12), child: Text('搜索结果 ${results.length} 条')),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+          child: Row(children: [
+            Expanded(child: Text('搜索结果 ${results.length} 条')),
+            TextButton.icon(
+              icon: const Icon(Icons.arrow_back, size: 18),
+              label: const Text('取消搜索'),
+              onPressed: () => setState(() {
+                query = '';
+                searchCtl.clear();
+              }),
+            ),
+          ]),
+        ),
         ...results.map((c) => ChannelTile(c, onChanged: () => setState(() {}))),
       ] else
         GridView.builder(
@@ -192,12 +272,17 @@ class _HomeState extends State<Home> {
         ),
       const Padding(padding: EdgeInsets.fromLTRB(16, 16, 16, 4), child: Text('比价导流（不卖卡，仅比价参考）', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.blueGrey))),
       ...Store.channels.where((c) => c.kind == 'comparison').map((c) => ChannelTile(c, onChanged: () => setState(() {}))),
-      Padding(padding: const EdgeInsets.all(12), child: Text('数据日期：${Store.date} · 共 ${Store.channels.length} 个渠道 · 价格库存随时变，以站内结算页为准', style: const TextStyle(fontSize: 12, color: Colors.grey))),
+      Padding(padding: const EdgeInsets.all(12), child: Text('数据更新日期：${Store.date}（${Store.dataSource}）· 共 ${Store.channels.length} 个渠道 · 价格库存随时变，以站内结算页为准', style: const TextStyle(fontSize: 12, color: Colors.grey))),
     ]);
   }
 
   Widget _dealsPage() => ListView(children: [
         _banner(),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Text('活动信息为收集整理，时效与规则以商家页面为准，过期活动不另行通知。',
+              style: TextStyle(fontSize: 12, color: Colors.grey)),
+        ),
         ...Store.deals.map((d) => Card(
               margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               child: ListTile(
@@ -225,7 +310,7 @@ class _HomeState extends State<Home> {
   Widget _aboutPage() => ListView(padding: const EdgeInsets.all(16), children: [
         const Text('CardAtlas v1.0.1', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
         const SizedBox(height: 12),
-        Text('收录 ${Store.channels.length} 个渠道、${Store.regions.length} 个地区。数据日期：${Store.date}。'),
+        Text('收录 ${Store.channels.length} 个渠道、${Store.regions.length} 个地区。数据更新日期：${Store.date}（${Store.dataSource}）。'),
         const SizedBox(height: 16),
         const Text('免责声明', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
