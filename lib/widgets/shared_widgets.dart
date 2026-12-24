@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'cached_artwork_image.dart';
 import '../core/models/media_models.dart';
 import '../core/services/app_state.dart';
 import '../core/theme/app_themes.dart';
@@ -148,11 +149,11 @@ class ProceduralArtwork extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
       child: (imageUrl != null && imageUrl!.startsWith('http'))
-          ? Image.network(
-              imageUrl!,
+          ? CachedArtworkImage(
+              url: imageUrl,
               fit: BoxFit.cover,
               cacheWidth: 360,
-              errorBuilder: (_, _, _) => fallback,
+              fallback: fallback,
             )
           : fallback,
     );

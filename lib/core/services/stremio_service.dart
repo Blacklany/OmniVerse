@@ -189,6 +189,60 @@ class StremioService {
     return null;
   }
 
+  /// Similar titles: same-genre catalog from a catalog-capable addon
+  /// (Cinemeta supports the genre extra). Returns empty when the
+  /// title has no genre or no addon answers — the UI then simply
+  /// does not show the section instead of inventing recommendations.
+  Future<List<MediaTitle>> fetchSimilar(
+    List<StremioAddon> addons,
+    MediaTitle base,
+  ) async {
+    if (base.genres.isEmpty) return const [];
+    final genre = base.genres.first;
+    for (final addon in addons.where(
+      (a) => a.enabled && a.resources.contains('catalog'),
+    )) {
+      try {
+        final id = _catalogIdFor(addon, base.type, null);
+        final path =
+            '/catalog/${base.type}/$id/genre=${Uri.encodeComponent(genre)}.json';
+        final res = await _client
+            .get(Uri.parse('${addon.baseUrl}$path'))
+            .timeout(_timeout);
+        if (res.statusCode != 200) continue;
+        final data =
+            jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        final metas =
+            (data['metas'] as List?)?.whereType<Map<String, dynamic>>() ??
+            const [];
+        final items = metas
+            .map((m) => _metaToTitle(m, base.type, addon.name))
+            .toList();
+        final similar = filterSimilar(items, base);
+        if (similar.isNotEmpty) return similar;
+      } catch (_) {
+        continue;
+      }
+    }
+    return const [];
+  }
+
+  /// Drop the title itself and duplicates, cap the row. Pure.
+  static List<MediaTitle> filterSimilar(
+    List<MediaTitle> items,
+    MediaTitle base, {
+    int limit = 12,
+  }) {
+    final seen = <String>{base.id};
+    final out = <MediaTitle>[];
+    for (final item in items) {
+      if (item.id.isEmpty || !seen.add(item.id)) continue;
+      out.add(item);
+      if (out.length >= limit) break;
+    }
+    return out;
+  }
+
   Future<List<StremioStream>> fetchStreams(
     List<StremioAddon> addons, {
     required String type,

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../widgets/cached_artwork_image.dart';
 
 import '../../core/models/media_models.dart';
 import '../../core/responsive.dart';
@@ -653,12 +654,12 @@ class _TvboxScreenState extends State<TvboxScreen> {
                                                 child: ClipRRect(
                                                   borderRadius: BorderRadius.circular(10),
                                                   child: vod.pic.startsWith('http')
-                                                      ? Image.network(
-                                                          vod.pic,
+                                                      ? CachedArtworkImage(
+                                                          url: vod.pic,
                                                           fit: BoxFit.cover,
                                                           width: double.infinity,
-                                                          errorBuilder: (_, _, _) =>
-                                                              Container(color: AppPalette.trackFill),
+                                                          cacheWidth: 360,
+                                                          fallback: Container(color: AppPalette.trackFill),
                                                         )
                                                       : Container(
                                                           color: AppPalette.trackFill,

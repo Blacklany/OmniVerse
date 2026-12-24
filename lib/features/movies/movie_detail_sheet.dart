@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import '../../widgets/cached_artwork_image.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
@@ -25,6 +26,7 @@ class MovieDetailSheet extends StatefulWidget {
 class _MovieDetailSheetState extends State<MovieDetailSheet> {
   late MediaTitle _media;
   List<StremioStream> _streams = [];
+  List<MediaTitle> _similar = [];
   List<SubtitleItem> _subtitles = [];
   bool _loadingStreams = false;
   bool _loadingSubs = false;
@@ -51,8 +53,14 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
       widget.state.stremioAddons,
       _media,
     );
-    if (!mounted || meta == null) return;
-    setState(() => _media = meta);
+    if (!mounted) return;
+    if (meta != null) setState(() => _media = meta);
+    final similar = await widget.state.stremioService.fetchSimilar(
+      widget.state.stremioAddons,
+      _media,
+    );
+    if (!mounted || similar.isEmpty) return;
+    setState(() => _similar = similar);
   }
 
   bool get _hasStreamAddon => widget.state.stremioAddons.any(
@@ -266,10 +274,11 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
               children: [
                 if (m.backdropUrl != null || m.posterUrl != null)
                   Positioned.fill(
-                    child: Image.network(
-                      m.backdropUrl ?? m.posterUrl!,
+                    child: CachedArtworkImage(
+                      url: m.backdropUrl ?? m.posterUrl,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                      cacheWidth: 900,
+                      fallback: const SizedBox.shrink(),
                     ),
                   ),
                 Positioned(
@@ -386,6 +395,71 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
               style: TextStyle(
                 color: AppPalette.textSecondary,
                 fontSize: 12,
+              ),
+            ),
+          ],
+          if (_similar.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            const Text(
+              '相似推荐',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 168,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: _similar.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 10),
+                itemBuilder: (_, i) {
+                  final item = _similar[i];
+                  return GestureDetector(
+                    onTap: () => showModalBottomSheet<void>(
+                      context: context,
+                      isScrollControlled: true,
+                      backgroundColor: AppPalette.sheetBg,
+                      builder: (_) =>
+                          MovieDetailSheet(state: widget.state, media: item),
+                    ),
+                    child: SizedBox(
+                      width: 92,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: 92,
+                            height: 128,
+                            child: ProceduralArtwork(
+                              title: item.title,
+                              paletteStart: item.paletteStart,
+                              paletteEnd: item.paletteEnd,
+                              borderRadius: 10,
+                              showTitle: false,
+                              imageUrl: item.posterUrl,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            item.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            '${item.year}${item.rating > 0 ? ' · ★ ${item.rating}' : ''}',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: AppPalette.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
           ],

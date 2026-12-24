@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../widgets/cached_artwork_image.dart';
 import '../../core/models/media_models.dart';
 import '../../core/responsive.dart';
 import '../../core/services/app_state.dart';
@@ -435,12 +436,13 @@ class _NovelsScreenState extends State<NovelsScreen> {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(6),
                     child: e.coverUrl != null
-                        ? Image.network(
-                            e.coverUrl!,
+                        ? CachedArtworkImage(
+                            url: e.coverUrl,
                             width: 36,
                             height: 48,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => Container(
+                            cacheWidth: 108,
+                            fallback: Container(
                               width: 36,
                               height: 48,
                               color: AppPalette.trackFill,
@@ -745,6 +747,36 @@ class _NovelsScreenState extends State<NovelsScreen> {
                     '我的书架',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                   ),
+                  if (widget.state.books.isNotEmpty &&
+                      !widget.state.backupHintDismissed) ...[
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            widget.state.lastBackupAt == null
+                                ? '阅读进度保存在本机；中枢页的 JSON / WebDAV 备份会包含书架与进度，换机前记得备一次。'
+                                : '阅读进度已包含在备份中（上次备份 ${widget.state.lastBackupAt!.month}月${widget.state.lastBackupAt!.day}日），可在中枢页再次备份到 WebDAV。',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: AppPalette.textSecondary,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: '不再提示',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: widget.state.dismissBackupHint,
+                          icon: Icon(
+                            Icons.close_rounded,
+                            size: 15,
+                            color: AppPalette.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   if (widget.state.books.isEmpty)
                     Padding(

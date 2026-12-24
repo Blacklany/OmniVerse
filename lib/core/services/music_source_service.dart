@@ -139,6 +139,12 @@ class ChartEntry {
 /// full-size original (100+ KB each). Other charts are https, so on
 /// device only Netease covers failed/never finished. Force https and
 /// ask the CDN for a 200px thumbnail.
+/// Cover fallback when the API response carries no picUrl (seen on
+/// some network paths): the Meting mirror redirects type=pic to the
+/// real 126.net cover for the song id. Verified 200 image bytes.
+String neteasePicFallbackUrl(String songId) =>
+    'https://meting-api-ten.vercel.app/api?server=netease&type=pic&id=$songId';
+
 String? normalizeNeteaseArtwork(String? raw) {
   var url = (raw ?? '').trim();
   if (url.isEmpty) return null;
@@ -150,10 +156,19 @@ String? normalizeNeteaseArtwork(String? raw) {
 }
 
 class MusicChart {
-  const MusicChart({required this.id, required this.name, required this.entries});
+  MusicChart({
+    required this.id,
+    required this.name,
+    required this.entries,
+    DateTime? fetchedAt,
+  }) : fetchedAt = fetchedAt ?? DateTime.now();
   final String id;
   final String name;
   final List<ChartEntry> entries;
+
+  /// When this chart was fetched, shown next to the chart title so a
+  /// stale in-memory chart is visible as such.
+  final DateTime fetchedAt;
 }
 
 class BuiltinMusicService {
@@ -381,7 +396,9 @@ class BuiltinMusicService {
           .where((s) => s.isNotEmpty)
           .join('/');
       final al = it['al'] is Map ? (it['al'] as Map).cast<String, dynamic>() : const <String, dynamic>{};
-      final pic = normalizeNeteaseArtwork(al['picUrl']?.toString());
+      final pic =
+          normalizeNeteaseArtwork(al['picUrl']?.toString()) ??
+          neteasePicFallbackUrl(id);
       tracks.add(
         MusicTrack(
           id: 'netease:$id',
@@ -590,7 +607,9 @@ class BuiltinMusicService {
       final al = t['al'] is Map
           ? (t['al'] as Map).cast<String, dynamic>()
           : const <String, dynamic>{};
-      final pic = normalizeNeteaseArtwork(al['picUrl']?.toString());
+      final pic =
+          normalizeNeteaseArtwork(al['picUrl']?.toString()) ??
+          neteasePicFallbackUrl(id);
       entries.add(
         ChartEntry(
           rank: entries.length + 1,

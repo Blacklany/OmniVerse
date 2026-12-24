@@ -630,8 +630,8 @@ BackupData _parseBackupRaw(String raw) {
 }
 
 class AppState extends ChangeNotifier {
-  static const String appVersion = '1.2.0';
-  static const int appBuildNumber = 12;
+  static const String appVersion = '1.2.2';
+  static const int appBuildNumber = 14;
 
   AppState({
     BuiltinMusicService? musicService,
@@ -773,6 +773,14 @@ class AppState extends ChangeNotifier {
   /// IPTV channel layout: false = vertical single-column list (default),
   /// true = two-column grid. Persisted user preference.
   bool iptvGridView = false;
+
+  /// Lyric font scale in the player (1.0 = default 17/22pt).
+  double lyricFontScale = 1.0;
+
+  /// Last successful backup export/upload on this device, if any.
+  /// Drives the restrained novel-progress backup hint.
+  DateTime? lastBackupAt;
+  bool backupHintDismissed = false;
 
   // Data collections (empty until the user adds / catalog loads)
   late List<StremioAddon> stremioAddons;
@@ -996,6 +1004,13 @@ class AppState extends ChangeNotifier {
       readerLineHeight = prefs.getDouble('reader_line_height') ?? 1.75;
       tocDescending = prefs.getBool('reader_toc_descending') ?? false;
       iptvGridView = prefs.getBool('iptv_grid_view') ?? false;
+      lyricFontScale =
+          (prefs.getDouble('lyric_font_scale') ?? 1.0).clamp(0.8, 1.5);
+      final lastBackupMs = prefs.getInt('last_backup_at_ms');
+      lastBackupAt = lastBackupMs == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(lastBackupMs);
+      backupHintDismissed = prefs.getBool('backup_hint_dismissed') ?? false;
       webDavUrl = prefs.getString('webdav_url') ?? '';
       webDavUser = prefs.getString('webdav_user') ?? '';
       await prefs.remove('danmaku_enabled');
@@ -1136,6 +1151,11 @@ class AppState extends ChangeNotifier {
       if (want('reader_toc_descending'))
         'reader_toc_descending': tocDescending,
       if (want('iptv_grid_view')) 'iptv_grid_view': iptvGridView,
+      if (want('lyric_font_scale')) 'lyric_font_scale': lyricFontScale,
+      if (want('last_backup_at_ms'))
+        'last_backup_at_ms': lastBackupAt?.millisecondsSinceEpoch,
+      if (want('backup_hint_dismissed'))
+        'backup_hint_dismissed': backupHintDismissed,
       if (want('webdav_url')) 'webdav_url': webDavUrl,
       if (want('webdav_user')) 'webdav_user': webDavUser,
       if (want('stremio_addons'))
@@ -1274,6 +1294,25 @@ class AppState extends ChangeNotifier {
   void setTocDescending(bool descending) {
     tocDescending = descending;
     _persist(only: {'reader_toc_descending'});
+    notifyListeners();
+  }
+
+  void setLyricFontScale(double scale) {
+    lyricFontScale = scale.clamp(0.8, 1.5);
+    _persist(only: {'lyric_font_scale'});
+    notifyListeners();
+  }
+
+  /// Record a successful backup export/upload (JSON copy or WebDAV).
+  void markBackupDone() {
+    lastBackupAt = DateTime.now();
+    _persist(only: {'last_backup_at_ms'});
+    notifyListeners();
+  }
+
+  void dismissBackupHint() {
+    backupHintDismissed = true;
+    _persist(only: {'backup_hint_dismissed'});
     notifyListeners();
   }
 
@@ -1618,6 +1657,15 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Batch-remove favorites (multi-select management).
+  void removeLikedTracks(Set<String> trackIds) {
+    if (trackIds.isEmpty) return;
+    likedTrackIds.removeAll(trackIds);
+    likedTracks = likedTracks.where((t) => !trackIds.contains(t.id)).toList();
+    _persist(only: {'liked_tracks', 'liked_tracks_full'});
+    notifyListeners();
+  }
+
   void clearLikedTracks() {
     likedTrackIds.clear();
     likedTracks = [];
@@ -1641,6 +1689,15 @@ class AppState extends ChangeNotifier {
   void removeMusicHistoryTrack(String trackId) {
     musicHistoryTracks =
         musicHistoryTracks.where((t) => t.id != trackId).toList();
+    _persist(only: {'music_history_tracks'});
+    notifyListeners();
+  }
+
+  /// Batch-remove play-history entries (multi-select management).
+  void removeMusicHistoryTracks(Set<String> trackIds) {
+    if (trackIds.isEmpty) return;
+    musicHistoryTracks =
+        musicHistoryTracks.where((t) => !trackIds.contains(t.id)).toList();
     _persist(only: {'music_history_tracks'});
     notifyListeners();
   }
@@ -3047,6 +3104,7 @@ class AppState extends ChangeNotifier {
       if (res.statusCode < 200 || res.statusCode >= 300) {
         throw Exception(webDavStatusMessage(res.statusCode, '上传'));
       }
+      markBackupDone();
     } on TimeoutException {
       throw Exception('WebDAV 上传超时：网络太慢或服务器无响应，稍后再试');
     }

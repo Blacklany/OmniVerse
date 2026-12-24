@@ -492,7 +492,36 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
       if (sec >= lines[i].timestamp.inSeconds) activeIdx = i;
     }
 
-    return ListView.builder(
+    final scale = widget.state.lyricFontScale;
+    return Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            IconButton(
+              tooltip: '歌词字号减小',
+              visualDensity: VisualDensity.compact,
+              onPressed: scale <= 0.8
+                  ? null
+                  : () => widget.state.setLyricFontScale(scale - 0.1),
+              icon: const Text('A-', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+            ),
+            Text(
+              '${(scale * 100).round()}%',
+              style: TextStyle(fontSize: 11, color: tokens.textSecondary),
+            ),
+            IconButton(
+              tooltip: '歌词字号放大',
+              visualDensity: VisualDensity.compact,
+              onPressed: scale >= 1.5
+                  ? null
+                  : () => widget.state.setLyricFontScale(scale + 0.1),
+              icon: const Text('A+', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+            ),
+          ],
+        ),
+        Expanded(
+          child: ListView.builder(
       itemCount: lines.length,
       itemBuilder: (_, i) {
         final line = lines[i];
@@ -505,7 +534,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
               AnimatedDefaultTextStyle(
                 duration: const Duration(milliseconds: 220),
                 style: TextStyle(
-                  fontSize: isActive ? 22 : 17,
+                  fontSize: (isActive ? 22 : 17) * scale,
                   fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
                   color: isActive
                       ? tokens.textPrimary
@@ -517,7 +546,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                 Text(
                   line.translation!,
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: 13 * scale,
                     color: isActive
                         ? tokens.accentSoft.withValues(alpha: 0.9)
                         : tokens.textSecondary.withValues(alpha: 0.55),
@@ -527,6 +556,9 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
           ),
         );
       },
+          ),
+        ),
+      ],
     );
   }
 }

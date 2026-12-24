@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../widgets/cached_artwork_image.dart';
 import '../../core/models/media_models.dart';
 import '../../core/responsive.dart';
 import '../../core/services/app_state.dart';
@@ -39,6 +40,10 @@ class _MusicScreenState extends State<MusicScreen> {
   String? _chartError;
   bool _chartExpanded = false;
   String? _matchingChartKey;
+  bool _managingFavorites = false;
+  bool _managingHistory = false;
+  final Set<String> _selectedFavorites = {};
+  final Set<String> _selectedHistory = {};
 
   @override
   void initState() {
@@ -61,10 +66,16 @@ class _MusicScreenState extends State<MusicScreen> {
       });
     } catch (e) {
       if (!mounted) return;
+      final hadChart = _charts.containsKey(index);
       setState(() {
         _chartLoading = false;
         _chartError = '$e';
       });
+      if (hadChart && force) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('排行榜刷新失败，仍显示上次数据：$e')),
+        );
+      }
     }
   }
 
@@ -150,6 +161,14 @@ class _MusicScreenState extends State<MusicScreen> {
     );
   }
 
+  static String _formatChartTime(DateTime t) {
+    final now = DateTime.now();
+    final hh = t.hour.toString().padLeft(2, '0');
+    final mm = t.minute.toString().padLeft(2, '0');
+    final sameDay = t.year == now.year && t.month == now.month && t.day == now.day;
+    return sameDay ? '$hh:$mm' : '${t.month}月${t.day}日 $hh:$mm';
+  }
+
   Widget _chartArtworkFallback(ChartEntry e) {
     final name = e.artist.isNotEmpty ? e.artist : e.title;
     final initial = name.isEmpty ? '♪' : String.fromCharCode(name.runes.first);
@@ -188,7 +207,10 @@ class _MusicScreenState extends State<MusicScreen> {
 
     return Scaffold(
       backgroundColor: tokens.background,
-      body: responsiveBody(CustomScrollView(
+      body: responsiveBody(RefreshIndicator(
+        onRefresh: () => _loadChart(_chartIndex, force: true),
+        child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverAppBar(
             pinned: true,
@@ -641,6 +663,7 @@ class _MusicScreenState extends State<MusicScreen> {
             ),
           ),
         ],
+        ),
       )),
     );
   }
@@ -656,12 +679,15 @@ class _MusicScreenState extends State<MusicScreen> {
       MusicTrack t,
       List<MusicTrack> queue, {
       required VoidCallback onDelete,
+      bool selecting = false,
+      bool selected = false,
+      VoidCallback? onToggleSelect,
     }) {
       final liked = widget.state.likedTrackIds.contains(t.id);
       return ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16),
         dense: true,
-        onTap: () => _play(t, queue: queue),
+        onTap: selecting ? onToggleSelect : () => _play(t, queue: queue),
         leading: SizedBox(
           width: 42,
           height: 42,
@@ -687,7 +713,12 @@ class _MusicScreenState extends State<MusicScreen> {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(fontSize: 11.5, color: tokens.textSecondary),
         ),
-        trailing: Row(
+        trailing: selecting
+            ? Checkbox(
+                value: selected,
+                onChanged: (_) => onToggleSelect?.call(),
+              )
+            : Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             IconButton(
@@ -727,7 +758,7 @@ class _MusicScreenState extends State<MusicScreen> {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('清空'),
+              child: const Text('确定'),
             ),
           ],
         ),
@@ -751,16 +782,66 @@ class _MusicScreenState extends State<MusicScreen> {
                   ),
                 ),
                 const Spacer(),
-                TextButton.icon(
-                  onPressed: () => _play(favorites.first, queue: favorites),
-                  icon: const Icon(Icons.play_arrow_rounded, size: 16),
-                  label: const Text('播放全部'),
-                ),
-                TextButton(
-                  onPressed: () =>
-                      confirmClear('清空收藏歌单？', widget.state.clearLikedTracks),
-                  child: const Text('清空'),
-                ),
+                if (_managingFavorites) ...[
+                  TextButton(
+                    onPressed: () => setState(() {
+                      if (_selectedFavorites.length == favorites.length) {
+                        _selectedFavorites.clear();
+                      } else {
+                        _selectedFavorites
+                          ..clear()
+                          ..addAll(favorites.map((t) => t.id));
+                      }
+                    }),
+                    child: Text(
+                      _selectedFavorites.length == favorites.length
+                          ? '取消全选'
+                          : '全选',
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _selectedFavorites.isEmpty
+                        ? null
+                        : () => confirmClear(
+                              '删除所选 ${_selectedFavorites.length} 首收藏？',
+                              () {
+                                widget.state.removeLikedTracks(
+                                  Set.of(_selectedFavorites),
+                                );
+                                setState(() {
+                                  _selectedFavorites.clear();
+                                  _managingFavorites = false;
+                                });
+                              },
+                            ),
+                    child: Text('删除所选(${_selectedFavorites.length})'),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _managingFavorites = false;
+                      _selectedFavorites.clear();
+                    }),
+                    child: const Text('完成'),
+                  ),
+                ] else ...[
+                  TextButton.icon(
+                    onPressed: () => _play(favorites.first, queue: favorites),
+                    icon: const Icon(Icons.play_arrow_rounded, size: 16),
+                    label: const Text('播放全部'),
+                  ),
+                  TextButton(
+                    onPressed: () =>
+                        setState(() => _managingFavorites = true),
+                    child: const Text('管理'),
+                  ),
+                  TextButton(
+                    onPressed: () => confirmClear(
+                      '清空收藏歌单？',
+                      widget.state.clearLikedTracks,
+                    ),
+                    child: const Text('清空'),
+                  ),
+                ],
               ],
             ),
           ),
@@ -771,6 +852,13 @@ class _MusicScreenState extends State<MusicScreen> {
                   t,
                   favorites,
                   onDelete: () => widget.state.removeLikedTrack(t.id),
+                  selecting: _managingFavorites,
+                  selected: _selectedFavorites.contains(t.id),
+                  onToggleSelect: () => setState(() {
+                    if (!_selectedFavorites.remove(t.id)) {
+                      _selectedFavorites.add(t.id);
+                    }
+                  }),
                 ),
               ),
           const SizedBox(height: 14),
@@ -788,11 +876,60 @@ class _MusicScreenState extends State<MusicScreen> {
                   ),
                 ),
                 const Spacer(),
-                TextButton(
-                  onPressed: () =>
-                      confirmClear('清空播放历史？', widget.state.clearMusicHistory),
-                  child: const Text('清空'),
-                ),
+                if (_managingHistory) ...[
+                  TextButton(
+                    onPressed: () => setState(() {
+                      if (_selectedHistory.length == history.length) {
+                        _selectedHistory.clear();
+                      } else {
+                        _selectedHistory
+                          ..clear()
+                          ..addAll(history.map((t) => t.id));
+                      }
+                    }),
+                    child: Text(
+                      _selectedHistory.length == history.length
+                          ? '取消全选'
+                          : '全选',
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _selectedHistory.isEmpty
+                        ? null
+                        : () => confirmClear(
+                              '删除所选 ${_selectedHistory.length} 条播放历史？',
+                              () {
+                                widget.state.removeMusicHistoryTracks(
+                                  Set.of(_selectedHistory),
+                                );
+                                setState(() {
+                                  _selectedHistory.clear();
+                                  _managingHistory = false;
+                                });
+                              },
+                            ),
+                    child: Text('删除所选(${_selectedHistory.length})'),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _managingHistory = false;
+                      _selectedHistory.clear();
+                    }),
+                    child: const Text('完成'),
+                  ),
+                ] else ...[
+                  TextButton(
+                    onPressed: () => setState(() => _managingHistory = true),
+                    child: const Text('管理'),
+                  ),
+                  TextButton(
+                    onPressed: () => confirmClear(
+                      '清空播放历史？',
+                      widget.state.clearMusicHistory,
+                    ),
+                    child: const Text('清空'),
+                  ),
+                ],
               ],
             ),
           ),
@@ -803,6 +940,13 @@ class _MusicScreenState extends State<MusicScreen> {
                   t,
                   history,
                   onDelete: () => widget.state.removeMusicHistoryTrack(t.id),
+                  selecting: _managingHistory,
+                  selected: _selectedHistory.contains(t.id),
+                  onToggleSelect: () => setState(() {
+                    if (!_selectedHistory.remove(t.id)) {
+                      _selectedHistory.add(t.id);
+                    }
+                  }),
                 ),
               ),
           const SizedBox(height: 14),
@@ -853,6 +997,33 @@ class _MusicScreenState extends State<MusicScreen> {
               ),
             ],
           ),
+          if (chart != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Row(
+                children: [
+                  Text(
+                    '更新于 ${_formatChartTime(chart.fetchedAt)} · 下拉可刷新',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: tokens.textSecondary,
+                    ),
+                  ),
+                  const Spacer(),
+                  TextButton.icon(
+                    onPressed: _chartLoading
+                        ? null
+                        : () => _loadChart(_chartIndex, force: true),
+                    icon: const Icon(Icons.refresh_rounded, size: 14),
+                    label: const Text('刷新', style: TextStyle(fontSize: 11.5)),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           const SizedBox(height: 8),
           if (_chartLoading && chart == null)
             const Padding(
@@ -908,20 +1079,14 @@ class _MusicScreenState extends State<MusicScreen> {
                     const SizedBox(width: 6),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(8),
-                      child: e.artworkUrl != null
-                          ? Image.network(
-                              e.artworkUrl!,
-                              width: 44,
-                              height: 44,
-                              fit: BoxFit.cover,
-                              cacheWidth: 132,
-                              headers: const {
-                                'Referer': 'https://music.163.com/',
-                              },
-                              errorBuilder: (_, _, _) =>
-                                  _chartArtworkFallback(e),
-                            )
-                          : _chartArtworkFallback(e),
+                      child: CachedArtworkImage(
+                        url: e.artworkUrl,
+                        width: 44,
+                        height: 44,
+                        fit: BoxFit.cover,
+                        cacheWidth: 132,
+                        fallback: _chartArtworkFallback(e),
+                      ),
                     ),
                   ],
                 ),

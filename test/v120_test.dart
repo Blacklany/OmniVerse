@@ -26,10 +26,10 @@ TvboxSite site({
 );
 
 void main() {
-  group('v1.2.0 version', () {
-    test('app version is 1.2.0+12', () {
-      expect(AppState.appVersion, '1.2.0');
-      expect(AppState.appBuildNumber, 12);
+  group('v1.2.2 version', () {
+    test('app version is 1.2.2+14', () {
+      expect(AppState.appVersion, '1.2.2');
+      expect(AppState.appBuildNumber, 14);
     });
   });
 

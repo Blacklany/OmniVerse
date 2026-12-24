@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../widgets/cached_artwork_image.dart';
 
 import 'package:material_ui/material_ui.dart';
 import '../../core/catalog_organizer.dart';
@@ -680,11 +681,11 @@ class _MoviesScreenState extends State<MoviesScreen> {
           children: [
             if (hero.backdropUrl != null || hero.posterUrl != null)
               Positioned.fill(
-                child: Image.network(
-                  hero.backdropUrl ?? hero.posterUrl!,
+                child: CachedArtworkImage(
+                  url: hero.backdropUrl ?? hero.posterUrl,
                   fit: BoxFit.cover,
                   cacheWidth: 900,
-                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  fallback: const SizedBox.shrink(),
                 ),
               ),
             Positioned(

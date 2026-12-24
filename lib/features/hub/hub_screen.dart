@@ -107,7 +107,8 @@ class HubScreen extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   '导出/恢复插件、字幕库、歌单与收藏、书源与书架、IPTV、TVBox、历史与偏好设置。'
-                  '默认不含书籍正文与 EPG（体积大、可重新拉取）。备份含你填的插件配置与账号信息，请勿公开分享。',
+                  '默认不含书籍正文与 EPG（体积大、可重新拉取）；书架与阅读进度始终包含在备份中。备份含你填的插件配置与账号信息，请勿公开分享。'
+                  '${state.lastBackupAt == null ? '本机还没有备份记录。' : '上次备份：${state.lastBackupAt!.year}-${state.lastBackupAt!.month.toString().padLeft(2, '0')}-${state.lastBackupAt!.day.toString().padLeft(2, '0')} ${state.lastBackupAt!.hour.toString().padLeft(2, '0')}:${state.lastBackupAt!.minute.toString().padLeft(2, '0')}。'}',
                   style: TextStyle(
                     fontSize: 12,
                     color: AppPalette.textSecondary,
@@ -160,6 +161,7 @@ class HubScreen extends StatelessWidget {
                             includeEpg: includeEpg,
                           );
                           await Clipboard.setData(ClipboardData(text: json));
+                          state.markBackupDone();
                           toast(
                             '已复制 JSON 备份到剪贴板（${(json.length / 1024).toStringAsFixed(0)} KB）',
                           );
