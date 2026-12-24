@@ -617,9 +617,9 @@ class HubScreen extends StatelessWidget {
                 children: [
                   // Real accumulated stats card
                   Container(
-                    padding: const EdgeInsets.all(20),
+                    padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(22),
+                      borderRadius: BorderRadius.circular(18),
                       gradient: const LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
@@ -638,20 +638,23 @@ class HubScreen extends StatelessWidget {
                       children: [
                         const Row(
                           children: [
-                            QualityBadge(
-                              label: 'OMNIVERSE REWIND · 2026',
-                              color: Color(0xFFC4B5FD),
-                              filled: true,
+                            Flexible(
+                              child: QualityBadge(
+                                label: 'OMNIVERSE REWIND · 2026',
+                                color: Color(0xFFC4B5FD),
+                                filled: true,
+                              ),
                             ),
-                            Spacer(),
-                            Icon(Icons.auto_awesome_rounded, color: Colors.amber),
+                            SizedBox(width: 8),
+                            Icon(Icons.auto_awesome_rounded,
+                                color: Colors.amber, size: 20),
                           ],
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         const Text(
                           '你的跨媒体时光机',
                           style: TextStyle(
-                            fontSize: 22,
+                            fontSize: 20,
                             fontWeight: FontWeight.w900,
                             color: Colors.white,
                           ),
@@ -664,7 +667,7 @@ class HubScreen extends StatelessWidget {
                             color: Colors.white.withValues(alpha: 0.72),
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 12),
                         Row(
                           children: [
                             _statBox('${state.totalMusicMinutes}', '听歌分钟', const Color(0xFF1DB954)),
@@ -677,7 +680,7 @@ class HubScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 16),
 
                   // Unified Continue Across All 4 Media Types
                   Row(
@@ -724,17 +727,17 @@ class HubScreen extends StatelessWidget {
                         ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 6),
                   if (state.history.isEmpty)
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
                       child: Text('还没有使用记录。看一部片、听一首歌或读一章后会出现在这里。',
                           style: TextStyle(color: AppPalette.textSecondary, height: 1.5)),
                     ),
                   ...state.dedupedHistory.take(4).map(
                     (h) => Card(
                       color: AppPalette.card,
-                      margin: const EdgeInsets.only(bottom: 8),
+                      margin: const EdgeInsets.only(bottom: 6),
                       child: ListTile(
                         onTap: () => onNavigate(h.section),
                         leading: SizedBox(
@@ -782,75 +785,77 @@ class HubScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 10),
 
-                  // Creative Bonus Tools Grid
+                  // Creative Bonus Tools (compact list rows)
                   const Text(
                     '创意工具与生态设置',
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 8),
-                  GridView.count(
-                    crossAxisCount:
-                        cardColumns(MediaQuery.sizeOf(context).width),
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    mainAxisSpacing: 8,
-                    crossAxisSpacing: 8,
-                    // v1.1.2: 1.55 made cards tall with a big empty
-                    // middle (icon top, text bottom); 1.9 compresses.
-                    childAspectRatio: 1.9,
-                    children: [
+                  Container(
+                    decoration: BoxDecoration(
+                      color: AppPalette.card,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppPalette.hairline),
+                    ),
+                    child: Column(
+                      children: [
                       _toolCard(
-                        icon: Icons.cloud_sync_rounded,
-                        color: const Color(0xFF38BDF8),
-                        title: 'WebDAV / JSON 备份',
-                        subtitle: '一键同步插件与书源',
-                        onTap: () => _showBackupSheet(context),
-                      ),
+                                              icon: Icons.cloud_sync_rounded,
+                                              color: const Color(0xFF38BDF8),
+                                              title: 'WebDAV / JSON 备份',
+                                              subtitle: '一键同步插件与书源',
+                                              onTap: () => _showBackupSheet(context),
+                                            ),
+                      const Divider(height: 1, indent: 62),
                       _toolCard(
-                        icon: Icons.bedtime_rounded,
-                        color: const Color(0xFFA78BFA),
-                        title: '全局睡眠定时',
-                        subtitle: state.hasSleepTimer
-                            ? '剩余 ${(state.sleepTimerRemainingSeconds / 60).ceil()} 分钟'
-                            : '音乐 / 听书自动暂停',
-                        onTap: () => showSleepTimerSheet(context, state),
-                      ),
+                                              icon: Icons.bedtime_rounded,
+                                              color: const Color(0xFFA78BFA),
+                                              title: '全局睡眠定时',
+                                              subtitle: state.hasSleepTimer
+                                                  ? '剩余 ${(state.sleepTimerRemainingSeconds / 60).ceil()} 分钟'
+                                                  : '音乐 / 听书自动暂停',
+                                              onTap: () => showSleepTimerSheet(context, state),
+                                            ),
+                      const Divider(height: 1, indent: 62),
                       _toolCard(
-                        icon: Icons.search_rounded,
-                        color: const Color(0xFF1DB954),
-                        title: '跨媒体全局搜索',
-                        subtitle: '影视/音乐/小说/直播',
-                        onTap: onOpenSearch,
-                      ),
+                                              icon: Icons.search_rounded,
+                                              color: const Color(0xFF1DB954),
+                                              title: '跨媒体全局搜索',
+                                              subtitle: '影视/音乐/小说/直播',
+                                              onTap: onOpenSearch,
+                                            ),
+                      const Divider(height: 1, indent: 62),
                       _toolCard(
-                        icon: Icons.restore_rounded,
-                        color: AppPalette.netflixRed,
-                        title: '恢复默认插件/音源',
-                        subtitle: 'Cinemeta/Torrentio/酷我/网易云',
-                        onTap: () {
-                          final a = state.restoreDefaultStremioAddons();
-                          final m = state.restoreDefaultMusicPlugins();
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                (a + m) > 0
-                                    ? '已恢复 $a 个影视插件、$m 个音源'
-                                    : '默认插件与音源都在，无需恢复',
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+                                              icon: Icons.restore_rounded,
+                                              color: AppPalette.netflixRed,
+                                              title: '恢复默认插件/音源',
+                                              subtitle: 'Cinemeta/Torrentio/酷我/网易云',
+                                              onTap: () {
+                                                final a = state.restoreDefaultStremioAddons();
+                                                final m = state.restoreDefaultMusicPlugins();
+                                                ScaffoldMessenger.of(context).showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(
+                                                      (a + m) > 0
+                                                          ? '已恢复 $a 个影视插件、$m 个音源'
+                                                          : '默认插件与音源都在，无需恢复',
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                      const Divider(height: 1, indent: 62),
                       _toolCard(
-                        icon: Icons.settings_rounded,
-                        color: const Color(0xFF34D399),
-                        title: '设置',
-                        subtitle: state.isLightTheme ? '浅色模式 · 关于' : '深色模式 · 关于',
-                        onTap: () => _showSettingsSheet(context),
-                      ),
-                    ],
+                                              icon: Icons.settings_rounded,
+                                              color: const Color(0xFF34D399),
+                                              title: '设置',
+                                              subtitle: state.isLightTheme ? '浅色模式 · 关于' : '深色模式 · 关于',
+                                              onTap: () => _showSettingsSheet(context),
+                                            ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 12),
 
@@ -875,7 +880,7 @@ class HubScreen extends StatelessWidget {
 
   Widget _statBox(String value, String label, Color color) => Expanded(
     child: Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.28),
         borderRadius: BorderRadius.circular(14),
@@ -908,41 +913,57 @@ class HubScreen extends StatelessWidget {
     required String subtitle,
     required VoidCallback onTap,
   }) => InkWell(
-    borderRadius: BorderRadius.circular(16),
     onTap: onTap,
-    child: Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppPalette.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppPalette.hairline),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      child: Row(
         children: [
-          Icon(icon,
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              icon,
               color: AppPalette.lightMode
                   ? Color.lerp(color, Colors.black, 0.3)
                   : color,
-              size: 22),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
+              size: 19,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, color: AppPalette.textSecondary),
-              ),
-            ],
+                const SizedBox(height: 1),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: AppPalette.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Icon(
+            Icons.chevron_right_rounded,
+            size: 18,
+            color: AppPalette.textSecondary,
           ),
         ],
       ),
