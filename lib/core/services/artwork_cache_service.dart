@@ -137,7 +137,7 @@ class ArtworkCacheService {
       hash ^= unit;
       hash = (hash * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF;
     }
-    return '${hash.toRadixString(16).padLeft(16, '0')}_${key.length}.img';
+    return '${hash.toUnsigned(64).toRadixString(16).padLeft(16, '0')}_${key.length}.img';
   }
 
   Future<Directory?> _cacheDir() async {
