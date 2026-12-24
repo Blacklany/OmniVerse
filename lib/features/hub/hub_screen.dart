@@ -782,22 +782,24 @@ class HubScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 14),
 
                   // Creative Bonus Tools Grid
                   const Text(
                     '创意工具与生态设置',
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   GridView.count(
                     crossAxisCount:
                         cardColumns(MediaQuery.sizeOf(context).width),
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 1.55,
+                    mainAxisSpacing: 8,
+                    crossAxisSpacing: 8,
+                    // v1.1.2: 1.55 made cards tall with a big empty
+                    // middle (icon top, text bottom); 1.9 compresses.
+                    childAspectRatio: 1.9,
                     children: [
                       _toolCard(
                         icon: Icons.cloud_sync_rounded,
@@ -850,7 +852,7 @@ class HubScreen extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 12),
 
                   Center(
                     child: Text(
@@ -909,7 +911,7 @@ class HubScreen extends StatelessWidget {
     borderRadius: BorderRadius.circular(16),
     onTap: onTap,
     child: Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: AppPalette.card,
         borderRadius: BorderRadius.circular(16),

@@ -673,8 +673,8 @@ BackupData _parseBackupRaw(String raw) {
 }
 
 class AppState extends ChangeNotifier {
-  static const String appVersion = '1.1.1';
-  static const int appBuildNumber = 16;
+  static const String appVersion = '1.1.2';
+  static const int appBuildNumber = 17;
 
   AppState({
     BuiltinMusicService? musicService,
@@ -2889,6 +2889,17 @@ class AppState extends ChangeNotifier {
     isAudiobookPlaying = false;
     await ttsService.stop();
     notifyListeners();
+  }
+
+  /// Close (X) on the audiobook mini bar: stop TTS and clear the
+  /// active book so the bar actually disappears. stopAudiobook alone
+  /// only pauses — the bar visibility keys off activeListeningBook,
+  /// so the bar stayed on screen (v1.1.2 device feedback).
+  Future<void> dismissAudiobook() async {
+    isAudiobookPlaying = false;
+    activeListeningBook = null;
+    notifyListeners();
+    await ttsService.stop();
   }
 
   // IPTV

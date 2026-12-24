@@ -245,7 +245,7 @@ class GlobalMiniPlayer extends StatelessWidget {
         icon: Icons.headphones_rounded,
         onTap: onTapBook,
         onPlayPause: state.toggleAudiobookPlayPause,
-        onTrailing: state.stopAudiobook,
+        onTrailing: state.dismissAudiobook,
         trailingIcon: Icons.close_rounded,
       );
     }

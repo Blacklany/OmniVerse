@@ -41,10 +41,10 @@ MusicTrack track(String id) => MusicTrack(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
-  group('v1.1.1 version', () {
-    test('app version is 1.1.1+16', () {
-      expect(AppState.appVersion, '1.1.1');
-      expect(AppState.appBuildNumber, 16);
+  group('v1.1.2 version', () {
+    test('app version is 1.1.2+17', () {
+      expect(AppState.appVersion, '1.1.2');
+      expect(AppState.appBuildNumber, 17);
     });
   });
 

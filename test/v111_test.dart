@@ -33,10 +33,10 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
 
-  group('v1.1.1 version', () {
-    test('app version is 1.1.1+16', () {
-      expect(AppState.appVersion, '1.1.1');
-      expect(AppState.appBuildNumber, 16);
+  group('v1.1.2 version', () {
+    test('app version is 1.1.2+17', () {
+      expect(AppState.appVersion, '1.1.2');
+      expect(AppState.appBuildNumber, 17);
     });
   });
 
@@ -204,7 +204,7 @@ https://cdn.example/live/x.m3u8
       state.setThemeMode(AppThemeMode.system);
       final json = state.exportBackupJson();
       final map = jsonDecode(json) as Map<String, dynamic>;
-      expect(map['version'], '1.1.1');
+      expect(map['version'], '1.1.2');
       expect(map['themeMode'], 'system');
       expect(map['videoSpeed'], 1.5);
       expect(map['skipPrefs'], {
