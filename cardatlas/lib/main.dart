@@ -40,6 +40,18 @@ class Deal {
   Deal(Map j) : title = j['title'], region = j['region'], desc = j['desc'], note = j['note'] ?? '';
 }
 
+class CustomSite {
+  String id, name, url, region, note;
+  CustomSite(this.id, this.name, this.url, this.region, this.note);
+  Map toJson() => {'id': id, 'name': name, 'url': url, 'region': region, 'note': note};
+  factory CustomSite.fromJson(Map j) => CustomSite(j['id'], j['name'] ?? '', j['url'] ?? '', j['region'] ?? 'GLOBAL', j['note'] ?? '');
+  Channel toChannel() => Channel({
+        'id': id, 'name': name, 'tier': 'C', 'kind': 'custom',
+        'regions': [region], 'url': url, 'note': note,
+        'risk': '用户自加，未经核实，请自行判断商家可靠性',
+      });
+}
+
 const kRemoteDataUrl =
     'https://raw.githubusercontent.com/Blacklany/OmniVerse/main/cardatlas/data.json';
 
@@ -51,6 +63,7 @@ class Store {
   static List<Deal> deals = [];
   static Set<String> favs = {};
   static List<String> recent = [];
+  static List<CustomSite> customSites = [];
   static Region? region(String code) {
     for (final r in regions) { if (r.code == code) return r; }
     return null;
@@ -114,7 +127,16 @@ class Store {
     final p = await SharedPreferences.getInstance();
     favs = (p.getStringList('favs') ?? []).toSet();
     recent = p.getStringList('recent') ?? [];
+    try {
+      customSites = ((jsonDecode(p.getString('custom_sites') ?? '[]')) as List)
+          .map((e) => CustomSite.fromJson(e as Map)).toList();
+    } catch (_) { customSites = []; }
   }
+  static Future<void> saveCustom() async =>
+      (await SharedPreferences.getInstance()).setString(
+          'custom_sites', jsonEncode(customSites.map((e) => e.toJson()).toList()));
+  static Future<void> saveRecent() async =>
+      (await SharedPreferences.getInstance()).setStringList('recent', recent);
   static Future<void> saveFavs() async =>
       (await SharedPreferences.getInstance()).setStringList('favs', favs.toList());
   static Future<void> pushRecent(String id) async {
@@ -144,6 +166,7 @@ String kindLabel(Channel c) => switch (c.kind) {
       'warning' => '⚠️ 该区无卡警告',
       'b2b' => 'B2B 批发 · 消费者不能买',
       'unverified' => '售卖区未核实',
+      'custom' => '我的自定义 · 未经核实',
       _ => tierLabel(c.tier),
     };
 Color kindColor(Channel c) => c.isSeller ? tierColor(c.tier) : Colors.blueGrey;
@@ -298,12 +321,48 @@ class _HomeState extends State<Home> {
     final favs = Store.channels.where((c) => Store.favs.contains(c.id)).toList();
     final recents = Store.recent.map((id) => Store.channels.where((c) => c.id == id).firstOrNull).whereType<Channel>().toList();
     return ListView(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+        child: Row(children: [
+          const Expanded(child: Text('我的自定义站点', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+          FilledButton.icon(
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('添加站点'),
+            onPressed: () => showCustomSiteEditor(context, null, () => setState(() {})),
+          ),
+        ]),
+      ),
+      if (Store.customSites.isEmpty)
+        const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('还没有自定义站点，点右上角添加你常用的站（用户自加、未经核实）')),
+      ...Store.customSites.map((site) => CustomSiteTile(site, onChanged: () => setState(() {}))),
       const Padding(padding: EdgeInsets.all(12), child: Text('我的收藏', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
       if (favs.isEmpty) const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('还没有收藏，点渠道右侧星标添加')),
       ...favs.map((c) => ChannelTile(c, onChanged: () => setState(() {}))),
-      const Padding(padding: EdgeInsets.all(12), child: Text('最近浏览', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+        child: Row(children: [
+          const Expanded(child: Text('最近浏览', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+          if (recents.isNotEmpty)
+            TextButton.icon(
+              icon: const Icon(Icons.delete_sweep, size: 18),
+              label: const Text('全部清除'),
+              onPressed: () async {
+                Store.recent = [];
+                await Store.saveRecent();
+                setState(() {});
+              },
+            ),
+        ]),
+      ),
       if (recents.isEmpty) const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('暂无记录')),
-      ...recents.map((c) => ChannelTile(c, onChanged: () => setState(() {}))),
+      ...recents.map((c) => ChannelTile(c,
+            onChanged: () => setState(() {}),
+            onDelete: () async {
+              Store.recent.remove(c.id);
+              await Store.saveRecent();
+              setState(() {});
+            },
+          )),
     ]);
   }
 
@@ -332,7 +391,8 @@ class ChannelTile extends StatelessWidget {
   final Channel c;
   final VoidCallback onChanged;
   final String? regionCode;
-  const ChannelTile(this.c, {super.key, required this.onChanged, this.regionCode});
+  final VoidCallback? onDelete;
+  const ChannelTile(this.c, {super.key, required this.onChanged, this.regionCode, this.onDelete});
   @override
   Widget build(BuildContext context) {
     final fav = Store.favs.contains(c.id);
@@ -354,14 +414,18 @@ class ChannelTile extends StatelessWidget {
           if (c.risk.isNotEmpty) '风险：${c.risk}',
         ].join('\n'), maxLines: 4, overflow: TextOverflow.ellipsis),
         isThreeLine: true,
-        trailing: IconButton(
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (onDelete != null)
+            IconButton(icon: const Icon(Icons.close, size: 20), tooltip: '删除这条记录', onPressed: onDelete),
+          IconButton(
           icon: Icon(fav ? Icons.star : Icons.star_border, color: fav ? Colors.amber : null),
           onPressed: () async {
             fav ? Store.favs.remove(c.id) : Store.favs.add(c.id);
             await Store.saveFavs();
             onChanged();
           },
-        ),
+          ),
+        ]),
         onTap: () async {
           await Store.pushRecent(c.id);
           if (context.mounted) {
@@ -406,6 +470,11 @@ class _RegionPageState extends State<RegionPage> {
             title: Text('待核实 / 不推荐（${byTier('C').length}，默认折叠）', style: const TextStyle(color: Colors.redAccent)),
             children: byTier('C').map((c) => ChannelTile(c, regionCode: widget.region.code, onChanged: () => setState(() {}))).toList(),
           ),
+        if (Store.customSites.where((e) => e.region == widget.region.code).isNotEmpty) ...[
+          const Padding(padding: EdgeInsets.fromLTRB(16, 12, 16, 4), child: Text('我的自定义（未经核实）', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.purpleAccent))),
+          ...Store.customSites.where((e) => e.region == widget.region.code)
+              .map((site) => CustomSiteTile(site, onChanged: () => setState(() {}))),
+        ],
         if (warnings.isNotEmpty) ...[
           const Padding(padding: EdgeInsets.fromLTRB(16, 12, 16, 4), child: Text('⚠️ 该区无卡 / 非售卖条目', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.blueGrey))),
           ...warnings.map((c) => ChannelTile(c, regionCode: widget.region.code, onChanged: () => setState(() {}))),
@@ -490,4 +559,109 @@ class _DetailPageState extends State<DetailPage> {
       ]),
     );
   }
+}
+
+
+class CustomSiteTile extends StatelessWidget {
+  final CustomSite site;
+  final VoidCallback onChanged;
+  const CustomSiteTile(this.site, {super.key, required this.onChanged});
+  @override
+  Widget build(BuildContext context) {
+    final r = Store.region(site.region);
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      child: ListTile(
+        title: Row(children: [
+          Expanded(child: Text(site.name, style: const TextStyle(fontWeight: FontWeight.bold))),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(color: Colors.purpleAccent.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(8)),
+            child: const Text('我的自定义 · 未经核实', style: TextStyle(fontSize: 11, color: Colors.purpleAccent)),
+          ),
+        ]),
+        subtitle: Text([
+          '${r?.flag ?? ''} ${r?.name ?? site.region}',
+          if (site.url.isNotEmpty) site.url,
+          if (site.note.isNotEmpty) site.note,
+        ].join('\n'), maxLines: 3, overflow: TextOverflow.ellipsis),
+        trailing: PopupMenuButton<String>(
+          onSelected: (v) async {
+            if (v == 'edit') {
+              showCustomSiteEditor(context, site, onChanged);
+            } else if (v == 'delete') {
+              Store.customSites.removeWhere((e) => e.id == site.id);
+              await Store.saveCustom();
+              onChanged();
+            }
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'edit', child: Text('编辑')),
+            PopupMenuItem(value: 'delete', child: Text('删除')),
+          ],
+        ),
+        onTap: () => Navigator.push(context,
+            MaterialPageRoute(builder: (_) => DetailPage(site.toChannel()))).then((_) => onChanged()),
+      ),
+    );
+  }
+}
+
+void showCustomSiteEditor(BuildContext context, CustomSite? existing, VoidCallback onChanged) {
+  final nameCtl = TextEditingController(text: existing?.name ?? '');
+  final urlCtl = TextEditingController(text: existing?.url ?? '');
+  final noteCtl = TextEditingController(text: existing?.note ?? '');
+  String region = existing?.region ?? 'US';
+  showDialog(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setLocal) => AlertDialog(
+        title: Text(existing == null ? '添加自定义站点' : '编辑站点'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: nameCtl, decoration: const InputDecoration(labelText: '名称 *')),
+            TextField(controller: urlCtl, decoration: const InputDecoration(labelText: '网址（https://…）'), keyboardType: TextInputType.url),
+            DropdownButtonFormField<String>(
+              initialValue: region,
+              decoration: const InputDecoration(labelText: '地区'),
+              items: Store.regions
+                  .map((r) => DropdownMenuItem(value: r.code, child: Text('${r.flag} ${r.name}')))
+                  .toList(),
+              onChanged: (v) => setLocal(() => region = v ?? 'US'),
+            ),
+            TextField(controller: noteCtl, decoration: const InputDecoration(labelText: '备注')),
+            const SizedBox(height: 8),
+            const Text('用户自加站点未经核实，跳转前同样会弹免责提示。',
+                style: TextStyle(fontSize: 12, color: Colors.grey)),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          FilledButton(
+            onPressed: () async {
+              final name = nameCtl.text.trim();
+              if (name.isEmpty) return;
+              var url = urlCtl.text.trim();
+              if (url.isNotEmpty && !url.contains('://')) url = 'https://$url';
+              if (existing == null) {
+                Store.customSites.add(CustomSite(
+                    'custom-${DateTime.now().millisecondsSinceEpoch}',
+                    name, url, region, noteCtl.text.trim()));
+              } else {
+                existing
+                  ..name = name
+                  ..url = url
+                  ..region = region
+                  ..note = noteCtl.text.trim();
+              }
+              await Store.saveCustom();
+              if (ctx.mounted) Navigator.pop(ctx);
+              onChanged();
+            },
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    ),
+  );
 }

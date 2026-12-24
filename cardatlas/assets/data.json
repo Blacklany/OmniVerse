@@ -179,13 +179,13 @@
    "code": "CN",
    "name": "中区",
    "flag": "🇨🇳",
-   "note": "中区卡渠道少，市场挂单溢价/来源风险。"
+   "note": "官方路径：App Store 头像→「充值」，绑支付宝/微信支付直充余额。认准 App Store 充值卡，灰白银金硬件卡兑不进 App Store；中区卡只能兑中区账户。折扣代充多为转售码，有清余额/封号风险。"
   },
   {
    "code": "RU",
    "name": "俄区",
    "flag": "🇷🇺",
-   "note": "渠道有限，谨慎核实。"
+   "note": "Apple 2022 年撤出俄罗斯并停止发行俄区礼品卡，市面为旧库存，谨慎核实。"
   },
   {
    "code": "EU",
@@ -438,10 +438,11 @@
    "name": "Bitrefill（欧区/多国，加密货币支付）",
    "tier": "B",
    "regions": [
-    "US",
-    "GB",
     "DE",
-    "EU"
+    "EU",
+    "GB",
+    "PL",
+    "US"
    ],
    "url": "https://www.bitrefill.com/de/en/gift-cards/itunes-germany/50-euro/",
    "payment": "Bitcoin/Lightning、Ethereum、USDT/USDC、Litecoin、Dogecoin、Dash、Binance Pay 等加密货币为主（商品页明示）；部分地区另有法币支付，未核实",
@@ -450,7 +451,10 @@
    "reputation": "Trustpilot 4.5/5、约 3,020 条；自称 2014 年起运营、覆盖 170+ 国家",
    "risk": "加密支付不可逆；2026-12 有 Apple 卡已兑换且退款拖延的差评；有克隆钓鱼站（pay-bitrgift.com 等），务必手动输入 bitrefill.com；只适合手里有加密且小额场景",
    "note": "- 网址：德区 https://www.bitrefill.com/de/en/gift-cards/itunes-germany/50-euro/\n- 支持地区：德区 € 卡商品页已核；另有多国卡（含美/英，以站内目录为准）\n- 面额：德区有 €50 卡页，结构化价格起价 €5（多面额，以站内为准）\n- 支付方式：Bitcoin/Lightning、Ethereum、USDT/USDC、Litecoin、Dogecoin、Dash、Binance Pay 等加密货币为主（商品页明示）；部分地区另有法币支付，未核实\n- 折扣力度：面额价+加密汇率/费用，以结算页为准；无折扣证据\n- 口碑依据：Trustpilot 4.5/5、约 3,020 条；自称 2014 年起运营、覆盖 170+ 国家\n- 风险提示：加密支付不可逆；2026-12 有 Apple 卡已兑换且退款拖延的差评；有克隆钓鱼站（pay-bitrgift.com 等），务必手动输入 bitrefill.com；只适合手里有加密且小额场景",
-   "kind": "seller"
+   "kind": "seller",
+   "regionDenominations": {
+    "PL": "PLN 20 起（仅波兰账户）"
+   }
   },
   {
    "id": "f2b321e005",
@@ -633,10 +637,11 @@
    "name": "Playasia（Play-Asia）",
    "tier": "B",
    "regions": [
+    "CN",
     "HK",
-    "JP",
+    "ID",
     "IN",
-    "ID"
+    "JP"
    ],
    "url": "https://www.play-asia.com/en/digital/itunes/14/711z9",
    "payment": "Visa / Mastercard / JCB / Amex / Discover、PayPal、BitPay 加密币（二手来源汇总，以结账页为准）",
@@ -650,7 +655,8 @@
     "IN": "₹100–10,000",
     "ID": "150,000–2,000,000 IDR",
     "HK": "HK$ 面额见详情",
-    "JP": "¥ 面额见详情"
+    "JP": "¥ 面额见详情",
+    "CN": "¥50/100/500/1000（USD计价，溢价；需大陆手机号+身份证实名）"
    }
   },
   {
@@ -1491,7 +1497,6 @@
    "tier": "B",
    "regions": [
     "US",
-    "CN",
     "TR",
     "IN",
     "PL"
@@ -1506,7 +1511,6 @@
    "kind": "seller",
    "regionDenominations": {
     "US": "$10–100+",
-    "CN": "¥10/100/1000",
     "TR": "面额以站内为准",
     "IN": "面额以站内为准",
     "PL": "面额以站内为准"
@@ -1573,8 +1577,9 @@
    "name": "G2A",
    "tier": "B",
    "regions": [
-    "US",
-    "SE"
+    "CN",
+    "SE",
+    "US"
    ],
    "url": "https://www.g2a.com",
    "payment": "",
@@ -1586,7 +1591,8 @@
    "kind": "seller",
    "regionDenominations": {
     "US": "多面额（$100/150/500 等）",
-    "SE": "250 SEK"
+    "SE": "250 SEK",
+    "CN": "¥50（约$8.36，下单前与卖家确认区服）"
    }
   },
   {
@@ -1618,7 +1624,6 @@
    "tier": "B",
    "regions": [
     "US",
-    "CN",
     "SA",
     "AU"
    ],
@@ -1632,7 +1637,6 @@
    "kind": "seller",
    "regionDenominations": {
     "US": "$10（2026-06 旧比价）",
-    "CN": "¥200（旧比价）",
     "SA": "350 SAR（旧比价）",
     "AU": "A$10（旧比价）"
    }
@@ -2314,7 +2318,17 @@
    "name": "Eneba",
    "tier": "B",
    "regions": [
-    "GLOBAL"
+    "GLOBAL",
+    "CN",
+    "TW",
+    "TH",
+    "VN",
+    "ID",
+    "IN",
+    "HK",
+    "JP",
+    "AU",
+    "TR"
    ],
    "url": "https://www.eneba.com/",
    "payment": "信用卡、PayPal 等",
@@ -2323,14 +2337,25 @@
    "reputation": "第三方市场，老牌平台",
    "risk": "卖家参差，看评分销量；已兑换投诉",
    "note": "",
-   "kind": "seller"
+   "kind": "seller",
+   "regionDenominations": {
+    "CN": "¥20/50/100/500/1000 等（小面额溢价约20%）",
+    "TW": "NT$50–2,000",
+    "TH": "500/1,000 THB（溢价67%–84%）",
+    "VN": "150,000/200,000 VND（溢价约39%–50%）",
+    "ID": "300,000 IDR（溢价约27%）",
+    "IN": "₹500–10,000",
+    "HK": "HK$100/250",
+    "TR": "125–1,350 TRY 等"
+   }
   },
   {
    "id": "e60e7ef13f",
    "name": "Kinguin",
    "tier": "B",
    "regions": [
-    "GLOBAL"
+    "GLOBAL",
+    "TR"
    ],
    "url": "https://www.kinguin.net/",
    "payment": "信用卡、PayPal 等",
@@ -2468,6 +2493,244 @@
    "risk": "IDR 转售卡存疑",
    "note": "",
    "kind": "warning"
+  },
+  {
+   "id": "a997be397b",
+   "name": "App Store 账户内直接充值（官方）",
+   "tier": "A",
+   "kind": "seller",
+   "regions": [
+    "CN"
+   ],
+   "url": "https://support.apple.com/zh-cn/118297",
+   "payment": "支付宝、微信支付（先绑定为 Apple 账户付款方式）",
+   "denominations": "¥5–¥1,000 自选（活动口径）",
+   "price": "原价；2026-12-22起官方活动首笔送10%（限时，以充值页为准）",
+   "reputation": "Apple 官方支持页确认的中区充值方式",
+   "risk": "余额不可提现/转赠/买硬件；充错账户无法退回",
+   "note": "路径：App Store → 头像 →「充值」。未绑定付款方式先在「设置 → 姓名 → 媒体与购买项目 → 管理付款方式」添加支付宝/微信支付。"
+  },
+  {
+   "id": "292f169ee6",
+   "name": "线下授权零售实体充值卡（中区）",
+   "tier": "A",
+   "kind": "seller",
+   "regions": [
+    "CN"
+   ],
+   "url": "",
+   "payment": "门店支付",
+   "denominations": "以卡面为准",
+   "price": "原价",
+   "reputation": "Apple Store 零售店、授权经销商门店、连锁便利店卡架",
+   "risk": "认准 App Store 充值卡（灰白银金 Apple Store 硬件卡兑不进 App Store）；确认激活；实体卡三年有效、不挂失",
+   "note": "买后在 App Store「兑换代码」输入以 X 开头 16 位代码兑换。"
+  },
+  {
+   "id": "cc26b5402d",
+   "name": "京东 App Store 充值卡（电子卡密）",
+   "tier": "B",
+   "kind": "seller",
+   "regions": [
+    "CN"
+   ],
+   "url": "https://dir.jd.com/guide/jd-geo-guide-xiao-bao-ka-mi-100-yuan-v1",
+   "payment": "京东支付",
+   "denominations": "¥100（其他面额未核实）",
+   "price": "平价 ¥100",
+   "reputation": "京东站内商品，卖家主体未核实",
+   "risk": "下单前在京东 App 内确认卖家为京东自营/官方旗舰店，第三方商家谨慎",
+   "note": "京东 App 搜「App Store 充值卡」。"
+  },
+  {
+   "id": "ac32ef6fd5",
+   "name": "Apple 菲律宾官网（仅硬件卡）",
+   "tier": "A",
+   "kind": "seller",
+   "regions": [
+    "PH"
+   ],
+   "url": "https://www.apple.com/ph/shop/buy-giftcard/giftcard/1000-pesos",
+   "payment": "信用卡等",
+   "denominations": "₱1,000 商品页（区间未核）",
+   "price": "原价",
+   "reputation": "Apple 官方",
+   "risk": "只能在 Apple 在线商店买硬件，不能充 App Store 余额",
+   "note": "与 SG/MY/TH 同口径。"
+  },
+  {
+   "id": "fd6014c318",
+   "name": "Apple 德国官网",
+   "tier": "A",
+   "kind": "seller",
+   "regions": [
+    "DE"
+   ],
+   "url": "https://www.apple.com/de/shop/buy-giftcard/giftcard/25-euros",
+   "payment": "信用卡/Apple Pay 等",
+   "denominations": "€25 邮件版页已核（区间未核）",
+   "price": "原价",
+   "reputation": "Apple 官方",
+   "risk": "非本地账单地址常被砍单",
+   "note": "统一卡，可充余额也可买硬件。"
+  },
+  {
+   "id": "bf137af9c0",
+   "name": "Apple 沙特官网",
+   "tier": "A",
+   "kind": "seller",
+   "regions": [
+    "SA"
+   ],
+   "url": "https://www.apple.com/sa-en/shop/buy-giftcard/giftcard",
+   "payment": "信用卡等",
+   "denominations": "SAR 50–5,000（二手汇总）",
+   "price": "原价",
+   "reputation": "Apple 官方",
+   "risk": "卡种口径冲突，硬件用途未核实，只按 App Store 余额预期购买",
+   "note": ""
+  },
+  {
+   "id": "6edaba2cba",
+   "name": "Apple 土耳其官网（App Store Card）",
+   "tier": "A",
+   "kind": "seller",
+   "regions": [
+    "TR"
+   ],
+   "url": "https://www.apple.com/tr/shop/gift-cards",
+   "payment": "信用卡等",
+   "denominations": "自选面额（TRY 区间未核）",
+   "price": "原价",
+   "reputation": "Apple 官方",
+   "risk": "App Store Card，非统一卡，不能买硬件",
+   "note": ""
+  },
+  {
+   "id": "2b546717d5",
+   "name": "Apple 墨西哥官网（App Store Card）",
+   "tier": "A",
+   "kind": "seller",
+   "regions": [
+    "MX"
+   ],
+   "url": "https://www.apple.com/mx/shop/gift-cards/itunes-electronic",
+   "payment": "信用卡等",
+   "denominations": "MXN 100–5,000（二手观测）",
+   "price": "原价",
+   "reputation": "Apple 官方",
+   "risk": "仅 Apple 媒体服务",
+   "note": ""
+  },
+  {
+   "id": "602d3bb8b7",
+   "name": "巴西官方列名零售（Americanas/Carrefour 等）",
+   "tier": "A",
+   "kind": "seller",
+   "regions": [
+    "BR"
+   ],
+   "url": "https://www.apple.com/br/shop/gift-cards",
+   "payment": "门店/线上支付",
+   "denominations": "R$20/50/100，及可充值至 R$200",
+   "price": "原价",
+   "reputation": "Apple 巴西官网列名零售商",
+   "risk": "官网为信息页非直售；认准官方列名零售",
+   "note": "线上：Americanas、Carrefour、GCM Games、Zero3Games、Nuuvem。"
+  },
+  {
+   "id": "38452e2828",
+   "name": "Amazon.it（邮件版）",
+   "tier": "A",
+   "kind": "seller",
+   "regions": [
+    "IT"
+   ],
+   "url": "https://www.amazon.it/buoni-regalo/s?k=buoni&rh=n%3A3557017031",
+   "payment": "Amazon 账户支付",
+   "denominations": "€10–250 邮件版",
+   "price": "原价（促销另计）",
+   "reputation": "Amazon 自营（抓取较旧）",
+   "risk": "下单前复核卖家为 Amazon 自营与库存",
+   "note": ""
+  },
+  {
+   "id": "1e17922d13",
+   "name": "Amazon.nl（邮件版）",
+   "tier": "A",
+   "kind": "seller",
+   "regions": [
+    "NL"
+   ],
+   "url": "https://www.amazon.nl/achteraf-betalen/s?k=achteraf+betalen",
+   "payment": "Amazon 账户支付",
+   "denominations": "€10–250 邮件版",
+   "price": "原价",
+   "reputation": "Amazon 荷兰站 listing",
+   "risk": "现卖家未核，避开第三方卖家",
+   "note": ""
+  },
+  {
+   "id": "07ca0c5fc4",
+   "name": "香港本地零售 App Store Card（线下）",
+   "tier": "A",
+   "kind": "seller",
+   "regions": [
+    "HK"
+   ],
+   "url": "",
+   "payment": "门店支付",
+   "denominations": "固定 HK$200/500/1,000 + 自选 HK$150–5,000（二手口径）",
+   "price": "原价",
+   "reputation": "7-Eleven、OK 便利店、百佳、惠康、一田",
+   "risk": "认准 App Store Card，Apple Store 硬件卡不能充余额",
+   "note": "港区充余额正道。"
+  },
+  {
+   "id": "2ba126f14c",
+   "name": "Paytm / Amazon Pay（App Store Code）",
+   "tier": "C",
+   "kind": "seller",
+   "regions": [
+    "IN"
+   ],
+   "url": "",
+   "payment": "Paytm/Amazon Pay",
+   "denominations": "₹100–5,000（早期口径）",
+   "price": "原价",
+   "reputation": "Apple 合作商户（二手列名）",
+   "risk": "当前在售未核实，Paytm 页显示缺货",
+   "note": ""
+  },
+  {
+   "id": "5ed85bc8db",
+   "name": "dundle（德国站）",
+   "tier": "C",
+   "kind": "seller",
+   "regions": [
+    "DE"
+   ],
+   "url": "https://dundle.com/de/itunes/",
+   "payment": "PayPal、Klarna 等",
+   "denominations": "€15/25/50/100",
+   "price": "存疑，勿信低价",
+   "reputation": "dundle/Korsit 系",
+   "risk": "已有已兑换投诉口径，小额谨慎",
+   "note": ""
+  },
+  {
+   "id": "6ace1f2ad9",
+   "name": "CryptoRefills",
+   "tier": "C",
+   "kind": "unverified",
+   "regions": [],
+   "url": "https://www.cryptorefills.com/en/everything-apple-crypto",
+   "payment": "加密货币",
+   "denominations": "",
+   "price": "",
+   "reputation": "加密支付转售",
+   "risk": "Trustpilot 评分因刷评被撤；Apple 卡曾缺货，售卖区未核实",
+   "note": ""
   }
  ],
  "deals": [

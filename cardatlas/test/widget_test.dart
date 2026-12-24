@@ -52,11 +52,14 @@ void main() {
     expect(byName('DITO')['regions'], ['PH']);
     expect(byName('UniPin')['regions'], ['US']); // 菲站卖美区卡
     expect(byName('Pick n Pay')['regions'], ['ZA']);
-    expect(byName('Eneba')['regions'], ['GLOBAL']);
-    // Gamivo 中区面额有原文依据 (¥10/100/1000),保留 CN
-    final gamivo = byName('Gamivo');
-    expect((gamivo['regions'] as List).contains('CN'), isTrue);
-    expect((gamivo['regionDenominations'] as Map)['CN'], contains('¥'));
+    expect(channels.firstWhere((c) => c['name'] == 'Eneba')['regions'], ['GLOBAL']);
+    // Gamivo/Difmark 中区卡复核未见页面证据,不得挂 CN
+    expect((byName('Gamivo')['regions'] as List).contains('CN'), isFalse);
+    expect((byName('Difmark')['regions'] as List).contains('CN'), isFalse);
+    // 中区须有 A 档官方渠道
+    final cnA = channels.where((c) =>
+        (c['regions'] as List).contains('CN') && c['tier'] == 'A').length;
+    expect(cnA, greaterThanOrEqualTo(2));
   });
 
   test('regionDenominations currency matches region', () {
