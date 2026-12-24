@@ -44,7 +44,7 @@ void main() {
   group('v1.1.0 version', () {
     test('app version is 1.1.0+15', () {
       expect(AppState.appVersion, '1.1.0');
-      expect(AppState.appBuildNumber, 14);
+      expect(AppState.appBuildNumber, 15);
     });
   });
 
