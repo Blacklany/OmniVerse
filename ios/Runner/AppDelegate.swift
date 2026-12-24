@@ -602,29 +602,29 @@ final class JsSpiderRunner: NSObject, URLSessionTaskDelegate {
       } else if mode == "CBC" || mode == "ECB" {
         let padding = ((options["padding"] as? String) ?? "Pkcs7")
           .lowercased()
-        var out = Data(count: cipher.count + kCCBlockSizeAES128)
+        var outBytes = [UInt8](
+          repeating: 0, count: cipher.count + kCCBlockSizeAES128)
         var moved = 0
-        let status = out.withUnsafeMutableBytes { outBuf in
-          cipher.withUnsafeBytes { cipherBuf in
-            key.withUnsafeBytes { keyBuf in
-              iv.withUnsafeBytes { ivBuf in
-                CCCrypt(
-                  CCOperation(kCCDecrypt), CCAlgorithm(kCCAlgorithmAES),
-                  CCOptions(
-                    (padding == "nopadding" ? 0 : kCCOptionPKCS7Padding)
-                      | (mode == "ECB" ? kCCOptionECBMode : 0)),
-                  keyBuf.baseAddress, key.count,
-                  mode == "ECB" ? nil : ivBuf.baseAddress,
-                  cipherBuf.baseAddress, cipher.count,
-                  outBuf.baseAddress, out.count, &moved)
-              }
+        let outCapacity = outBytes.count
+        let status = cipher.withUnsafeBytes { cipherBuf in
+          key.withUnsafeBytes { keyBuf in
+            iv.withUnsafeBytes { ivBuf in
+              CCCrypt(
+                CCOperation(kCCDecrypt), CCAlgorithm(kCCAlgorithmAES),
+                CCOptions(
+                  (padding == "nopadding" ? 0 : kCCOptionPKCS7Padding)
+                    | (mode == "ECB" ? kCCOptionECBMode : 0)),
+                keyBuf.baseAddress, key.count,
+                mode == "ECB" ? nil : ivBuf.baseAddress,
+                cipherBuf.baseAddress, cipher.count,
+                &outBytes, outCapacity, &moved)
             }
           }
         }
         guard status == kCCSuccess else {
           return reply(ok: false, error: "CCCrypt status \(status)")
         }
-        plain = out.prefix(moved)
+        plain = Data(outBytes.prefix(moved))
       } else {
         return reply(ok: false, error: "unsupported AES mode \(mode)")
       }
