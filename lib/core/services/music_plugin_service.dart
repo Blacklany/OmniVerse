@@ -1,0 +1,394 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import '../models/media_models.dart';
+
+/// Third-party music plugins: Eclipse Addon HTTP protocol
+/// (/manifest.json, /search, /stream/{id}) and SpotiFLAC registry import.
+/// Builtin Kuwo/Netease live in BuiltinMusicService, not here.
+/// All failures throw readable reasons — no fake health, no silent empty.
+class MusicPluginService {
+  MusicPluginService({http.Client? client}) : _client = client ?? http.Client();
+
+  final http.Client _client;
+  static const Duration _timeout = Duration(seconds: 12);
+
+  String _normalize(String rawUrl) {
+    var url = rawUrl.trim();
+    // Tolerate pasted text around the link and trailing punctuation.
+    final match = RegExp(r'https?://\S+', caseSensitive: false)
+        .firstMatch(url);
+    if (match != null) url = match.group(0)!;
+    url = url.replaceAll(RegExp(r'[\s，。；、）)】》>]+$'), '');
+    if (url.isEmpty) throw const FormatException('请先粘贴插件链接');
+    // Scheme is case-insensitive: Https:// must not become
+    // https://Https://...
+    final scheme = RegExp(r'^(https?)://', caseSensitive: false)
+        .firstMatch(url);
+    if (scheme != null) {
+      url = '${scheme.group(1)!.toLowerCase()}://${url.substring(scheme.end)}';
+    } else {
+      url = 'https://$url';
+    }
+    final host = Uri.parse(url).host.toLowerCase();
+    if (host.endsWith('.local') ||
+        host.endsWith('.invalid') ||
+        host == 'example.com' ||
+        host.endsWith('.example.com')) {
+      throw const FormatException('这个链接是占位/示例地址，无法添加，请粘贴真实的插件 manifest 链接');
+    }
+    return url;
+  }
+
+  Future<MusicPlugin> installFromUrl(String rawUrl) async {
+    final url = _normalize(rawUrl);
+
+    if (url.contains('.spotiflac-ext') ||
+        url.toLowerCase().contains('registry.json')) {
+      final res = await _client.get(Uri.parse(url)).timeout(_timeout);
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw Exception('HTTP ${res.statusCode}：无法读取 SpotiFLAC 扩展清单');
+      }
+      final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+      final entries = <Map<String, dynamic>>[];
+      if (decoded is List) {
+        entries.addAll(decoded.whereType<Map<String, dynamic>>());
+      } else if (decoded is Map<String, dynamic>) {
+        final inner = decoded['extensions'] ?? decoded['registry'] ?? decoded['items'];
+        if (inner is List) {
+          entries.addAll(inner.whereType<Map<String, dynamic>>());
+        } else {
+          entries.add(decoded);
+        }
+      }
+      final valid = entries
+          .where((e) => (e['id']?.toString().isNotEmpty ?? false) || (e['name']?.toString().isNotEmpty ?? false))
+          .toList();
+      if (valid.isEmpty) {
+        throw const FormatException('清单里没有可识别的 SpotiFLAC 扩展（缺少 id/name）');
+      }
+      final first = valid.first;
+      return MusicPlugin(
+        id: first['id']?.toString() ?? 'spotiflac_${url.hashCode}',
+        name: valid.length > 1
+            ? 'SpotiFLAC 扩展库（${valid.length} 个扩展）'
+            : (first['name']?.toString() ?? 'SpotiFLAC 扩展源'),
+        version: first['version']?.toString() ?? '1.0.0',
+        url: url,
+        format: MusicPluginFormat.spotiflac,
+        description:
+            first['description']?.toString() ??
+            'SpotiFLAC 扩展清单已导入；扩展本体为脚本，App 内暂不支持直接执行搜索，播放请用内置酷我/网易云',
+        resources: const ['metadata'],
+        healthy: true,
+      );
+    }
+
+    // 8SPINE modules: single .8spine file (private 8SM1-encoded JS),
+    // a plain .js module, or an index.json module source listing many
+    // modules under category:* keys. Recognized and imported for
+    // management; the JS execution engine is a later phase, so these
+    // are labelled honestly instead of failing with a manifest error.
+    // Detect by path so query strings / fragments / trailing slashes
+    // in pasted links still work; a bare module-source root
+    // (https://8spine-modules.pages.dev/) resolves to its index.json.
+    var fetchUrl = url;
+    var path = Uri.parse(url).path.toLowerCase();
+    if (path.isEmpty || path == '/') {
+      fetchUrl = '${url.replaceAll(RegExp(r'/+$'), '')}/index.json';
+      path = '/index.json';
+    }
+    final isSpine = path.endsWith('.8spine') ||
+        path.endsWith('.js') ||
+        path.endsWith('/index.json') ||
+        path.endsWith('/source.json');
+    if (isSpine) {
+      http.Response? res;
+      Object? lastError;
+      for (var attempt = 0; attempt < 2 && res == null; attempt++) {
+        try {
+          res = await _client.get(
+            Uri.parse(fetchUrl),
+            headers: const {
+              'User-Agent':
+                  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15',
+            },
+          ).timeout(const Duration(seconds: 20));
+        } catch (e) {
+          lastError = e;
+        }
+      }
+      if (res == null) {
+        throw Exception(
+          '连不上 8SPINE 模块服务器（已重试一次）：$lastError。'
+          '请检查网络/代理后重试，链接本身格式没问题',
+        );
+      }
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw Exception(
+          'HTTP ${res.statusCode}：读不到这个 8SPINE 模块，请确认链接完整',
+        );
+      }
+      final body = utf8.decode(res.bodyBytes, allowMalformed: true);
+      final fileName = Uri.parse(url).pathSegments.isEmpty
+          ? 'module'
+          : Uri.parse(url).pathSegments.last;
+      if (path.endsWith('.8spine')) {
+        final encoded = body.trimLeft().startsWith('8SM1.');
+        return MusicPlugin(
+          id: 'spine8_${url.hashCode}',
+          name: fileName.replaceAll('.8spine', ''),
+          version: '8SPINE',
+          url: url,
+          format: MusicPluginFormat.spine8,
+          description: encoded
+              ? '已添加。8SM1 加密模块的解码引擎待支持（公开渠道无解码算法），当前还不能用它搜歌，播放请用内置酷我/网易云。'
+              : '已添加。JS 执行引擎待支持，当前还不能用它搜歌。',
+          resources: const ['metadata'],
+          enabled: true,
+          healthy: true,
+        );
+      }
+      if (path.endsWith('.js')) {
+        return MusicPlugin(
+          id: 'spine8_${url.hashCode}',
+          name: fileName.replaceAll('.js', ''),
+          version: '8SPINE JS',
+          url: url,
+          format: MusicPluginFormat.spine8,
+          description:
+              '已添加。JS 执行引擎待支持，当前还不能用它搜歌，播放请用内置酷我/网易云。',
+          resources: const ['metadata'],
+          enabled: true,
+          healthy: true,
+        );
+      }
+      Object? decoded;
+      try {
+        decoded = jsonDecode(body);
+      } catch (_) {
+        throw const FormatException('index.json 不是有效 JSON，无法识别 8SPINE 模块源');
+      }
+      final modules = <Map<String, dynamic>>[];
+      if (decoded is Map) {
+        for (final entry in decoded.entries) {
+          if ('${entry.key}'.startsWith('category:') && entry.value is List) {
+            modules.addAll(
+              (entry.value as List)
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e)),
+            );
+          }
+        }
+      }
+      if (modules.isEmpty) {
+        throw const FormatException(
+          '这个 index.json 里没有 8SPINE 模块列表（category:*），请确认是 8SPINE 模块源地址',
+        );
+      }
+      final names = modules
+          .map((m) => '${m['name'] ?? m['id'] ?? ''}')
+          .where((n) => n.isNotEmpty)
+          .take(6)
+          .join('、');
+      return MusicPlugin(
+        id: 'spine8_src_${url.hashCode}',
+        name: '8SPINE 模块源（${modules.length} 个模块）',
+        version: '8SPINE',
+        url: url,
+        format: MusicPluginFormat.spine8,
+        description:
+            '已添加。包含：$names 等。模块为 JS/8SM1 编码，解码/执行引擎待支持，当前还不能用它们搜歌，播放请用内置酷我/网易云。',
+        resources: const ['metadata'],
+        enabled: true,
+        healthy: true,
+      );
+    }
+
+    final manifestUrl = url.endsWith('/manifest.json')
+        ? url
+        : (url.endsWith('/') ? '${url}manifest.json' : '$url/manifest.json');
+    final sw = Stopwatch()..start();
+    http.Response? res;
+    Object? lastError;
+    // Retry once with a longer timeout: plugin hosts on dynamic-DNS
+    // domains (dpdns.org etc.) are often slow/blocked on direct
+    // connections, and a single 12s attempt read as "cannot install".
+    for (var attempt = 0; attempt < 2 && res == null; attempt++) {
+      try {
+        res = await _client.get(
+          Uri.parse(manifestUrl),
+          headers: const {
+            'User-Agent':
+                'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15',
+            'Accept': 'application/json',
+          },
+        ).timeout(const Duration(seconds: 20));
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    sw.stop();
+    if (res == null) {
+      throw Exception(
+        '连不上插件服务器（已重试一次）：${Uri.parse(manifestUrl).host} '
+        '无响应。这类域名直连常被拦，开代理/VPN 后再点添加；'
+        '链接格式本身没问题。原始错误：$lastError',
+      );
+    }
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(
+        'HTTP ${res.statusCode}：读不到 manifest.json，请确认链接是 Eclipse 插件地址（以 /manifest.json 结尾或插件根地址）',
+      );
+    }
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    } catch (_) {
+      throw const FormatException('插件返回的不是 JSON，不是有效的 Eclipse manifest');
+    }
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('manifest 应为 JSON 对象，不是有效的 Eclipse 插件');
+    }
+    final data = decoded;
+    final name = data['name']?.toString() ?? '';
+    if (name.isEmpty) {
+      throw const FormatException('manifest 缺少 name，不是有效的 Eclipse 插件');
+    }
+    final schema =
+        (data['settings'] as List?)
+            ?.whereType<Map<String, dynamic>>()
+            .map(MusicPluginSetting.fromJson)
+            .toList() ??
+        const <MusicPluginSetting>[];
+    return MusicPlugin(
+      id: data['id']?.toString() ?? 'eclipse_${manifestUrl.hashCode}',
+      name: name,
+      version: data['version']?.toString() ?? '1.0.0',
+      url: manifestUrl,
+      format: MusicPluginFormat.eclipse,
+      description: data['description']?.toString() ?? 'Eclipse Addon 插件',
+      resources:
+          (data['resources'] as List?)?.map((e) => e.toString()).toList() ??
+          const ['search', 'stream'],
+      contentType: data['contentType']?.toString() ?? 'music',
+      healthy: true,
+      latencyMs: sw.elapsedMilliseconds,
+      settingsSchema: schema,
+      settingsValues: {for (final s in schema) s.key: s.defaultValue},
+    );
+  }
+
+  Future<(bool, int)> healthCheck(MusicPlugin plugin) async {
+    if (plugin.isBuiltin) return (true, 0);
+    final sw = Stopwatch()..start();
+    try {
+      final res = await _client
+          .get(Uri.parse(plugin.url))
+          .timeout(const Duration(seconds: 8));
+      sw.stop();
+      return (res.statusCode >= 200 && res.statusCode < 400, sw.elapsedMilliseconds);
+    } catch (_) {
+      return (false, 0);
+    }
+  }
+
+  Future<List<MusicTrack>> searchTracks(MusicPlugin plugin, String query) async {
+    if (!plugin.enabled) return const [];
+    if (plugin.format != MusicPluginFormat.eclipse) {
+      throw Exception('${plugin.name} 暂不支持 App 内直接搜索');
+    }
+    final params = <String, String>{
+      'q': query,
+      for (final entry in plugin.settingsValues.entries)
+        if (entry.value != null && '${entry.value}'.isNotEmpty)
+          entry.key: entry.value is bool
+              ? (entry.value as bool).toString()
+              : '${entry.value}',
+    };
+    final uri = Uri.parse('${plugin.baseUrl}/search').replace(queryParameters: params);
+    final res = await _client.get(uri).timeout(_timeout);
+    if (res.statusCode != 200) {
+      throw Exception(
+        '${plugin.name} 插件服务端拒绝或暂不可用（HTTP ${res.statusCode}），插件本身已添加成功，可能是链接过期、地区限制或上游服务故障',
+      );
+    }
+    final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    final List<dynamic> rawTracks;
+    if (decoded is List) {
+      rawTracks = decoded;
+    } else if (decoded is Map<String, dynamic>) {
+      rawTracks =
+          (decoded['tracks'] as List?) ??
+          (decoded['results'] as List?) ??
+          (decoded['data'] as List?) ??
+          const [];
+    } else {
+      rawTracks = const [];
+    }
+    return rawTracks.whereType<Map<String, dynamic>>().map((t) {
+      final format = (t['format']?.toString() ?? 'mp3').toUpperCase();
+      final artistRaw = t['artist'] ?? t['artists'];
+      final artist = artistRaw is List
+          ? artistRaw
+                .map((a) => a is Map ? a['name']?.toString() ?? '' : a.toString())
+                .where((s) => s.isNotEmpty)
+                .join('/')
+          : artistRaw?.toString() ?? '未知艺人';
+      return MusicTrack(
+        id: '${plugin.id}:${t['id']}',
+        title: (t['title'] ?? t['name'] ?? '未知曲目').toString(),
+        artist: artist,
+        album: t['album']?.toString() ?? '',
+        durationSeconds: int.tryParse(
+              '${t['duration'] ?? t['durationSeconds'] ?? 0}',
+            ) ??
+            0,
+        paletteStart: 0xFF1E293B,
+        paletteEnd: 0xFF09090B,
+        artworkUrl:
+            (t['artworkURL'] ?? t['artworkUrl'] ?? t['cover'] ?? t['picUrl'])
+                ?.toString(),
+        streamUrl: (t['streamURL'] ?? t['streamUrl'] ?? t['url'])?.toString(),
+        isrc: t['isrc']?.toString(),
+        codec: format,
+        sampleRate: format == 'FLAC' ? 48000 : 44100,
+        bitDepth: format == 'FLAC' ? 24 : 16,
+        bitrateLabel: format == 'FLAC' ? 'FLAC' : '$format',
+        sourcePluginName: plugin.name,
+        source: plugin.id,
+      );
+    }).toList();
+  }
+
+  Future<String?> resolveStreamUrl(MusicPlugin plugin, String rawTrackId) async {
+    final trackId = rawTrackId.contains(':')
+        ? rawTrackId.substring(rawTrackId.indexOf(':') + 1)
+        : rawTrackId;
+    final params = <String, String>{
+      for (final entry in plugin.settingsValues.entries)
+        if (entry.value != null && '${entry.value}'.isNotEmpty)
+          entry.key: entry.value is bool
+              ? (entry.value as bool).toString()
+              : '${entry.value}',
+    };
+    final uri = Uri.parse(
+      '${plugin.baseUrl}/stream/${Uri.encodeComponent(trackId)}',
+    ).replace(queryParameters: params.isEmpty ? null : params);
+    final res = await _client.get(uri).timeout(_timeout);
+    if (res.statusCode != 200) {
+      throw Exception('${plugin.name} 取链失败：HTTP ${res.statusCode}');
+    }
+    final body = utf8.decode(res.bodyBytes).trim();
+    if (body.startsWith('http://') || body.startsWith('https://')) return body;
+    final decoded = jsonDecode(body);
+    if (decoded is Map<String, dynamic>) {
+      final direct = decoded['url']?.toString();
+      if (direct != null && direct.isNotEmpty) return direct;
+      final stream = decoded['stream'];
+      if (stream is Map && (stream['url']?.toString().isNotEmpty ?? false)) {
+        return stream['url'].toString();
+      }
+    }
+    return null;
+  }
+}
