@@ -27,7 +27,7 @@ void main() {
       );
     });
 
-    test('prelude exposes define/ctx/$ surface', () {
+    test('prelude exposes define/ctx/dollar surface', () {
       for (final token in [
         'WeBox',
         '__omniWeboxRun',

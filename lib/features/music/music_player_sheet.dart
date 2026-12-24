@@ -37,43 +37,6 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
     );
   }
 
-  /// Honest EQ status: just_audio ships AndroidEqualizer only;
-  /// there is no Darwin (iOS) equalizer effect to attach, so we
-  /// label it instead of faking sliders that do nothing.
-  void _showEqualizerNote() {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                '均衡器',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                '当前播放引擎 just_audio 在 iOS 上没有可用的均衡器音效'
-                '（官方只有 Android 的 AndroidEqualizer，iOS 侧无对应实现），'
-                '所以这里不做假装能调的滑杆。\n\n'
-                '想调音色可以用系统设置 → 音乐 → 均衡器（对系统音乐 App 生效），'
-                '或耳机自带的 EQ；等播放引擎支持 iOS 音效后再接入真均衡器。',
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 1.55,
-                  color: AppPalette.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   String _fmt(Duration d) {
     final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
     final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
@@ -501,15 +464,6 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                             ),
                           ),
                           _downloadButton(context, track, tokens),
-                          TextButton.icon(
-                            onPressed: _showEqualizerNote,
-                            icon: Icon(
-                              Icons.equalizer_rounded,
-                              color: tokens.textSecondary,
-                              size: 18,
-                            ),
-                            label: const Text('均衡器', style: TextStyle(fontSize: 12)),
-                          ),
                           TextButton.icon(
                             onPressed: () => showSleepTimerSheet(context, widget.state),
                             icon: Icon(
