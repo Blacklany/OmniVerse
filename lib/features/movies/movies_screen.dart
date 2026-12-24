@@ -12,6 +12,7 @@ import '../../widgets/shared_widgets.dart';
 import 'movie_detail_sheet.dart';
 import 'movie_plugins_sheet.dart';
 import 'tvbox_screen.dart';
+import 'webox_screen.dart';
 
 class MoviesScreen extends StatefulWidget {
   const MoviesScreen({
@@ -537,6 +538,69 @@ class _MoviesScreenState extends State<MoviesScreen> {
                     ),
                   ),
                 ],
+                const SizedBox(height: 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: InkWell(
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => WeboxScreen(state: widget.state),
+                      ),
+                    ),
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppPalette.card,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: AppPalette.iptvAccent.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: AppPalette.iptvAccent.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(
+                              Icons.extension_rounded,
+                              color: AppPalette.iptvAccent,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'WeBox 源浏览',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  widget.state.weboxSources.isEmpty
+                                      ? '导入明文 .webox.js 源（加密 .enc 不支持）'
+                                      : '已导入 ${widget.state.weboxSources.length} 个源',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppPalette.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right_rounded),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 24),
 
                 // Continue Watching

@@ -1,9 +1,12 @@
 import AVFoundation
+import CommonCrypto
+import CryptoKit
 import AVKit
 import Flutter
 import JavaScriptCore
 import MediaPlayer
 import UIKit
+import UniformTypeIdentifiers
 import UserNotifications
 
 @main
@@ -98,6 +101,18 @@ import UserNotifications
       JsSpiderRunner.run(script: script, timeoutMs: timeoutMs) { output in
         DispatchQueue.main.async { result(output) }
       }
+    }
+
+    // Text file picker for importing .webox.js sources.
+    let filePickChannel = FlutterMethodChannel(
+      name: "omniverse/file_pick",
+      binaryMessenger: registrar.messenger())
+    filePickChannel.setMethodCallHandler { call, result in
+      guard call.method == "pickTextFile" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      TextFilePicker.shared.pick { text in result(text) }
     }
 
     // IPTV EPG programme reminders (local notifications).
@@ -340,9 +355,31 @@ final class JsSpiderRunner: NSObject, URLSessionTaskDelegate {
     context.setObject(hostSleep, forKeyedSubscript: "__hostSleep" as NSString)
     let hostLog: @convention(block) (String) -> Void = { _ in }
     context.setObject(hostLog, forKeyedSubscript: "__hostLog" as NSString)
+    let hostCrypto: @convention(block) (String) -> String = { payload in
+      JsSpiderRunner.performCrypto(payloadJson: payload)
+    }
+    context.setObject(hostCrypto, forKeyedSubscript: "__hostCrypto" as NSString)
 
     let value = context.evaluateScript(script)
+    // WeBox sources are async: ctx.http resolves synchronously, so the
+    // Promise settles in a microtask. Poll the harvest flag (each
+    // evaluateScript drains microtasks) until it flips or we hit the
+    // deadline. drpy scripts never clear the flag from its initial
+    // `true`, so they return immediately below.
+    var guardRounds = 0
+    while Date() < deadline, guardRounds < 20000 {
+      let done = context.evaluateScript(
+        "typeof __omniWeboxDone === 'undefined' ? true : __omniWeboxDone")
+      if done?.toBool() != false { break }
+      guardRounds += 1
+      Thread.sleep(forTimeInterval: 0.01)
+    }
+    let harvested = context.evaluateScript(
+      "typeof __omniWeboxOut === 'string' ? __omniWeboxOut : ''")?.toString()
     session.invalidateAndCancel()
+    if let harvested = harvested, !harvested.isEmpty {
+      return harvested
+    }
     if let text = value?.toString(), !text.isEmpty, text != "undefined" {
       return text
     }
@@ -406,25 +443,34 @@ final class JsSpiderRunner: NSObject, URLSessionTaskDelegate {
     let objTimeout = (payload["timeout"] as? NSNumber)?.doubleValue ?? 0
     let remaining = deadline.timeIntervalSinceNow
     if remaining <= 0 { return empty }
+    let timeoutCap = min(
+      max((payload["timeoutCap"] as? NSNumber)?.doubleValue ?? 20, 1), 60)
     request.timeoutInterval = min(
-      max(objTimeout > 0 ? objTimeout / 1000.0 : 12, 1), min(remaining, 20))
+      max(objTimeout > 0 ? objTimeout / 1000.0 : 12, 1),
+      min(remaining, timeoutCap))
     redirectAllowed = (payload["redirect"] as? NSNumber)?.intValue != 0
     let bufferMode = (payload["buffer"] as? NSNumber)?.intValue ?? 0
 
     let semaphore = DispatchSemaphore(value: 0)
     var responseData: Data?
     var response: URLResponse?
-    let task = session.dataTask(with: request) { data, resp, _ in
+    var responseError: Error?
+    let task = session.dataTask(with: request) { data, resp, err in
       responseData = data
       response = resp
+      responseError = err
       semaphore.signal()
     }
     task.resume()
     if semaphore.wait(timeout: .now() + request.timeoutInterval + 2) == .timedOut {
       task.cancel()
-      return empty
+      return errorEnvelope("network timeout: \(rawUrl)")
     }
-    guard let http = response as? HTTPURLResponse else { return empty }
+    guard let http = response as? HTTPURLResponse else {
+      let msg = responseError?.localizedDescription ?? "network error"
+      let timedOut = (responseError as? URLError)?.code == .timedOut
+      return errorEnvelope(timedOut ? "network timeout: \(msg)" : msg)
+    }
     let body = responseData ?? Data()
     totalBytes += body.count
     var headers: [String: String] = [:]
@@ -439,6 +485,7 @@ final class JsSpiderRunner: NSObject, URLSessionTaskDelegate {
     }
     let obj: [String: Any] = [
       "content": content, "headers": headers, "status": http.statusCode,
+      "url": http.url?.absoluteString ?? rawUrl,
     ]
     guard let json = try? JSONSerialization.data(withJSONObject: obj),
       let text = String(data: json, encoding: .utf8)
@@ -465,5 +512,174 @@ final class JsSpiderRunner: NSObject, URLSessionTaskDelegate {
     }
     // Lossy UTF-8 fallback so binary-ish pages still yield parseable text.
     return String(decoding: data, as: UTF8.self)
+  }
+
+  private func errorEnvelope(_ message: String) -> String {
+    let obj: [String: Any] = [
+      "content": "", "headers": [String: String](), "status": 0,
+      "error": message,
+    ]
+    guard let json = try? JSONSerialization.data(withJSONObject: obj),
+      let text = String(data: json, encoding: .utf8)
+    else { return "{\"content\":\"\",\"headers\":{},\"status\":0}" }
+    return text
+  }
+
+  // MARK: - __hostCrypto (WeBox ctx.crypto.aesDecrypt)
+
+  private static func decodeBytes(_ text: String, encoding: String) -> Data? {
+    switch encoding.lowercased() {
+    case "hex":
+      var data = Data()
+      var chars = Array(text.trimmingCharacters(in: .whitespacesAndNewlines))
+      if chars.count % 2 == 1 { chars.insert("0", at: 0) }
+      var i = 0
+      while i < chars.count {
+        guard let byte = UInt8(String(chars[i...(i + 1)]), radix: 16) else {
+          return nil
+        }
+        data.append(byte)
+        i += 2
+      }
+      return data
+    case "base64":
+      return Data(base64Encoded: text)
+    default:
+      return text.data(using: .utf8)
+    }
+  }
+
+  private static func encodeBytes(_ data: Data, encoding: String) -> String {
+    switch encoding.lowercased() {
+    case "hex":
+      return data.map { String(format: "%02x", $0) }.joined()
+    case "base64":
+      return data.base64EncodedString()
+    default:
+      return String(decoding: data, as: UTF8.self)
+    }
+  }
+
+  static func performCrypto(payloadJson: String) -> String {
+    func reply(ok: Bool, result: String = "", error: String = "") -> String {
+      let obj: [String: Any] = ["ok": ok, "result": result, "error": error]
+      guard let json = try? JSONSerialization.data(withJSONObject: obj),
+        let text = String(data: json, encoding: .utf8)
+      else { return "{\"ok\":false,\"error\":\"crypto bridge\"} " }
+      return text
+    }
+    guard let data = payloadJson.data(using: .utf8),
+      let payload = (try? JSONSerialization.jsonObject(with: data))
+        as? [String: Any],
+      (payload["op"] as? String) == "aesDecrypt",
+      let cipherText = payload["data"] as? String,
+      let keyText = payload["key"] as? String
+    else { return reply(ok: false, error: "bad crypto payload") }
+    let options = payload["options"] as? [String: Any] ?? [:]
+    let mode = ((options["mode"] as? String) ?? "GCM").uppercased()
+    let inputEnc = (options["inputEncoding"] as? String) ?? "hex"
+    let keyEnc = (options["keyEncoding"] as? String) ?? "hex"
+    let ivEnc = (options["ivEncoding"] as? String) ?? "hex"
+    let outputEnc = (options["outputEncoding"] as? String) ?? "utf8"
+    guard let cipher = decodeBytes(cipherText, encoding: inputEnc),
+      let key = decodeBytes(keyText, encoding: keyEnc),
+      [16, 24, 32].contains(key.count)
+    else { return reply(ok: false, error: "bad key/cipher encoding") }
+    let iv = decodeBytes((payload["iv"] as? String) ?? "", encoding: ivEnc)
+      ?? Data()
+    do {
+      let plain: Data
+      if mode == "GCM" {
+        // Wire format: ciphertext || 16-byte tag, 12-byte nonce.
+        guard cipher.count > 16, iv.count == 12 else {
+          return reply(ok: false, error: "bad GCM cipher/nonce length")
+        }
+        let body = cipher.prefix(cipher.count - 16)
+        let tag = cipher.suffix(16)
+        let box = try AES.GCM.SealedBox(
+          nonce: AES.GCM.Nonce(data: iv), ciphertext: body, tag: tag)
+        plain = try AES.GCM.open(box, using: SymmetricKey(data: key))
+      } else if mode == "CBC" || mode == "ECB" {
+        let padding = ((options["padding"] as? String) ?? "Pkcs7")
+          .lowercased()
+        var out = Data(count: cipher.count + kCCBlockSizeAES128)
+        var moved = 0
+        let status = out.withUnsafeMutableBytes { outBuf in
+          cipher.withUnsafeBytes { cipherBuf in
+            key.withUnsafeBytes { keyBuf in
+              iv.withUnsafeBytes { ivBuf in
+                CCCrypt(
+                  CCOperation(kCCDecrypt), CCAlgorithm(kCCAlgorithmAES),
+                  CCOptions(
+                    (padding == "nopadding" ? 0 : kCCOptionPKCS7Padding)
+                      | (mode == "ECB" ? kCCOptionECBMode : 0)),
+                  keyBuf.baseAddress, key.count,
+                  mode == "ECB" ? nil : ivBuf.baseAddress,
+                  cipherBuf.baseAddress, cipher.count,
+                  outBuf.baseAddress, out.count, &moved)
+              }
+            }
+          }
+        }
+        guard status == kCCSuccess else {
+          return reply(ok: false, error: "CCCrypt status \(status)")
+        }
+        plain = out.prefix(moved)
+      } else {
+        return reply(ok: false, error: "unsupported AES mode \(mode)")
+      }
+      return reply(ok: true, result: encodeBytes(plain, encoding: outputEnc))
+    } catch {
+      return reply(ok: false, error: "\(error)")
+    }
+  }
+}
+
+// MARK: - Text file picker (WeBox source import)
+
+final class TextFilePicker: NSObject, UIDocumentPickerDelegate {
+  static let shared = TextFilePicker()
+  private var completion: ((String?) -> Void)?
+
+  func pick(completion: @escaping (String?) -> Void) {
+    self.completion = completion
+    let types: [UTType] = [.plainText, .text, .sourceCode, .data]
+    let picker = UIDocumentPickerViewController(
+      forOpeningContentTypes: types, asCopy: true)
+    picker.delegate = self
+    picker.allowsMultipleSelection = false
+    DispatchQueue.main.async {
+      let scene = UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }.first
+      var top = scene?.windows.first(where: { $0.isKeyWindow })?
+        .rootViewController
+      while let presented = top?.presentedViewController {
+        top = presented
+      }
+      top?.present(picker, animated: true)
+    }
+  }
+
+  func documentPicker(
+    _ controller: UIDocumentPickerViewController,
+    didPickDocumentsAt urls: [URL]
+  ) {
+    guard let url = urls.first else {
+      completion?(nil)
+      completion = nil
+      return
+    }
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer {
+      if scoped { url.stopAccessingSecurityScopedResource() }
+    }
+    let text = try? String(contentsOf: url, encoding: .utf8)
+    completion?(text)
+    completion = nil
+  }
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    completion?(nil)
+    completion = nil
   }
 }

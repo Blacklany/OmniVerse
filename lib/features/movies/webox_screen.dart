@@ -1,0 +1,878 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/models/media_models.dart';
+import '../../core/responsive.dart';
+import '../../core/services/app_state.dart';
+import '../../core/services/webox_service.dart';
+import '../../core/theme/app_themes.dart';
+import '../../widgets/cached_artwork_image.dart';
+import 'video_player_screen.dart';
+
+/// WeBox plain-text source browser: import `.webox.js` (link / file /
+/// pasted script), browse with the source's own filters, search, open
+/// detail groups/episodes and play the resolved sources. Encrypted
+/// `.webox.enc` scripts are rejected with an explanation.
+class WeboxScreen extends StatefulWidget {
+  const WeboxScreen({super.key, required this.state});
+  final AppState state;
+
+  @override
+  State<WeboxScreen> createState() => _WeboxScreenState();
+}
+
+class _WeboxScreenState extends State<WeboxScreen> {
+  WeboxSource? _source;
+  List<WeboxField> _filterFields = [];
+  Map<String, String> _filterValues = {};
+  List<WeboxItem> _items = [];
+  String? _nextCursor;
+  bool _loading = false;
+  bool _loadingMore = false;
+  String? _error;
+  bool _searchMode = false;
+  final _searchCtrl = TextEditingController();
+
+  AppState get state => widget.state;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (state.weboxSources.isNotEmpty) _selectSource(state.weboxSources.first);
+    });
+  }
+
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), duration: const Duration(seconds: 5)),
+    );
+  }
+
+  String _err(Object e) => e is WeboxException ? e.userMessage : '$e';
+
+  Future<void> _selectSource(WeboxSource source, {bool refresh = false}) async {
+    // Re-read from state so settings/generation are current.
+    final current =
+        state.weboxSources.where((w) => w.id == source.id).firstOrNull ??
+        source;
+    setState(() {
+      _source = current;
+      _items = [];
+      _nextCursor = null;
+      _error = null;
+      _loading = true;
+      _searchMode = false;
+    });
+    try {
+      final fields = await state.weboxService.filters(
+        current,
+        refresh: refresh,
+      );
+      final values = <String, String>{};
+      for (final f in fields) {
+        if (f.defaultValue != null) values[f.key] = '${f.defaultValue}';
+      }
+      final page = await state.weboxService.list(
+        current,
+        filters: values,
+        refresh: refresh,
+        home: true,
+      );
+      if (!mounted) return;
+      setState(() {
+        _filterFields = fields;
+        _filterValues = values;
+        _items = page.items;
+        _nextCursor = page.nextCursor;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = _err(e);
+      });
+    }
+  }
+
+  Future<void> _applyFilter(WeboxField field, String value) async {
+    final source = _source;
+    if (source == null) return;
+    final values = {..._filterValues, field.key: value};
+    setState(() {
+      _filterValues = values;
+      _loading = true;
+      _error = null;
+      _searchMode = false;
+    });
+    try {
+      final page = await state.weboxService.list(source, filters: values);
+      if (!mounted) return;
+      setState(() {
+        _items = page.items;
+        _nextCursor = page.nextCursor;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = _err(e);
+      });
+    }
+  }
+
+  Future<void> _search() async {
+    final source = _source;
+    final q = _searchCtrl.text.trim();
+    if (source == null || q.isEmpty) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+      _searchMode = true;
+    });
+    try {
+      final searchable = {
+        for (final f in _filterFields)
+          if (f.searchable && _filterValues[f.key] != null)
+            f.key: _filterValues[f.key]!,
+      };
+      final page = await state.weboxService.search(
+        source,
+        q,
+        filters: searchable,
+      );
+      if (!mounted) return;
+      setState(() {
+        _items = page.items;
+        _nextCursor = page.nextCursor;
+        _loading = false;
+        if (page.items.isEmpty) _error = '没有搜到「$q」';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = _err(e);
+      });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    final source = _source;
+    final cursor = _nextCursor;
+    if (source == null || cursor == null || _loadingMore) return;
+    setState(() => _loadingMore = true);
+    try {
+      final page = _searchMode
+          ? await state.weboxService.search(
+              source,
+              _searchCtrl.text.trim(),
+              cursor: cursor,
+            )
+          : await state.weboxService.list(
+              source,
+              filters: _filterValues,
+              cursor: cursor,
+            );
+      if (!mounted) return;
+      setState(() {
+        _items = [..._items, ...page.items];
+        _nextCursor = page.nextCursor;
+        _loadingMore = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loadingMore = false);
+      _toast(_err(e));
+    }
+  }
+
+  Future<void> _importDialog() async {
+    final ctrl = TextEditingController();
+    final action = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('添加 WeBox 源'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: ctrl,
+              maxLines: 6,
+              decoration: const InputDecoration(
+                hintText: '粘贴明文 .webox.js 链接，或整段脚本内容',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              '只支持明文 .webox.js；加密的 .webox.enc（WBXJS1）密钥在 '
+              'WeBox App 内，无法解密导入。脚本在沙箱运行，无文件访问。',
+              style: TextStyle(
+                color: AppPalette.textSecondary,
+                fontSize: 12,
+                height: 1.5,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'file'),
+            child: const Text('选文件'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text('导入'),
+          ),
+        ],
+      ),
+    );
+    if (action == null || action.isEmpty || !mounted) return;
+    String input = action;
+    if (action == 'file') {
+      try {
+        final picked = await const MethodChannel(
+          'omniverse/file_pick',
+        ).invokeMethod<String>('pickTextFile');
+        if (picked == null || picked.trim().isEmpty) return;
+        input = picked;
+      } on MissingPluginException {
+        _toast('当前版本不支持选文件，请粘贴链接或脚本内容');
+        return;
+      } on PlatformException catch (e) {
+        _toast('选文件失败：${e.message ?? e.code}');
+        return;
+      }
+    }
+    setState(() => _loading = true);
+    try {
+      final source = await state.weboxService.importInput(input);
+      state.addWeboxSource(source);
+      _toast(
+        '已导入 WeBox 源「${source.name}」'
+        '${source.needsCompute ? '（含 compute/WASM，播放依赖真机支持）' : ''}',
+      );
+      await _selectSource(source);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      _toast('导入失败：${_err(e)}');
+    }
+  }
+
+  Future<void> _settingsDialog(WeboxSource source) async {
+    if (source.settingsFields.isEmpty) {
+      _toast('该源没有可设置项');
+      return;
+    }
+    final values = <String, Object?>{...source.effectiveSettings};
+    final controllers = <String, TextEditingController>{};
+    for (final f in source.settingsFields) {
+      if (f.type != 'select') {
+        controllers[f.key] = TextEditingController(
+          text: values[f.key]?.toString() ?? '',
+        );
+      }
+    }
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text('${source.name} 设置'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final f in source.settingsFields)
+                  if (f.visibleFor(values)) ...[
+                    Text(
+                      f.label,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 6),
+                    if (f.type == 'select')
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: f.options
+                            .map(
+                              (o) => ChoiceChip(
+                                label: Text(o.label),
+                                selected: '${values[f.key] ?? ''}' == o.value,
+                                onSelected: (_) =>
+                                    setLocal(() => values[f.key] = o.value),
+                              ),
+                            )
+                            .toList(),
+                      )
+                    else
+                      TextField(
+                        controller: controllers[f.key],
+                        obscureText: f.type == 'secret',
+                        keyboardType: f.type == 'number'
+                            ? TextInputType.number
+                            : TextInputType.text,
+                        decoration: InputDecoration(
+                          hintText: f.placeholder.isEmpty
+                              ? (f.defaultValue?.toString() ?? '')
+                              : f.placeholder,
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        onChanged: (v) => values[f.key] = f.type == 'number'
+                            ? (num.tryParse(v) ?? v)
+                            : v,
+                      ),
+                    if (f.help.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          f.help,
+                          style: TextStyle(
+                            color: AppPalette.textSecondary,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 14),
+                  ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('保存'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved != true || !mounted) return;
+    // Drop values equal to defaults / empty so defaults keep working.
+    final cleaned = <String, Object?>{};
+    for (final f in source.settingsFields) {
+      final v = values[f.key];
+      if (v == null || '$v'.isEmpty) continue;
+      if ('$v' == '${f.defaultValue ?? ''}') continue;
+      cleaned[f.key] = v;
+    }
+    state.updateWeboxSettings(source.id, cleaned);
+    final updated = state.weboxSources
+        .where((w) => w.id == source.id)
+        .firstOrNull;
+    if (updated != null) await _selectSource(updated, refresh: true);
+  }
+
+  Future<void> _openItem(WeboxItem item) async {
+    final source = _source;
+    if (source == null) return;
+    _toast('正在加载详情…');
+    WeboxDetail detail;
+    try {
+      detail = await state.weboxService.detail(source, item.id);
+    } catch (e) {
+      _toast('详情加载失败：${_err(e)}');
+      return;
+    }
+    if (!mounted) return;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  detail.title.isEmpty ? item.title : detail.title,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  [source.name, item.subtitle, item.ratingLabel]
+                      .where((e) => e.isNotEmpty)
+                      .join(' · '),
+                  style: TextStyle(
+                    color: AppPalette.textSecondary,
+                    fontSize: 12,
+                  ),
+                ),
+                if (detail.summary.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    detail.summary,
+                    maxLines: 5,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: AppPalette.textPrimary,
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                if (detail.groups.isEmpty)
+                  Text(
+                    '该条目没有可播放的线路/集数',
+                    style: TextStyle(color: AppPalette.textSecondary),
+                  ),
+                ...detail.groups.map(
+                  (group) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        group.name,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: group.episodes
+                            .map(
+                              (ep) => ActionChip(
+                                label: Text(ep.name),
+                                onPressed: () {
+                                  Navigator.pop(ctx);
+                                  _play(source, item, group, ep);
+                                },
+                              ),
+                            )
+                            .toList(),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _play(
+    WeboxSource source,
+    WeboxItem item,
+    WeboxGroup group,
+    WeboxEpisode episode,
+  ) async {
+    _toast('正在解析播放地址…');
+    List<WeboxPlaySource> sources;
+    try {
+      sources = await state.weboxService.play(
+        source,
+        contentId: item.id,
+        groupId: group.id,
+        episodeId: episode.id,
+      );
+    } catch (e) {
+      _toast('播放解析失败：${_err(e)}');
+      return;
+    }
+    if (!mounted) return;
+    if (sources.isEmpty) {
+      _toast('该集没有返回可播放地址');
+      return;
+    }
+    var chosen = sources.first;
+    if (sources.length > 1) {
+      final picked = await showModalBottomSheet<WeboxPlaySource>(
+        context: context,
+        builder: (ctx) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text(
+                  '选择播放源',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+              ...sources.map(
+                (s) => ListTile(
+                  title: Text(s.name.isEmpty ? s.id : s.name),
+                  subtitle: Text(s.mime),
+                  onTap: () => Navigator.pop(ctx, s),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (picked == null || !mounted) return;
+      chosen = picked;
+    }
+    state.recordHistory(
+      HistoryItem(
+        id: 'webox_${source.id}_${item.id}',
+        section: AppSection.movies,
+        title: item.title,
+        subtitle: '${group.name} · ${episode.name}',
+        progress: 0,
+        paletteStart: 0xFF1E293B,
+        paletteEnd: 0xFF0F172A,
+        updatedAt: DateTime.now(),
+      ),
+    );
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => VideoPlayerScreen(
+          state: state,
+          title: '${item.title} · ${episode.name}',
+          stream: StremioStream(
+            id: 'webox_${chosen.url.hashCode.abs()}',
+            addonName: 'WeBox · ${source.name}',
+            name: chosen.name.isEmpty ? group.name : chosen.name,
+            title: episode.name,
+            quality: chosen.isHls ? 'HLS' : '直链',
+            codec: '',
+            sizeLabel: '',
+            url: chosen.url,
+            isDirect: true,
+          ),
+          availableStreams: const [],
+          httpHeaders: chosen.headers,
+          seriesKey: 'webox:${item.title}',
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: state,
+      builder: (context, _) {
+        final sources = state.weboxSources;
+        final source = _source;
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('WeBox 源'),
+            actions: [
+              if (source != null)
+                IconButton(
+                  tooltip: '源设置',
+                  onPressed: () => _settingsDialog(source),
+                  icon: const Icon(Icons.tune_rounded),
+                ),
+              if (source != null)
+                IconButton(
+                  tooltip: '刷新（绕过缓存）',
+                  onPressed: () => _selectSource(source, refresh: true),
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+              IconButton(
+                tooltip: '添加 WeBox 源',
+                onPressed: _importDialog,
+                icon: const Icon(Icons.add_rounded),
+              ),
+            ],
+          ),
+          body: sources.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.extension_rounded,
+                          size: 52,
+                          color: AppPalette.textSecondary,
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          '还没有 WeBox 源。点右上角 +，粘贴明文 .webox.js '
+                          '链接、选文件或粘贴脚本导入。\n'
+                          '加密的 .webox.enc（WBXJS1）无法解密，不支持；'
+                          '脚本在 JavaScriptCore 沙箱运行，无文件访问，'
+                          '网络走受限桥。',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: AppPalette.textSecondary,
+                            height: 1.6,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        FilledButton(
+                          onPressed: _importDialog,
+                          child: const Text('添加 WeBox 源'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : Column(
+                  children: [
+                    SizedBox(
+                      height: 46,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        children: sources
+                            .map(
+                              (s) => Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: InputChip(
+                                  label: Text(
+                                    s.needsCompute
+                                        ? '${s.name}（WASM）'
+                                        : s.name,
+                                  ),
+                                  selected: _source?.id == s.id,
+                                  onSelected: (_) => _selectSource(s),
+                                  onDeleted: () async {
+                                    final ok = await showDialog<bool>(
+                                      context: context,
+                                      builder: (ctx) => AlertDialog(
+                                        title: const Text('删除 WeBox 源'),
+                                        content: Text(
+                                          '删除「${s.name}」及其设置？',
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(ctx, false),
+                                            child: const Text('取消'),
+                                          ),
+                                          FilledButton(
+                                            onPressed: () =>
+                                                Navigator.pop(ctx, true),
+                                            child: const Text('删除'),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                    if (ok == true) {
+                                      state.removeWeboxSource(s.id);
+                                      if (_source?.id == s.id &&
+                                          state.weboxSources.isNotEmpty) {
+                                        _selectSource(
+                                          state.weboxSources.first,
+                                        );
+                                      }
+                                    }
+                                  },
+                                ),
+                              ),
+                            )
+                            .toList(),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _searchCtrl,
+                              decoration: const InputDecoration(
+                                hintText: '在当前源内搜索',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                              onSubmitted: (_) => _search(),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton(
+                            onPressed: _search,
+                            child: const Text('搜索'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    for (final field in _filterFields)
+                      if (field.visibleFor(
+                        _filterValues.map((k, v) => MapEntry(k, v)),
+                      ))
+                        SizedBox(
+                          height: 42,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 4,
+                            ),
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: Chip(label: Text(field.label)),
+                              ),
+                              ...field.options.map(
+                                (o) => Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: ChoiceChip(
+                                    label: Text(o.label),
+                                    selected:
+                                        (_filterValues[field.key] ?? '') ==
+                                        o.value,
+                                    onSelected: (_) =>
+                                        _applyFilter(field, o.value),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    Expanded(
+                      child: _loading
+                          ? const Center(child: CircularProgressIndicator())
+                          : _error != null && _items.isEmpty
+                          ? Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      _error!,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: AppPalette.textSecondary,
+                                        height: 1.6,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    OutlinedButton(
+                                      onPressed: source == null
+                                          ? null
+                                          : () => _selectSource(
+                                              source,
+                                              refresh: true,
+                                            ),
+                                      child: const Text('重试'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          : _items.isEmpty
+                          ? Center(
+                              child: Text(
+                                '暂无内容，换个筛选或搜索试试',
+                                style: TextStyle(
+                                  color: AppPalette.textSecondary,
+                                ),
+                              ),
+                            )
+                          : GridView.builder(
+                              padding: const EdgeInsets.all(14),
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: posterColumns(
+                                      MediaQuery.sizeOf(context).width,
+                                    ),
+                                    mainAxisSpacing: 12,
+                                    crossAxisSpacing: 12,
+                                    childAspectRatio: 0.58,
+                                  ),
+                              itemCount:
+                                  _items.length + (_nextCursor != null ? 1 : 0),
+                              itemBuilder: (context, i) {
+                                if (i >= _items.length) {
+                                  return Center(
+                                    child: _loadingMore
+                                        ? const CircularProgressIndicator()
+                                        : OutlinedButton(
+                                            onPressed: _loadMore,
+                                            child: const Text('加载更多'),
+                                          ),
+                                  );
+                                }
+                                final item = _items[i];
+                                return InkWell(
+                                  onTap: () => _openItem(item),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: ClipRRect(
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                          child: item.poster.startsWith('http')
+                                              ? CachedArtworkImage(
+                                                  url: item.poster,
+                                                  fit: BoxFit.cover,
+                                                  width: double.infinity,
+                                                  cacheWidth: 360,
+                                                  fallback: Container(
+                                                    color: AppPalette.trackFill,
+                                                  ),
+                                                )
+                                              : Container(
+                                                  color: AppPalette.trackFill,
+                                                  child: const Center(
+                                                    child: Icon(
+                                                      Icons.movie_rounded,
+                                                    ),
+                                                  ),
+                                                ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        item.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      Text(
+                                        [item.subtitle, item.ratingLabel]
+                                            .where((e) => e.isNotEmpty)
+                                            .join(' · '),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: AppPalette.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+        );
+      },
+    );
+  }
+}
+
+extension<T> on Iterable<T> {
+  T? get firstOrNull => isEmpty ? null : first;
+}

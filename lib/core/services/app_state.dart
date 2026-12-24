@@ -20,6 +20,7 @@ import 'music_source_service.dart';
 import 'playlist_import_service.dart';
 import 'stremio_service.dart';
 import 'tvbox_service.dart';
+import 'webox_service.dart';
 import 'subtitle_service.dart';
 import 'tts_service.dart';
 
@@ -217,6 +218,7 @@ class BackupData {
     this.books,
     this.tvboxConfigs,
     this.activeTvboxConfigId,
+    this.weboxSources,
     this.iptvSources,
     this.iptvChannels,
     this.history,
@@ -254,6 +256,7 @@ class BackupData {
   final List<BookItem>? books;
   final List<TvboxConfig>? tvboxConfigs;
   final String? activeTvboxConfigId;
+  final List<WeboxSource>? weboxSources;
   final List<IptvPlaylistSource>? iptvSources;
   final List<IptvChannel>? iptvChannels;
   final List<HistoryItem>? history;
@@ -291,6 +294,7 @@ class BackupData {
     'bookSources': '书源',
     'books': '书架书籍',
     'tvboxConfigs': 'TVBox 配置',
+    'weboxSources': 'WeBox 源',
     'iptvSources': 'IPTV 订阅',
     'iptvChannels': 'IPTV 频道',
     'history': '播放/阅读历史',
@@ -458,6 +462,11 @@ BackupData _parseBackupRaw(String raw) {
     'tvboxConfigs',
     TvboxConfig.fromJson,
     (l) => l.where((c) => c.sites.isNotEmpty).toList(),
+  );
+  final weboxSources = listOf(
+    'weboxSources',
+    WeboxSource.fromJson,
+    (l) => l.where((w) => w.id.isNotEmpty && w.script.isNotEmpty).toList(),
   );
   final iptvSources = listOf(
     'iptvSources',
@@ -642,6 +651,7 @@ BackupData _parseBackupRaw(String raw) {
     books: books,
     tvboxConfigs: tvbox,
     activeTvboxConfigId: activeTvboxId,
+    weboxSources: weboxSources,
     iptvSources: iptvSources,
     iptvChannels: iptvChannels,
     history: history,
@@ -673,8 +683,8 @@ BackupData _parseBackupRaw(String raw) {
 }
 
 class AppState extends ChangeNotifier {
-  static const String appVersion = '1.1.2';
-  static const int appBuildNumber = 17;
+  static const String appVersion = '1.1.3';
+  static const int appBuildNumber = 18;
 
   AppState({
     BuiltinMusicService? musicService,
@@ -690,6 +700,7 @@ class AppState extends ChangeNotifier {
 
   final StremioService stremioService;
   final TvboxService tvboxService = TvboxService();
+  final WeboxService weboxService = WeboxService();
   final SubtitleService subtitleService = SubtitleService();
   final MusicPluginService musicPluginService;
   final BuiltinMusicService musicSourceService;
@@ -966,6 +977,7 @@ class AppState extends ChangeNotifier {
 
   List<IptvPlaylistSource> iptvSources = [];
   List<TvboxConfig> tvboxConfigs = [];
+  List<WeboxSource> weboxSources = [];
   String? activeTvboxConfigId;
   List<IptvChannel> iptvChannels = [];
 
@@ -1181,6 +1193,9 @@ class AppState extends ChangeNotifier {
                 skippedEntries: c.skippedEntries,
               ))
         .toList();
+    weboxSources = _decodeList(prefs.getString('webox_sources'), WeboxSource.fromJson)
+        .where((w) => w.id.isNotEmpty && w.script.isNotEmpty)
+        .toList();
     activeTvboxConfigId = prefs.getString('tvbox_active');
     if (activeTvboxConfigId != null &&
         !tvboxConfigs.any((c) => c.id == activeTvboxConfigId)) {
@@ -1294,6 +1309,8 @@ class AppState extends ChangeNotifier {
       if (want('tvbox_configs'))
         'tvbox_configs': enc(tvboxConfigs, (e) => e.toJson()),
       if (want('tvbox_active')) 'tvbox_active': activeTvboxConfigId,
+      if (want('webox_sources'))
+        'webox_sources': enc(weboxSources, (e) => e.toJson()),
       if (want('iptv_sources'))
         'iptv_sources': enc(iptvSources, (e) => e.toJson()),
       if (want('iptv_channels'))
@@ -2960,6 +2977,34 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void addWeboxSource(WeboxSource source) {
+    weboxSources.removeWhere((w) => w.id == source.id);
+    weboxSources.insert(0, source);
+    weboxService.clearCache(source.id);
+    _persist();
+    notifyListeners();
+  }
+
+  void removeWeboxSource(String id) {
+    weboxSources.removeWhere((w) => w.id == id);
+    weboxService.clearCache(id);
+    _persist();
+    notifyListeners();
+  }
+
+  void updateWeboxSettings(String id, Map<String, Object?> settings) {
+    final i = weboxSources.indexWhere((w) => w.id == id);
+    if (i < 0) return;
+    final old = weboxSources[i];
+    weboxSources[i] = old.copyWith(
+      settings: settings,
+      generation: old.generation + 1,
+    );
+    weboxService.clearCache(id);
+    _persist();
+    notifyListeners();
+  }
+
   void addIptvSource(IptvPlaylistSource source, List<IptvChannel> channels) {
     iptvSources.removeWhere((s) => s.id == source.id || s.url == source.url);
     iptvSources.insert(0, source);
@@ -3084,6 +3129,7 @@ class AppState extends ChangeNotifier {
       'books': books.map(bookJson).toList(),
       'iptvSources': iptvSources.map((e) => e.toJson()).toList(),
       'tvboxConfigs': tvboxConfigs.map((e) => e.toJson()).toList(),
+      'weboxSources': weboxSources.map((e) => e.toJson()).toList(),
       'iptvChannels': iptvChannels.map(channelJson).toList(),
       'history': history.map((e) => e.toJson()).toList(),
       'musicHistoryTracks': musicHistoryTracks.map((e) => e.toJson()).toList(),
@@ -3155,6 +3201,7 @@ class AppState extends ChangeNotifier {
     if (data.bookSources != null) bookSources = data.bookSources!;
     if (data.books != null) books = data.books!;
     if (data.tvboxConfigs != null) tvboxConfigs = data.tvboxConfigs!;
+    if (data.weboxSources != null) weboxSources = data.weboxSources!;
     if (data.activeTvboxConfigId != null &&
         tvboxConfigs.any((c) => c.id == data.activeTvboxConfigId)) {
       activeTvboxConfigId = data.activeTvboxConfigId;

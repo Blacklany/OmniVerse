@@ -247,11 +247,21 @@ const String jsSpiderPrelude = r'''
   if (typeof G.TextEncoder === 'undefined') {
     G.TextEncoder = function () {};
     G.TextEncoder.prototype.encode = function (s) { return new Uint8Array(utf8Bytes(s || '')); };
+    G.TextEncoder.prototype.encodeInto = function (s, dest) {
+      var bytes = utf8Bytes(s || '');
+      var n = Math.min(bytes.length, dest.length);
+      for (var i = 0; i < n; i++) dest[i] = bytes[i];
+      return { read: String(s || '').length, written: n };
+    };
   }
   if (typeof G.TextDecoder === 'undefined') {
     G.TextDecoder = function () {};
     G.TextDecoder.prototype.decode = function (buf) {
-      var bytes = buf instanceof Uint8Array ? Array.prototype.slice.call(buf) : [];
+      var bytes = [];
+      if (buf instanceof Uint8Array) bytes = Array.prototype.slice.call(buf);
+      else if (buf && buf.byteLength !== undefined) {
+        bytes = Array.prototype.slice.call(new Uint8Array(buf));
+      } else if (Array.isArray(buf)) bytes = buf;
       return bytesUtf8(bytes);
     };
   }
@@ -420,7 +430,10 @@ const String jsSpiderPrelude = r'''
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
   function serialize(node) {
-    if (node.tag === '#text') return escapeHtml(node.text);
+    if (node.tag === '#text') {
+      var pt = node.parent && node.parent.tag;
+      return (pt === 'script' || pt === 'style') ? node.text : escapeHtml(node.text);
+    }
     if (node.tag === '#root') return node.children.map(serialize).join('');
     var out = '<' + node.tag;
     for (var k in node.attrs) out += ' ' + k + '="' + escapeHtml(node.attrs[k]).replace(/"/g, '&quot;') + '"';
@@ -476,7 +489,7 @@ const String jsSpiderPrelude = r'''
         var end = s.indexOf(']', i);
         if (end < 0) break;
         var body = s.slice(i + 1, end);
-        var am = body.match(/^([\w-]+)\s*(?:([~|^$*!]?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*)))?$/);
+        var am = body.replace(/\\:/g, ':').match(/^([\w:-]+)\s*(?:([~|^$*!]?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*)))?$/);
         if (am) {
           c.attrs.push({ name: am[1].toLowerCase(), op: am[2] || '',
             value: am[3] != null ? am[3] : (am[4] != null ? am[4] : (am[5] || '').trim()) });
@@ -677,7 +690,9 @@ const String jsSpiderPrelude = r'''
     var base = baseUrl || G.MY_URL || '';
     return base ? joinUrl(base, v) : v;
   };
-  G.__omniHtml = { parseHtml: parseHtml, queryAll: queryAll, textOf: textOf };
+  G.__omniHtml = { parseHtml: parseHtml, queryAll: queryAll, textOf: textOf,
+    serialize: serialize, innerHtml: innerHtml,
+    parseCompound: parseCompound, matchCompound: matchCompound };
 })();
 
 ''';
