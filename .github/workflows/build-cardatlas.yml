@@ -21,6 +21,7 @@ jobs:
       - run: |
           flutter analyze --no-fatal-infos
           flutter test
+      - run: cd ios && pod install
       - run: flutter build ios --release --no-codesign
       - run: |
           mkdir -p build/ipa/Payload
