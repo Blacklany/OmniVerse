@@ -1,5 +1,5 @@
 {
- "date": "2026-12-24",
+ "date": "2026-12-25",
  "regions": [
   {
    "code": "US",
@@ -1162,12 +1162,12 @@
    "regions": [
     "IT"
    ],
-   "url": "https://www.mediaworld.it/it/product/_apple-gift-card-valore-15-euro-digitale-per-litalia-598881.html",
+   "url": "https://www.mediaworld.it/it/specials/carte-prepagate-e-gift-card",
    "payment": "以结算页为准（未核实）",
    "denominations": "已核实 €15 数字版（其他面额未逐一核实）；类目页 https://www.mediaworld.it/it/specials/carte-prepagate-e-gift-card 称码邮件分钟级送达、每单限 2 个数字码",
    "price": "面值（以商品页为准）",
    "reputation": "意大利大型零售自营页（MediaMarkt 集团）",
-   "risk": "仅意大利；别与 MediaWorld 自有 Gift Card 混淆",
+   "risk": "仅意大利；别与 MediaWorld 自有 Gift Card 混淆；原 €15 商品页 2026-12-25 巡检 404 已失效，链接已换类目页",
    "note": "| MediaWorld.it | https://www.mediaworld.it/it/product/_apple-gift-card-valore-15-euro-digitale-per-litalia-598881.html | 已核实 €15 数字版（其他面额未逐一核实）；类目页 https://www.mediaworld.it/it/specials/carte-prepagate-e-gift-card 称码邮件分钟级送达、每单限 2 个数字码 | 以结算页为准（未核实） | 面值（以商品页为准） | 意大利大型零售自营页（MediaMarkt 集团） | 仅意大利；别与 MediaWorld 自有 Gift Card 混淆 |",
    "kind": "seller"
   },
