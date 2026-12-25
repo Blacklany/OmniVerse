@@ -80,6 +80,28 @@ void main() {
     state.dispose();
   });
 
+  testWidgets('ecosystem switch lives in the movies title, no segmented bar',
+      (tester) async {
+    final state = AppState();
+    await tester.pumpWidget(OmniVerseApp(state: state));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.byType(SegmentedButton<String>), findsNothing);
+    expect(find.text('星幕影视'), findsOneWidget);
+    expect(find.text('Stremio'), findsOneWidget); // current ecosystem label
+
+    await tester.tap(find.text('星幕影视'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('TVBox'), findsOneWidget);
+    expect(find.text('WeBox'), findsOneWidget);
+
+    await tester.tap(find.text('WeBox'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(state.movieEcosystem, 'webox');
+    expect(find.textContaining('还没有 WeBox 源'), findsOneWidget);
+    state.dispose();
+  });
+
   testWidgets('subtitle panel with no tracks offers online search and import',
       (tester) async {
     final state = AppState();

@@ -563,6 +563,124 @@ class _WeboxScreenState extends State<WeboxScreen> {
     );
   }
 
+  Future<void> _deleteSource(WeboxSource s) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('删除 WeBox 源'),
+        content: Text('删除「${s.name}」及其设置？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      state.removeWeboxSource(s.id);
+      if (_source?.id == s.id && state.weboxSources.isNotEmpty) {
+        _selectSource(state.weboxSources.first);
+      }
+    }
+  }
+
+  /// Source switcher (v1.1.3+20): no resident chips row; tap the
+  /// current source name in the header to open this list.
+  void _showSourcePicker() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppPalette.sheetBg,
+      builder: (sheetCtx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 18, 20, 6),
+              child: Text(
+                '切换 WeBox 源',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+            ),
+            for (final s in state.weboxSources)
+              ListTile(
+                leading: Icon(
+                  _source?.id == s.id
+                      ? Icons.check_circle_rounded
+                      : Icons.circle_outlined,
+                  color: _source?.id == s.id
+                      ? AppPalette.netflixRed
+                      : AppPalette.textSecondary,
+                ),
+                title: Text(
+                  s.needsCompute ? '${s.name}（WASM）' : s.name,
+                ),
+                trailing: IconButton(
+                  tooltip: '删除该源',
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  onPressed: () {
+                    Navigator.pop(sheetCtx);
+                    _deleteSource(s);
+                  },
+                ),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  if (_source?.id != s.id) _selectSource(s);
+                },
+              ),
+            ListTile(
+              leading: const Icon(Icons.add_rounded),
+              title: const Text('添加 WeBox 源'),
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                _importDialog();
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _sourceTitle() {
+    final current = _source ?? state.weboxSources.firstOrNull;
+    return InkWell(
+      onTap: state.weboxSources.isEmpty ? null : _showSourcePicker,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                current?.name ?? 'WeBox 源',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            if (state.weboxSources.isNotEmpty)
+              Icon(
+                Icons.arrow_drop_down_rounded,
+                size: 20,
+                color: AppPalette.textSecondary,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -606,64 +724,6 @@ class _WeboxScreenState extends State<WeboxScreen> {
                 )
               : Column(
                   children: [
-                    SizedBox(
-                      height: 46,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        children: sources
-                            .map(
-                              (s) => Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: InputChip(
-                                  label: Text(
-                                    s.needsCompute
-                                        ? '${s.name}（WASM）'
-                                        : s.name,
-                                  ),
-                                  selected: _source?.id == s.id,
-                                  onSelected: (_) => _selectSource(s),
-                                  onDeleted: () async {
-                                    final ok = await showDialog<bool>(
-                                      context: context,
-                                      builder: (ctx) => AlertDialog(
-                                        title: const Text('删除 WeBox 源'),
-                                        content: Text(
-                                          '删除「${s.name}」及其设置？',
-                                        ),
-                                        actions: [
-                                          TextButton(
-                                            onPressed: () =>
-                                                Navigator.pop(ctx, false),
-                                            child: const Text('取消'),
-                                          ),
-                                          FilledButton(
-                                            onPressed: () =>
-                                                Navigator.pop(ctx, true),
-                                            child: const Text('删除'),
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                    if (ok == true) {
-                                      state.removeWeboxSource(s.id);
-                                      if (_source?.id == s.id &&
-                                          state.weboxSources.isNotEmpty) {
-                                        _selectSource(
-                                          state.weboxSources.first,
-                                        );
-                                      }
-                                    }
-                                  },
-                                ),
-                              ),
-                            )
-                            .toList(),
-                      ),
-                    ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
                       child: Row(
@@ -870,10 +930,8 @@ class _WeboxScreenState extends State<WeboxScreen> {
             children: [
               Row(
                 children: [
-                  const SizedBox(width: 16),
-                  const Expanded(
-                    child: Text('WeBox 源', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: Align(alignment: Alignment.centerLeft, child: _sourceTitle())),
                   ...actions,
                 ],
               ),
@@ -882,7 +940,7 @@ class _WeboxScreenState extends State<WeboxScreen> {
           );
         }
         return Scaffold(
-          appBar: AppBar(title: const Text('WeBox 源'), actions: actions),
+          appBar: AppBar(title: _sourceTitle(), actions: actions),
           body: content,
         );
       },

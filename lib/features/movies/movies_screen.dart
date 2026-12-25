@@ -226,7 +226,62 @@ class _MoviesScreenState extends State<MoviesScreen> {
               ),
             ),
             const SizedBox(width: 8),
-            const Text('星幕影视', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            // Ecosystem switch lives in the title (v1.1.3+20): tap to
+            // pick Stremio / TVBox / WeBox, no resident segmented bar.
+            PopupMenuButton<String>(
+              tooltip: '切换源生态',
+              initialValue: ecosystem,
+              onSelected: widget.state.setMovieEcosystem,
+              itemBuilder: (_) => [
+                for (final (value, label) in const [
+                  ('stremio', 'Stremio'),
+                  ('tvbox', 'TVBox'),
+                  ('webox', 'WeBox'),
+                ])
+                  PopupMenuItem<String>(
+                    value: value,
+                    child: Row(
+                      children: [
+                        Icon(
+                          ecosystem == value
+                              ? Icons.check_rounded
+                              : Icons.circle_outlined,
+                          size: 18,
+                          color: ecosystem == value
+                              ? AppPalette.netflixRed
+                              : AppPalette.textSecondary,
+                        ),
+                        const SizedBox(width: 10),
+                        Text(label),
+                      ],
+                    ),
+                  ),
+              ],
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('星幕影视', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                  const SizedBox(width: 6),
+                  Text(
+                    switch (ecosystem) {
+                      'tvbox' => 'TVBox',
+                      'webox' => 'WeBox',
+                      _ => 'Stremio',
+                    },
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppPalette.textSecondary,
+                    ),
+                  ),
+                  Icon(
+                    Icons.arrow_drop_down_rounded,
+                    size: 20,
+                    color: AppPalette.textSecondary,
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(width: 8),
             QualityBadge(label: '$enabledAddonsCount 个插件', color: AppPalette.netflixRed),
           ],
@@ -244,22 +299,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-            child: SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'stremio', label: Text('Stremio')),
-                ButtonSegment(value: 'tvbox', label: Text('TVBox')),
-                ButtonSegment(value: 'webox', label: Text('WeBox')),
-              ],
-              selected: {ecosystem},
-              onSelectionChanged: (sel) => widget.state.setMovieEcosystem(sel.first),
-            ),
-          ),
-          Expanded(
-            child: IndexedStack(
+      body: IndexedStack(
               index: ecoIndex,
               children: [
                 CustomScrollView(
@@ -662,9 +702,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
                 else
                   WeboxScreen(state: widget.state, embedded: true),
               ],
-            ),
-          ),
-        ],
       ),
     );
   }

@@ -406,6 +406,187 @@ class _TvboxScreenState extends State<TvboxScreen> {
     );
   }
 
+  /// Site/config switcher (v1.1.3+20): no resident site chips row;
+  /// tap the current site name to open this list.
+  void _showSitePicker(TvboxConfig config) {
+    var query = '';
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppPalette.sheetBg,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (sheetCtx, setLocal) {
+          final sites = config.sites
+              .where((s) => query.isEmpty || s.name.contains(query))
+              .toList();
+          return SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.78,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(20, 18, 20, 6),
+                    child: Text(
+                      '切换站点',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  if (state.tvboxConfigs.length > 1) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 2),
+                      child: Text(
+                        '配置',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppPalette.textSecondary,
+                        ),
+                      ),
+                    ),
+                    for (final c in state.tvboxConfigs)
+                      ListTile(
+                        dense: true,
+                        leading: Icon(
+                          c.id == config.id
+                              ? Icons.check_circle_rounded
+                              : Icons.circle_outlined,
+                          color: c.id == config.id
+                              ? AppPalette.netflixRed
+                              : AppPalette.textSecondary,
+                        ),
+                        title: Text(
+                          '${c.name}（可用 ${c.supportedSites}/${c.sites.length}）',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        onTap: () {
+                          Navigator.pop(sheetCtx);
+                          if (c.id != config.id) {
+                            state.setActiveTvboxConfig(c.id);
+                            _initSite();
+                          }
+                        },
+                      ),
+                    const Divider(height: 1),
+                  ],
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                    child: TextField(
+                      decoration: const InputDecoration(
+                        hintText: '筛选站点',
+                        prefixIcon: Icon(Icons.search_rounded, size: 20),
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      onChanged: (v) => setLocal(() => query = v.trim()),
+                    ),
+                  ),
+                  Flexible(
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: sites.length,
+                      itemBuilder: (_, i) {
+                        final site = sites[i];
+                        final selected = _site?.key == site.key;
+                        return ListTile(
+                          dense: true,
+                          leading: Icon(
+                            selected
+                                ? Icons.check_circle_rounded
+                                : Icons.circle_outlined,
+                            color: selected
+                                ? AppPalette.netflixRed
+                                : AppPalette.textSecondary,
+                          ),
+                          title: Text(
+                            site.isJsSpider
+                                ? '${site.name}（JS）'
+                                : site.supported
+                                    ? site.name
+                                    : '${site.name}（iOS 不支持）',
+                            overflow: TextOverflow.ellipsis,
+                            style: site.supported
+                                ? null
+                                : TextStyle(
+                                    color: AppPalette.textSecondary,
+                                  ),
+                          ),
+                          onTap: () {
+                            Navigator.pop(sheetCtx);
+                            if (site.supported) {
+                              if (!selected) _selectSite(site);
+                            } else {
+                              _toast(
+                                '「${site.name}」${site.supportLabel}，已跳过',
+                              );
+                            }
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _siteTitle(TvboxConfig config) {
+    return InkWell(
+      onTap: () => _showSitePicker(config),
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _site?.name ?? '选择站点',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    '${config.name}（可用 ${config.supportedSites}/${config.sites.length}）',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AppPalette.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.arrow_drop_down_rounded,
+              size: 20,
+              color: AppPalette.textSecondary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -444,26 +625,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
                       padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
                       child: Row(
                         children: [
-                          Expanded(
-                            child: DropdownButton<String>(
-                              isExpanded: true,
-                              value: config.id,
-                              items: state.tvboxConfigs
-                                  .map((c) => DropdownMenuItem(
-                                        value: c.id,
-                                        child: Text(
-                                          '${c.name}（可用 ${c.supportedSites}/${c.sites.length}）',
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ))
-                                  .toList(),
-                              onChanged: (id) {
-                                if (id == null) return;
-                                state.setActiveTvboxConfig(id);
-                                _initSite();
-                              },
-                            ),
-                          ),
+                          Expanded(child: _siteTitle(config)),
                           if (_site?.isJsSpider ?? false)
                             IconButton(
                               tooltip: '更新 JS 规则（清缓存重拉）',
@@ -547,31 +709,6 @@ class _TvboxScreenState extends State<TvboxScreen> {
                           const SizedBox(width: 8),
                           FilledButton(onPressed: _search, child: const Text('搜索')),
                         ],
-                      ),
-                    ),
-                    SizedBox(
-                      height: 46,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        children: config.sites
-                            .map((site) => Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: ChoiceChip(
-                                    label: Text(site.isJsSpider
-                                        ? '${site.name}（JS）'
-                                        : site.supported
-                                            ? site.name
-                                            : '${site.name}（iOS 不支持）'),
-                                    selected: _site?.key == site.key,
-                                    onSelected: site.supported
-                                        ? (_) => _selectSite(site)
-                                        : (_) => _toast(
-                                              '「${site.name}」${site.supportLabel}，已跳过',
-                                            ),
-                                  ),
-                                ))
-                            .toList(),
                       ),
                     ),
                     if (_categories.isNotEmpty)
