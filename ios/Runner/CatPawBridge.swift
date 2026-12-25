@@ -177,9 +177,8 @@ private final class CatPawNodeContext {
 /// C entry point for the Node thread. Blocks in node_start for the whole
 /// lifetime of the embedded Node.js runtime.
 func catPawNodeThreadMain(
-  _ arg: UnsafeMutableRawPointer?
+  _ arg: UnsafeMutableRawPointer
 ) -> UnsafeMutableRawPointer? {
-  guard let arg = arg else { return nil }
   let context = Unmanaged<CatPawNodeContext>.fromOpaque(arg).takeRetainedValue()
 
   setenv("HOME", context.workDir, 1)
