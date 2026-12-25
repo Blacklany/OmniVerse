@@ -176,6 +176,52 @@ class _MoviesScreenState extends State<MoviesScreen> {
     );
   }
 
+  void _showEcosystemPicker(String ecosystem) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppPalette.sheetBg,
+      builder: (sheetCtx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 18, 20, 6),
+              child: Text(
+                '切换源生态',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+            ),
+            for (final (value, label, desc) in const [
+              ('stremio', 'Stremio', '插件片库与聚合搜索'),
+              ('tvbox', 'TVBox', '配置站点的分类与列表'),
+              ('webox', 'WeBox', '已导入明文源的分类与列表'),
+            ])
+              ListTile(
+                leading: Icon(
+                  ecosystem == value
+                      ? Icons.check_circle_rounded
+                      : Icons.circle_outlined,
+                  color: ecosystem == value
+                      ? AppPalette.netflixRed
+                      : AppPalette.textSecondary,
+                ),
+                title: Text(label),
+                subtitle: Text(desc),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  if (ecosystem != value) {
+                    widget.state.setMovieEcosystem(value);
+                  }
+                },
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _openPlugins() {
     showModalBottomSheet<void>(
       context: context,
@@ -228,58 +274,41 @@ class _MoviesScreenState extends State<MoviesScreen> {
             const SizedBox(width: 8),
             // Ecosystem switch lives in the title (v1.1.3+20): tap to
             // pick Stremio / TVBox / WeBox, no resident segmented bar.
-            PopupMenuButton<String>(
-              tooltip: '切换源生态',
-              initialValue: ecosystem,
-              onSelected: widget.state.setMovieEcosystem,
-              itemBuilder: (_) => [
-                for (final (value, label) in const [
-                  ('stremio', 'Stremio'),
-                  ('tvbox', 'TVBox'),
-                  ('webox', 'WeBox'),
-                ])
-                  PopupMenuItem<String>(
-                    value: value,
-                    child: Row(
-                      children: [
-                        Icon(
-                          ecosystem == value
-                              ? Icons.check_rounded
-                              : Icons.circle_outlined,
-                          size: 18,
-                          color: ecosystem == value
-                              ? AppPalette.netflixRed
-                              : AppPalette.textSecondary,
+            Flexible(
+              child: InkWell(
+                onTap: () => _showEcosystemPicker(ecosystem),
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('星幕影视', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          switch (ecosystem) {
+                            'tvbox' => 'TVBox',
+                            'webox' => 'WeBox',
+                            _ => 'Stremio',
+                          },
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppPalette.textSecondary,
+                          ),
                         ),
-                        const SizedBox(width: 10),
-                        Text(label),
-                      ],
-                    ),
+                      ),
+                      Icon(
+                        Icons.arrow_drop_down_rounded,
+                        size: 20,
+                        color: AppPalette.textSecondary,
+                      ),
+                    ],
                   ),
-              ],
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('星幕影视', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                  const SizedBox(width: 6),
-                  Text(
-                    switch (ecosystem) {
-                      'tvbox' => 'TVBox',
-                      'webox' => 'WeBox',
-                      _ => 'Stremio',
-                    },
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppPalette.textSecondary,
-                    ),
-                  ),
-                  Icon(
-                    Icons.arrow_drop_down_rounded,
-                    size: 20,
-                    color: AppPalette.textSecondary,
-                  ),
-                ],
+                ),
               ),
             ),
             const SizedBox(width: 8),
