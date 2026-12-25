@@ -91,12 +91,16 @@ void main() {
     expect(find.text('Stremio'), findsOneWidget); // current ecosystem label
 
     await tester.tap(find.text('星幕影视'));
-    await tester.pump(const Duration(milliseconds: 400));
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(find.text('TVBox'), findsOneWidget);
     expect(find.text('WeBox'), findsOneWidget);
 
     await tester.tap(find.text('WeBox'));
-    await tester.pump(const Duration(milliseconds: 400));
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(state.movieEcosystem, 'webox');
     expect(find.textContaining('还没有 WeBox 源'), findsOneWidget);
     state.dispose();
