@@ -1,0 +1,18 @@
+name: Release asset v1.2.0 (temporary)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified IPA and check hash
+        run: |
+          curl -fL -o OmniVerse-unsigned-v1.2.0.ipa "https://muse.ai/files/1436813262840136/1177538748722940/vy1zwgly064j5g2v5o83msed/OmniVerse-unsigned-v1.2.0.ipa"
+          echo "978849225b05671e4dc124ea80119b86d9c294eefc20b8f6020c3c1e71fb8d64  OmniVerse-unsigned-v1.2.0.ipa" | sha256sum -c -
+          ls -lh OmniVerse-unsigned-v1.2.0.ipa
+      - name: Upload to v1.2.0 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload v1.2.0 OmniVerse-unsigned-v1.2.0.ipa --repo Blacklany/OmniVerse --clobber
