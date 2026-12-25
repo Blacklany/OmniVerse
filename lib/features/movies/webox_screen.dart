@@ -382,7 +382,6 @@ class _WeboxScreenState extends State<WeboxScreen> {
   Future<void> _openItem(WeboxItem item) async {
     final source = _source;
     if (source == null) return;
-    _toast('正在加载详情…');
     WeboxDetail detail;
     try {
       detail = await state.weboxService.detail(source, item.id);
@@ -480,7 +479,6 @@ class _WeboxScreenState extends State<WeboxScreen> {
     WeboxGroup group,
     WeboxEpisode episode,
   ) async {
-    _toast('正在解析播放地址…');
     List<WeboxPlaySource> sources;
     try {
       sources = await state.weboxService.play(

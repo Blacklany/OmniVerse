@@ -306,7 +306,6 @@ class _TvboxScreenState extends State<TvboxScreen> {
         .where((s) => s.key == vod.siteKey && s.isJsSpider)
         .firstOrNull;
     if (jsSite != null) {
-      _toast('正在用 JS 规则解析播放地址…');
       try {
         final resolved = await state.tvboxService.jsSpider.play(
           jsSite,
@@ -355,7 +354,6 @@ class _TvboxScreenState extends State<TvboxScreen> {
         _toast('该线路是播放页地址（parse=1 需嗅探），需要 type 1 JSON 解析；当前配置无可用解析（iOS 无 WebView 嗅探）');
         return;
       }
-      _toast('正在解析播放地址…');
       String? resolved;
       for (final parse in parses) {
         try {
