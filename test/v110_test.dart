@@ -85,7 +85,7 @@ void main() {
       final json = state.exportBackupJson();
       expect(json.contains('\n'), isFalse);
       final map = jsonDecode(json) as Map<String, dynamic>;
-      expect(map['version'], '1.1.3');
+      expect(map['version'], '1.1.4');
       expect(json.contains('正文正文正文'), isFalse);
       expect(json.contains('节目'), isFalse);
       final full = state.exportBackupJson(

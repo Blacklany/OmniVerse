@@ -683,7 +683,7 @@ BackupData _parseBackupRaw(String raw) {
 }
 
 class AppState extends ChangeNotifier {
-  static const String appVersion = '1.1.3';
+  static const String appVersion = '1.1.4';
   static const int appBuildNumber = 18;
 
   AppState({

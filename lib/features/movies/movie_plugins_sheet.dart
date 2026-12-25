@@ -6,9 +6,10 @@ import '../../core/theme/app_themes.dart';
 import '../../widgets/shared_widgets.dart';
 import 'tvbox_actions.dart';
 import 'tvbox_screen.dart';
+import 'webox_screen.dart';
 
-/// Unified movie plugin center: Stremio addons, TVBox configs and subtitle
-/// libraries are all added/managed from this one sheet.
+/// Unified movie plugin center: Stremio addons, TVBox configs, WeBox
+/// sources and subtitle libraries are all added/managed from this sheet.
 class MoviePluginsSheet extends StatefulWidget {
   const MoviePluginsSheet({super.key, required this.state});
   final AppState state;
@@ -22,7 +23,7 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
   final TextEditingController _tvboxCtrl = TextEditingController();
   bool _installing = false;
   bool _importingTvbox = false;
-  int _tab = 0; // 0: Stremio addons, 1: TVBox configs, 2: Subtitle libraries
+  int _tab = 0; // 0: Stremio, 1: TVBox, 2: WeBox, 3: Subtitles
 
   @override
   void dispose() {
@@ -134,22 +135,16 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
             child: SegmentedButton<int>(
+              style: SegmentedButton.styleFrom(
+                textStyle: const TextStyle(fontSize: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                visualDensity: VisualDensity.compact,
+              ),
               segments: const [
-                ButtonSegment(
-                  value: 0,
-                  icon: Icon(Icons.extension_rounded, size: 17),
-                  label: Text('Stremio 插件'),
-                ),
-                ButtonSegment(
-                  value: 1,
-                  icon: Icon(Icons.live_tv_rounded, size: 17),
-                  label: Text('TVBox 配置'),
-                ),
-                ButtonSegment(
-                  value: 2,
-                  icon: Icon(Icons.subtitles_rounded, size: 17),
-                  label: Text('中文字幕库'),
-                ),
+                ButtonSegment(value: 0, label: Text('Stremio 插件')),
+                ButtonSegment(value: 1, label: Text('TVBox 配置')),
+                ButtonSegment(value: 2, label: Text('WeBox 源')),
+                ButtonSegment(value: 3, label: Text('中文字幕库')),
               ],
               selected: {_tab},
               onSelectionChanged: (s) => setState(() => _tab = s.first),
@@ -158,7 +153,8 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
           Expanded(
             child: switch (_tab) {
               1 => _buildTvboxTab(),
-              2 => _buildSubtitlesTab(),
+              2 => _buildWeboxTab(),
+              3 => _buildSubtitlesTab(),
               _ => _buildAddonsTab(),
             },
           ),
@@ -494,6 +490,56 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
                     ],
                   ),
                 ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildWeboxTab() {
+    final sources = widget.state.weboxSources;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+      children: [
+        Text(
+          '导入明文 .webox.js 源（链接 / 粘贴脚本 / 选文件），在沙箱里浏览、搜索与播放。加密的 .webox.enc（WBXJS1）密钥在 WeBox App 内，无法解密，不支持。',
+          style: TextStyle(color: AppPalette.textSecondary, fontSize: 12, height: 1.45),
+        ),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: AppPalette.netflixRed),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => WeboxScreen(state: widget.state),
+            ),
+          ),
+          icon: const Icon(Icons.extension_rounded, size: 18),
+          label: Text(sources.isEmpty ? '添加 WeBox 源' : '进入 WeBox 源浏览'),
+        ),
+        const SizedBox(height: 16),
+        if (sources.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: Text('还没有 WeBox 源，点上方按钮导入。', style: TextStyle(color: AppPalette.textSecondary)),
+          ),
+        ...sources.map(
+          (source) => Card(
+            color: AppPalette.elevated,
+            margin: const EdgeInsets.only(bottom: 10),
+            child: ListTile(
+              leading: const Icon(Icons.extension_rounded, color: AppPalette.iptvAccent),
+              title: Text(source.name, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
+              subtitle: Text(
+                source.needsCompute ? '明文 .webox.js · 含 WASM compute' : '明文 .webox.js',
+                style: TextStyle(fontSize: 12, color: AppPalette.textSecondary),
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => WeboxScreen(state: widget.state),
+                ),
               ),
             ),
           ),
