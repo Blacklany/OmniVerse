@@ -559,15 +559,12 @@ class _CatpawScreenState extends State<CatpawScreen> {
           _page = 1;
           _pageCount = 1;
           _loading = false;
-          _error = result.vods.isEmpty
-              ? '没有搜到「$q」'
-                    '${result.errors.isEmpty ? '' : '；部分站点失败：${result.errors.take(2).join('；')}'}'
-              : null;
+          // Per-site failures (e.g. net-disk sites without a
+          // cookie) are skipped silently; only "nothing found"
+          // is surfaced.
+          _error = result.vods.isEmpty ? '没有搜到「$q」' : null;
         });
         if (result.toast != null) _toastMsg(result.toast!);
-        if (result.vods.isNotEmpty && result.errors.isNotEmpty) {
-          _toastMsg('部分站点搜索失败（${result.errors.length} 个），已显示其余结果');
-        }
         return;
       }
       final site = _site;
@@ -641,6 +638,19 @@ class _CatpawScreenState extends State<CatpawScreen> {
   Future<void> _openVod(CatpawVod vod) async {
     final site = _siteFor(vod);
     if (site == null) return;
+    // Discovery/index sites （豆瓣首页 etc., `indexs: 1`) have no
+    // playable detail: tapping an item aggregate-searches its
+    // title across the other sites so the user picks a site to
+    // play from. Sites that fail (e.g. net-disk without cookie)
+    // are skipped silently by the aggregate search UI.
+    if (site.isIndex) {
+      final title = vod.name.trim();
+      if (title.isEmpty) return;
+      setState(() => _aggregateSearch = true);
+      _searchCtrl.text = title;
+      await _search();
+      return;
+    }
     var full = vod;
     try {
       full = await _withProgress(() => _service.detail(site, vod.id));
@@ -956,8 +966,8 @@ class _CatpawScreenState extends State<CatpawScreen> {
                             site.name,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          subtitle: site.searchable
-                              ? const Text('可聚合搜索')
+                          subtitle: site.isIndex
+                              ? const Text('发现页 · 点条目聚合搜索')
                               : null,
                           onTap: () {
                             Navigator.pop(sheetCtx);

@@ -122,6 +122,7 @@ class CatpawSite {
     required this.api,
     this.type = 3,
     this.indexs,
+    this.searchableFlag,
   });
 
   final String key;
@@ -132,11 +133,19 @@ class CatpawSite {
   final String api;
   final int type;
 
-  /// TVBox convention: `indexs: 1` marks the site as searchable and
-  /// eligible for aggregate search.
+  /// CatPaw protocol: `indexs: 1` marks a discovery/index site
+  /// (e.g. 豆瓣首页） whose items have no playable detail — tapping
+  /// an item jumps to an aggregate search by title instead.
   final int? indexs;
 
-  bool get searchable => indexs == 1;
+  /// Explicit `searchable` flag from `/config`, when present.
+  final bool? searchableFlag;
+
+  bool get isIndex => indexs == 1;
+
+  /// Eligible for aggregate search: every normal site unless the
+  /// config explicitly disables search; index sites never are.
+  bool get searchable => !isIndex && searchableFlag != false;
 }
 
 class CatpawCategory {
@@ -895,6 +904,7 @@ class CatpawService {
       // protocol; anything else in the list is not browsable here.
       if (type != 3) continue;
       final indexsRaw = j['indexs'];
+      final searchableRaw = j['searchable'];
       sites.add(
         CatpawSite(
           key: key,
@@ -902,6 +912,11 @@ class CatpawService {
           api: api,
           type: type,
           indexs: indexsRaw is bool ? (indexsRaw ? 1 : 0) : _intOf(indexsRaw),
+          searchableFlag: searchableRaw is bool
+              ? searchableRaw
+              : (_intOf(searchableRaw) == null
+                    ? null
+                    : _intOf(searchableRaw) != 0),
         ),
       );
     }
@@ -1413,7 +1428,7 @@ class CatpawService {
     );
     if (vods.isEmpty) {
       final toast = extractToast(map);
-      throw CatpawException(toast ?? '该条目没有返回详情（可能需要在配置中心填网盘 Cookie）');
+      throw CatpawException(toast ?? '该条目没有返回详情');
     }
     return vods.first.copyWith(toast: extractToast(map));
   }
@@ -1451,15 +1466,19 @@ class CatpawService {
     );
   }
 
-  /// Aggregate search across searchable sites (`indexs: 1`; all sites
-  /// when none is marked), a few at a time so the local Node is not
-  /// stampeded. Results keep site order; failures are collected.
+  /// Aggregate search across searchable sites (normal sites;
+  /// discovery/index sites such as 豆瓣 are excluded), a few at a
+  /// time so the local Node is not stampeded. Results keep site
+  /// order; per-site failures (e.g. net-disk sites without a
+  /// cookie) are collected silently for the caller to ignore.
   Future<CatpawSearchResult> searchAll(
     List<CatpawSite> sites,
     String keyword,
   ) async {
     var candidates = sites.where((s) => s.searchable).toList();
-    if (candidates.isEmpty) candidates = List.of(sites);
+    if (candidates.isEmpty) {
+      candidates = sites.where((s) => !s.isIndex).toList();
+    }
     final vods = <CatpawVod>[];
     final errors = <String>[];
     String? toast;

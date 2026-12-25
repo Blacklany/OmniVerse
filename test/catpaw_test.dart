@@ -95,7 +95,7 @@ void main() {
           'sites': [
             {
               'key': 'pan',
-              'name': '网盘搜索',
+              'name': '豆瓣|首页',
               'type': 3,
               'api': '/spider/pan/3',
               'indexs': 1,
@@ -108,8 +108,12 @@ void main() {
         },
       });
       expect(sites.map((s) => s.key), ['pan', 'vod']);
-      expect(sites.first.searchable, isTrue);
-      expect(sites.last.searchable, isFalse);
+      // indexs: 1 = discovery site: tap jumps to aggregate
+      // search; it is not itself an aggregate candidate.
+      expect(sites.first.isIndex, isTrue);
+      expect(sites.first.searchable, isFalse);
+      expect(sites.last.isIndex, isFalse);
+      expect(sites.last.searchable, isTrue);
       expect(sites.first.api, '/spider/pan/3');
     });
 
