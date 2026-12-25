@@ -354,20 +354,22 @@ class CatpawSession {
 
   String get baseUrl => 'http://127.0.0.1:$port';
 
-  /// Candidate paths for the configuration centre page, most
-  /// likely first: current bundles mount the website plugin under
-  /// `/website/` (its APIs live at `/website/<service>/...`), older
-  /// bundles served the page at the root.
-  static const configCenterPaths = ['/website/', '/website', '/'];
+  /// Candidate paths for the configuration centre page. Bundles
+  /// differ: some serve the page at the root `/` (browser-verified
+  /// on device), current ones mount the website plugin under
+  /// `/website/` (root 404s; its APIs live at
+  /// `/website/<service>/...`). The shell probes in this order and
+  /// opens the first path that answers with HTML.
+  static const configCenterPaths = ['/', '/website/', '/website'];
 
   /// Probed configuration centre URL, cached once resolved.
   String? resolvedConfigCenterUrl;
 
   /// Configuration centre web page (net-disk cookies live here).
-  /// Defaults to the current-bundle path until
+  /// Defaults to the current-bundle `/website/` path until
   /// [CatpawService.resolveConfigCenterUrl] probes the service.
   String get configCenterUrl =>
-      resolvedConfigCenterUrl ?? '$baseUrl${configCenterPaths.first}';
+      resolvedConfigCenterUrl ?? '$baseUrl/website/';
 }
 
 class CatpawService {
@@ -428,23 +430,30 @@ class CatpawService {
   Future<String> resolveConfigCenterUrl(CatpawSession session) async {
     final cached = session.resolvedConfigCenterUrl;
     if (cached != null) return cached;
-    for (final path in CatpawSession.configCenterPaths) {
-      final url = '${session.baseUrl}$path';
-      try {
-        final resp = await _client
-            .get(Uri.parse(url))
-            .timeout(const Duration(seconds: 5));
-        final type = resp.headers['content-type'] ?? '';
-        final body = resp.body.trimLeft().toLowerCase();
-        if (resp.statusCode == 200 &&
-            (type.contains('text/html') ||
-                body.startsWith('<!doctype html') ||
-                body.startsWith('<html'))) {
-          session.resolvedConfigCenterUrl = url;
-          return url;
+    // Two rounds: the website routes may lag `/config` by a beat
+    // right after the bundle starts.
+    for (var round = 0; round < 2; round++) {
+      if (round > 0) {
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+      for (final path in CatpawSession.configCenterPaths) {
+        final url = '${session.baseUrl}$path';
+        try {
+          final resp = await _client
+              .get(Uri.parse(url))
+              .timeout(const Duration(seconds: 5));
+          final type = resp.headers['content-type'] ?? '';
+          final body = resp.body.trimLeft().toLowerCase();
+          if (resp.statusCode == 200 &&
+              (type.contains('text/html') ||
+                  body.startsWith('<!doctype html') ||
+                  body.startsWith('<html'))) {
+            session.resolvedConfigCenterUrl = url;
+            return url;
+          }
+        } catch (_) {
+          // Try the next candidate path.
         }
-      } catch (_) {
-        // Try the next candidate path.
       }
     }
     return session.configCenterUrl;
