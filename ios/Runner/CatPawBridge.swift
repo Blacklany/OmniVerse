@@ -194,11 +194,16 @@ private final class CatPawNodeContext {
 ///   with no reader; the first console.log then raises SIGPIPE and the
 ///   whole app dies. SIGPIPE is also ignored process-wide.
 /// - Node runs a generated bootstrap instead of index.js directly. The
-///   bootstrap neuters process.exit/process.abort (a source bundle
-///   calling exit on a listen/config error would otherwise terminate
-///   the whole app), logs uncaughtException/unhandledRejection to the
-///   log file, and keeps the loop alive after a startup throw so the
-///   Dart side can time out and show the log tail instead of crashing.
+///   bootstrap implements the CatPawOpen shell contract: it injects
+///   the catServerFactory / catDartServerPort globals (the factory
+///   pins listen() to the first free port in 9988..9998 that Dart
+///   probes), loads the sibling index.config.js, requires the bundle
+///   and calls exports.start(config). It also neuters
+///   process.exit/process.abort (a source bundle calling exit on a
+///   listen/config error would otherwise terminate the whole app),
+///   logs uncaughtException/unhandledRejection to the log file, and
+///   keeps the loop alive after a startup throw so the Dart side can
+///   time out and show the log tail instead of crashing.
 func catPawNodeThreadMain(
   _ arg: UnsafeMutableRawPointer
 ) -> UnsafeMutableRawPointer? {
@@ -251,6 +256,8 @@ private let catPawBootstrapSource = """
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const http = require('http');
+const net = require('net');
 function log() {
   try {
     const line = '[bootstrap ' + new Date().toISOString() + '] ' +
@@ -258,11 +265,17 @@ function log() {
     fs.appendFileSync(path.join(process.cwd(), 'catpaw-node.log'), line);
   } catch (_) {}
 }
+let keepAliveTimer = null;
+function keepAlive() {
+  if (!keepAliveTimer) keepAliveTimer = setInterval(() => {}, 1 << 30);
+}
 process.on('uncaughtException', (e) => {
   log('uncaughtException:', (e && e.stack) || e);
+  keepAlive();
 });
 process.on('unhandledRejection', (e) => {
   log('unhandledRejection:', (e && e.stack) || e);
+  keepAlive();
 });
 for (const s of [process.stdout, process.stderr]) {
   try { s.on('error', () => {}); } catch (_) {}
@@ -271,17 +284,167 @@ process.exit = (code) => {
   log('process.exit(' + code + ') blocked; stack:', new Error().stack);
   // Keep the loop alive so the shell can report the log tail instead
   // of the whole app terminating.
-  setInterval(() => {}, 1 << 30);
+  keepAlive();
 };
-process.abort = () => { log('process.abort() blocked'); };
-log('starting', process.env.OMNIVERSE_CATPAW_SCRIPT || '');
-try {
-  require(process.env.OMNIVERSE_CATPAW_SCRIPT);
-  log('source bundle loaded');
-} catch (e) {
-  log('source bundle failed to load:', (e && e.stack) || e);
-  setInterval(() => {}, 1 << 30);
+process.abort = () => { log('process.abort() blocked'); keepAlive(); };
+
+// CatPawOpen shell contract (official CatPawApp/CatPawOpen example):
+// the host injects catServerFactory + catDartServerPort globals, then
+// requires the bundle and calls exports.start(config), where config
+// is the default export of the sibling index.config.js. The bundle's
+// Fastify instance is created with serverFactory: catServerFactory
+// and listens on DEV_HTTP_PORT || 0, so the factory is also where the
+// shell pins the service to a discoverable loopback port. Dart probes
+// 127.0.0.1:9988..9998, so listen() is redirected to the first free
+// port in that range (an explicit in-range request keeps its order).
+const FIRST_PORT = 9988;
+const LAST_PORT = 9998;
+function candidatePorts(requested) {
+  const range = [];
+  for (let p = FIRST_PORT; p <= LAST_PORT; p++) range.push(p);
+  if (requested >= FIRST_PORT && requested <= LAST_PORT) {
+    return range.slice(requested - FIRST_PORT)
+      .concat(range.slice(0, requested - FIRST_PORT));
+  }
+  if (requested > 0) return [requested].concat(range);
+  return range;
 }
+function probePort(port) {
+  return new Promise((resolve) => {
+    const probe = net.createServer();
+    probe.once('error', () => resolve(false));
+    probe.listen(port, '127.0.0.1', () => {
+      probe.close(() => resolve(true));
+    });
+  });
+}
+globalThis.catServerFactory = (handler) => {
+  const server = http.createServer(handler);
+  const originalListen = server.listen.bind(server);
+  server.on('error', (e) => {
+    log('cat server error:', (e && e.stack) || e);
+  });
+  server.once('listening', () => {
+    const addr = server.address();
+    log('cat server listening', addr ? addr.address + ':' + addr.port : '');
+  });
+  server.listen = function () {
+    const args = Array.from(arguments);
+    let callback = null;
+    if (typeof args[args.length - 1] === 'function') callback = args.pop();
+    let requested = 0;
+    let backlog = undefined;
+    if (args[0] && typeof args[0] === 'object') {
+      requested = Number(args[0].port) || 0;
+      backlog = args[0].backlog;
+    } else {
+      for (const a of args) {
+        if (typeof a === 'number' && requested === 0) requested = a;
+        else if (typeof a === 'number') backlog = a;
+      }
+    }
+    const candidates = candidatePorts(requested);
+    (async () => {
+      let chosen = candidates[0];
+      for (const port of candidates) {
+        if (await probePort(port)) { chosen = port; break; }
+      }
+      log('cat server listen requested=' + requested + ' chosen=' + chosen);
+      if (backlog === undefined) {
+        originalListen(chosen, '127.0.0.1', callback || undefined);
+      } else {
+        originalListen(chosen, '127.0.0.1', backlog, callback || undefined);
+      }
+    })().catch((e) => {
+      log('cat server listen failed:', (e && e.stack) || e);
+      keepAlive();
+    });
+    return server;
+  };
+  return server;
+};
+// No Dart message server in this shell yet: returning 0 makes the
+// bundle's messageToDart a no-op (same as the official dev entry).
+globalThis.catDartServerPort = () => 0;
+if (typeof globalThis.messageToDart !== 'function') {
+  globalThis.messageToDart = async (data) => {
+    log('messageToDart (no host handler):',
+      data && data.action ? data.action : '');
+    return null;
+  };
+}
+if (!process.env.DEV_HTTP_PORT) process.env.DEV_HTTP_PORT = String(FIRST_PORT);
+process.env.CATVOD_DISABLE_AUTOSTART = '1';
+
+function unwrapDefault(mod) {
+  let cur = mod;
+  while (cur && typeof cur === 'object' && 'default' in cur &&
+         (Object.keys(cur).length <= 2 || cur.__esModule)) {
+    cur = cur.default;
+  }
+  return cur;
+}
+async function loadConfig(scriptPath) {
+  const dir = path.dirname(scriptPath);
+  const names = ['index.config.js',
+    path.basename(scriptPath).replace(/\\.js$/i, '.config.js')];
+  for (const name of names) {
+    const file = path.join(dir, name);
+    if (!fs.existsSync(file)) continue;
+    try {
+      let config = unwrapDefault(require(file));
+      if (typeof config === 'function') config = await config();
+      config = unwrapDefault(config);
+      log('config loaded', file,
+        'keys=' + (config && typeof config === 'object'
+          ? Object.keys(config).join(',') : typeof config));
+      return config && typeof config === 'object' ? config : {};
+    } catch (e) {
+      log('config failed to load, using {}:', file, (e && e.stack) || e);
+      return {};
+    }
+  }
+  log('no index.config.js beside source, using {}');
+  return {};
+}
+function findStart(bundle) {
+  if (!bundle) return null;
+  if (typeof bundle.start === 'function') return bundle.start;
+  if (bundle.default && typeof bundle.default.start === 'function') {
+    return bundle.default.start;
+  }
+  if (typeof bundle === 'function') return bundle;
+  if (typeof bundle.default === 'function') return bundle.default;
+  return null;
+}
+(async () => {
+  const scriptPath = process.env.OMNIVERSE_CATPAW_SCRIPT || '';
+  log('starting', scriptPath);
+  try {
+    const config = await loadConfig(scriptPath);
+    const bundle = require(scriptPath);
+    log('source bundle loaded',
+      'exports=' + (bundle && typeof bundle === 'object'
+        ? Object.keys(bundle).join(',') : typeof bundle));
+    const start = findStart(bundle);
+    if (!start) {
+      log('source bundle has no start export; keeping loop alive');
+      keepAlive();
+      return;
+    }
+    log('calling exports.start(config)');
+    const result = await start(config);
+    log('exports.start resolved',
+      result && typeof result === 'object'
+        ? 'object keys=' + Object.keys(result).join(',')
+        : String(result));
+  } catch (e) {
+    log('source start failed:', (e && e.stack) || e);
+  }
+  // The embedded runtime is one-shot; never let Node exit on its own
+  // (a listening server also holds the loop, this covers the rest).
+  keepAlive();
+})();
 """
 
 // MARK: - Native WKWebView platform view (CatPaw config center)

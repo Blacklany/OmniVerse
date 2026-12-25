@@ -27,9 +27,9 @@ TvboxSite site({
 
 void main() {
   group('v1.1.2 version', () {
-    test('app version is 1.2.0+24', () {
+    test('app version is 1.2.0+25', () {
       expect(AppState.appVersion, '1.2.0');
-      expect(AppState.appBuildNumber, 24);
+      expect(AppState.appBuildNumber, 25);
     });
   });
 
