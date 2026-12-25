@@ -6,7 +6,7 @@
 - Bundle ID：`com.omniverse.omniverse`
 - 最低系统：iOS 15.0（iPhone / iPad 通用）
 - 交付形式：未签名 IPA，需要用自己的证书签名后安装（LCSign、AltStore、SideStore 等均可）
-- 当前版本：v1.1.1（见 [Releases](https://github.com/Blacklany/OmniVerse/releases)）
+- 当前版本：v1.1.3（见 [Releases](https://github.com/Blacklany/OmniVerse/releases)）
 
 > 书架、书源、IPTV、歌单初始为空，按各页引导添加自己的内容即可。
 
