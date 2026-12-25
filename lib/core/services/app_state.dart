@@ -684,7 +684,7 @@ BackupData _parseBackupRaw(String raw) {
 
 class AppState extends ChangeNotifier {
   static const String appVersion = '1.1.3';
-  static const int appBuildNumber = 18;
+  static const int appBuildNumber = 19;
 
   AppState({
     BuiltinMusicService? musicService,
@@ -726,6 +726,17 @@ class AppState extends ChangeNotifier {
     if (![500, 1024, 2048].contains(mb)) return;
     p2pCacheLimitMb = mb;
     _persist(only: {'p2p_cache_limit_mb'});
+    notifyListeners();
+  }
+
+  /// Movie home ecosystem: 'stremio' | 'tvbox' | 'webox', persisted.
+  String movieEcosystem = 'stremio';
+
+  void setMovieEcosystem(String v) {
+    if (!['stremio', 'tvbox', 'webox'].contains(v)) return;
+    if (movieEcosystem == v) return;
+    movieEcosystem = v;
+    _persist(only: {'movie_ecosystem'});
     notifyListeners();
   }
 
@@ -1135,6 +1146,10 @@ class AppState extends ChangeNotifier {
       readerLineHeight = prefs.getDouble('reader_line_height') ?? 1.75;
       tocDescending = prefs.getBool('reader_toc_descending') ?? false;
       iptvGridView = prefs.getBool('iptv_grid_view') ?? false;
+      final eco = prefs.getString('movie_ecosystem');
+      if (eco != null && ['stremio', 'tvbox', 'webox'].contains(eco)) {
+        movieEcosystem = eco;
+      }
       lyricFontScale =
           (prefs.getDouble('lyric_font_scale') ?? 1.0).clamp(0.8, 1.5);
       final lastBackupMs = prefs.getInt('last_backup_at_ms');
@@ -1288,6 +1303,7 @@ class AppState extends ChangeNotifier {
       if (want('reader_toc_descending'))
         'reader_toc_descending': tocDescending,
       if (want('iptv_grid_view')) 'iptv_grid_view': iptvGridView,
+      if (want('movie_ecosystem')) 'movie_ecosystem': movieEcosystem,
       if (want('lyric_font_scale')) 'lyric_font_scale': lyricFontScale,
       if (want('last_backup_at_ms'))
         'last_backup_at_ms': lastBackupAt?.millisecondsSinceEpoch,

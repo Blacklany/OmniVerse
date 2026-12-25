@@ -10,8 +10,9 @@ import 'tvbox_actions.dart';
 import 'video_player_screen.dart';
 
 class TvboxScreen extends StatefulWidget {
-  const TvboxScreen({super.key, required this.state});
+  const TvboxScreen({super.key, required this.state, this.embedded = false});
   final AppState state;
+  final bool embedded;
 
   @override
   State<TvboxScreen> createState() => _TvboxScreenState();
@@ -411,18 +412,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
       listenable: state,
       builder: (context, _) {
         final config = _config;
-        return Scaffold(
-          appBar: AppBar(
-            title: const Text('TVBox'),
-            actions: [
-              IconButton(
-                tooltip: '添加 TVBox 配置',
-                onPressed: _addConfigDialog,
-                icon: const Icon(Icons.add_rounded),
-              ),
-            ],
-          ),
-          body: config == null
+        final Widget body = config == null
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(28),
@@ -698,7 +688,20 @@ class _TvboxScreenState extends State<TvboxScreen> {
                                     ),
                     ),
                   ],
-                ),
+                );
+        if (widget.embedded) return body;
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('TVBox'),
+            actions: [
+              IconButton(
+                tooltip: '添加 TVBox 配置',
+                onPressed: _addConfigDialog,
+                icon: const Icon(Icons.add_rounded),
+              ),
+            ],
+          ),
+          body: body,
         );
       },
     );

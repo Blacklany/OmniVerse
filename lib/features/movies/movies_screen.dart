@@ -12,6 +12,7 @@ import '../../widgets/shared_widgets.dart';
 import 'movie_detail_sheet.dart';
 import 'movie_plugins_sheet.dart';
 import 'tvbox_screen.dart';
+import 'webox_screen.dart';
 
 class MoviesScreen extends StatefulWidget {
   const MoviesScreen({
@@ -40,6 +41,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
   String? _searchNote;
   Timer? _debounce;
   int _searchGeneration = 0;
+  final Set<String> _visitedEcosystems = {'stremio'};
 
   // Hero carousel (v1.1.1): auto-advance + manual swipe + dots.
   final PageController _heroCtrl = PageController();
@@ -198,59 +200,70 @@ class _MoviesScreenState extends State<MoviesScreen> {
         .toList();
     final enabledAddonsCount =
         widget.state.stremioAddons.where((a) => a.enabled).length +
-            widget.state.tvboxConfigs.length;
+            widget.state.tvboxConfigs.length +
+            widget.state.weboxSources.length;
 
+    final ecosystem = widget.state.movieEcosystem;
+    _visitedEcosystems.add(ecosystem);
+    final ecoIndex = switch (ecosystem) { 'tvbox' => 1, 'webox' => 2, _ => 0 };
     return Scaffold(
       backgroundColor: AppPalette.cinemaBg,
-      body: CustomScrollView(
-        slivers: [
-          SliverAppBar(
-            pinned: true,
-            backgroundColor: AppPalette.cinemaBg,
-            title: Row(
-              children: [
-                Container(
-                  width: 26,
-                  height: 26,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppPalette.netflixRed,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: const Text(
-                    'O',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 16,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                const Text(
-                  '星幕影视',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(width: 8),
-                QualityBadge(
-                  label: '$enabledAddonsCount 个插件',
-                  color: AppPalette.netflixRed,
-                ),
-              ],
+      appBar: AppBar(
+        backgroundColor: AppPalette.cinemaBg,
+        title: Row(
+          children: [
+            Container(
+              width: 26,
+              height: 26,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppPalette.netflixRed,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: const Text(
+                'O',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16),
+              ),
             ),
-            actions: [
-              IconButton(
-                tooltip: '插件中心（Stremio / TVBox）',
-                onPressed: _openPlugins,
-                icon: const Icon(Icons.extension_rounded),
-              ),
-              IconButton(
-                tooltip: '全局搜索',
-                onPressed: widget.onOpenSearch,
-                icon: const Icon(Icons.search_rounded),
-              ),
-            ],
+            const SizedBox(width: 8),
+            const Text('星幕影视', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const SizedBox(width: 8),
+            QualityBadge(label: '$enabledAddonsCount 个插件', color: AppPalette.netflixRed),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: '插件中心（Stremio / TVBox / WeBox）',
+            onPressed: _openPlugins,
+            icon: const Icon(Icons.extension_rounded),
           ),
+          IconButton(
+            tooltip: '全局搜索',
+            onPressed: widget.onOpenSearch,
+            icon: const Icon(Icons.search_rounded),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+            child: SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'stremio', label: Text('Stremio')),
+                ButtonSegment(value: 'tvbox', label: Text('TVBox')),
+                ButtonSegment(value: 'webox', label: Text('WeBox')),
+              ],
+              selected: {ecosystem},
+              onSelectionChanged: (sel) => widget.state.setMovieEcosystem(sel.first),
+            ),
+          ),
+          Expanded(
+            child: IndexedStack(
+              index: ecoIndex,
+              children: [
+                CustomScrollView(
+                  slivers: [
           SliverToBoxAdapter(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -474,69 +487,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
                   _buildHeroCarousel(),
                 const SizedBox(height: 22),
 
-                if (widget.state.tvboxConfigs.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: InkWell(
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => TvboxScreen(state: widget.state),
-                        ),
-                      ),
-                      borderRadius: BorderRadius.circular(14),
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: AppPalette.card,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: AppPalette.iptvAccent.withValues(alpha: 0.35),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: AppPalette.iptvAccent.withValues(alpha: 0.18),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Icon(
-                                Icons.live_tv_rounded,
-                                color: AppPalette.iptvAccent,
-                                size: 20,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'TVBox 站点浏览',
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  Text(
-                                    '已导入 ${widget.state.tvboxConfigs.length} 份配置，当前：${widget.state.activeTvboxConfig?.name ?? ''}',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: AppPalette.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const Icon(Icons.chevron_right_rounded),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
                 const SizedBox(height: 24),
 
                 // Continue Watching
@@ -691,7 +641,52 @@ class _MoviesScreenState extends State<MoviesScreen> {
               height: shellBottomContentInset(context, widget.state),
             ),
           ),
+                  ],
+                ),
+                if (!_visitedEcosystems.contains('tvbox'))
+                  const SizedBox.shrink()
+                else if (widget.state.tvboxConfigs.isEmpty)
+                  _emptyEcosystem(
+                    icon: Icons.live_tv_rounded,
+                    text: '还没有 TVBox 配置。去插件中心的「TVBox 配置」页签粘贴配置 URL 或 JSON 导入，导入后这里会显示站点分类与列表。',
+                  )
+                else
+                  TvboxScreen(state: widget.state, embedded: true),
+                if (!_visitedEcosystems.contains('webox'))
+                  const SizedBox.shrink()
+                else if (widget.state.weboxSources.isEmpty)
+                  _emptyEcosystem(
+                    icon: Icons.extension_rounded,
+                    text: '还没有 WeBox 源。去插件中心的「WeBox 源」页签导入明文 .webox.js（加密 .enc 不支持），导入后这里会显示源的分类与列表。',
+                  )
+                else
+                  WeboxScreen(state: widget.state, embedded: true),
+              ],
+            ),
+          ),
         ],
+      ),
+    );
+  }
+
+  Widget _emptyEcosystem({required IconData icon, required String text}) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 52, color: AppPalette.textSecondary),
+            const SizedBox(height: 14),
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppPalette.textSecondary, height: 1.6),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(onPressed: _openPlugins, child: const Text('去插件中心导入')),
+          ],
+        ),
       ),
     );
   }

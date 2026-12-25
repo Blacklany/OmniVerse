@@ -14,8 +14,9 @@ import 'video_player_screen.dart';
 /// detail groups/episodes and play the resolved sources. Encrypted
 /// `.webox.enc` scripts are rejected with an explanation.
 class WeboxScreen extends StatefulWidget {
-  const WeboxScreen({super.key, required this.state});
+  const WeboxScreen({super.key, required this.state, this.embedded = false});
   final AppState state;
+  final bool embedded;
 
   @override
   State<WeboxScreen> createState() => _WeboxScreenState();
@@ -568,30 +569,7 @@ class _WeboxScreenState extends State<WeboxScreen> {
       builder: (context, _) {
         final sources = state.weboxSources;
         final source = _source;
-        return Scaffold(
-          appBar: AppBar(
-            title: const Text('WeBox 源'),
-            actions: [
-              if (source != null)
-                IconButton(
-                  tooltip: '源设置',
-                  onPressed: () => _settingsDialog(source),
-                  icon: const Icon(Icons.tune_rounded),
-                ),
-              if (source != null)
-                IconButton(
-                  tooltip: '刷新（绕过缓存）',
-                  onPressed: () => _selectSource(source, refresh: true),
-                  icon: const Icon(Icons.refresh_rounded),
-                ),
-              IconButton(
-                tooltip: '添加 WeBox 源',
-                onPressed: _importDialog,
-                icon: const Icon(Icons.add_rounded),
-              ),
-            ],
-          ),
-          body: sources.isEmpty
+        final Widget content = sources.isEmpty
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(28),
@@ -866,7 +844,45 @@ class _WeboxScreenState extends State<WeboxScreen> {
                             ),
                     ),
                   ],
-                ),
+                );
+        final actions = <Widget>[
+          if (source != null)
+            IconButton(
+              tooltip: '源设置',
+              onPressed: () => _settingsDialog(source),
+              icon: const Icon(Icons.tune_rounded),
+            ),
+          if (source != null)
+            IconButton(
+              tooltip: '刷新（绕过缓存）',
+              onPressed: () => _selectSource(source, refresh: true),
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+          IconButton(
+            tooltip: '添加 WeBox 源',
+            onPressed: _importDialog,
+            icon: const Icon(Icons.add_rounded),
+          ),
+        ];
+        if (widget.embedded) {
+          return Column(
+            children: [
+              Row(
+                children: [
+                  const SizedBox(width: 16),
+                  const Expanded(
+                    child: Text('WeBox 源', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                  ),
+                  ...actions,
+                ],
+              ),
+              Expanded(child: content),
+            ],
+          );
+        }
+        return Scaffold(
+          appBar: AppBar(title: const Text('WeBox 源'), actions: actions),
+          body: content,
         );
       },
     );
