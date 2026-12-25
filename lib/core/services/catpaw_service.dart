@@ -16,12 +16,13 @@ import 'package:path_provider/path_provider.dart';
 /// serves a local HTTP API on 127.0.0.1 (first free port from 9988):
 ///
 ///   GET /config                       -> {video:{sites:[...]}}
-///   GET {api}/init
-///   GET {api}/home                    -> {class:[...], filters:{...}}
-///   GET {api}/category?id&page&filter&filters=<JSON>
-///   GET {api}/detail?id
-///   GET {api}/play?flag&id
-///   GET {api}/search?wd&page
+///   POST {api}/init    {}
+///   POST {api}/home    {} -> {class:[...], filters:{...}}
+///   POST {api}/category {id,page,filter,filters:{...}}
+///   POST {api}/detail  {id}
+///   POST {api}/play    {flag,id}
+///   POST {api}/search  {wd,page}
+/// (Fastify spiders register POST only; GET returns 404.)
 ///
 /// The configuration centre (net-disk cookies etc.) is the web page
 /// at the service root `/`.
@@ -1194,11 +1195,7 @@ class CatpawService {
 
   // ---- site API -------------------------------------------------------
 
-  Uri _siteUri(
-    CatpawSite site,
-    String endpoint, [
-    Map<String, String> params = const {},
-  ]) {
+  Uri _siteUri(CatpawSite site, String endpoint) {
     final live = _requireSession();
     final api = site.api.trim();
     final Uri base;
@@ -1208,10 +1205,7 @@ class CatpawService {
       base = Uri.parse('${live.baseUrl}/${api.replaceAll(RegExp(r'^/+'), '')}');
     }
     final path = '${base.path.replaceAll(RegExp(r'/+$'), '')}$endpoint';
-    return base.replace(
-      path: path,
-      queryParameters: params.isEmpty ? null : params,
-    );
+    return base.replace(path: path);
   }
 
   Future<Map<String, dynamic>> _getJson(
@@ -1255,15 +1249,66 @@ class CatpawService {
     throw const CatpawException('猫爪站点返回了无法解析的结果');
   }
 
-  /// `GET {api}/init`, once per site per run (force after filling
+  Future<Map<String, dynamic>> _postJson(
+    Uri uri, [
+    Map<String, dynamic> body = const {},
+    Duration timeout = const Duration(seconds: 60),
+  ]) async {
+    http.Response res;
+    try {
+      res = await _client
+          .post(
+            uri,
+            headers: const {
+              'Accept': 'application/json',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode(body),
+          )
+          .timeout(timeout);
+    } on TimeoutException {
+      throw CatpawException(
+        '猫爪站点请求超时（${timeout.inSeconds} 秒），网盘搜索可能较慢，请重试',
+      );
+    } catch (e) {
+      if (e is CatpawException) rethrow;
+      throw CatpawException('猫爪站点请求失败：$e');
+    }
+    Object? decoded;
+    try {
+      decoded = jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
+    } catch (_) {
+      decoded = null;
+    }
+    if (res.statusCode != 200) {
+      var detail = '';
+      if (decoded is Map) {
+        final m = Map<String, dynamic>.from(decoded);
+        detail =
+            extractToast(m) ??
+            '${m['message'] ?? m['msg'] ?? m['error'] ?? ''}';
+      }
+      throw CatpawException(
+        '猫爪站点请求失败：HTTP ${res.statusCode}'
+        '${detail.isEmpty ? '' : '（$detail）'}',
+      );
+    }
+    if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    if (decoded is List) return {'list': decoded};
+    if (decoded == null) return {};
+    throw const CatpawException('猫爪站点返回了无法解析的结果');
+  }
+
+  /// `POST {api}/init`, once per site per run (force after filling
   /// the configuration centre). Returns a toast message when the
   /// site sends one; throws on HTTP failure.
   Future<String?> initSite(CatpawSite site, {bool force = false}) async {
     if (!force && _initAttempted.contains(site.key)) return null;
     _initAttempted.add(site.key);
-    final map = await _getJson(
+    final map = await _postJson(
       _siteUri(site, '/init'),
-      timeout: const Duration(seconds: 30),
+      const {},
+      const Duration(seconds: 30),
     );
     return extractToast(map);
   }
@@ -1279,7 +1324,7 @@ class CatpawService {
 
   Future<CatpawHome> home(CatpawSite site) async {
     await _autoInit(site);
-    final map = await _getJson(_siteUri(site, '/home'));
+    final map = await _postJson(_siteUri(site, '/home'));
     return parseHome(
       map,
       siteKey: site.key,
@@ -1297,14 +1342,12 @@ class CatpawService {
     await _autoInit(site);
     final active = Map<String, String>.from(filters)
       ..removeWhere((_, v) => v.isEmpty);
-    final map = await _getJson(
-      _siteUri(site, '/category', {
-        'id': categoryId,
-        'page': '$page',
-        'filter': active.isEmpty ? 'false' : 'true',
-        'filters': jsonEncode(active),
-      }),
-    );
+    final map = await _postJson(_siteUri(site, '/category'), {
+      'id': categoryId,
+      'page': page,
+      'filter': active.isNotEmpty,
+      'filters': active,
+    });
     return parsePage(
       map,
       siteKey: site.key,
@@ -1318,7 +1361,7 @@ class CatpawService {
   /// `push://` share links.
   Future<CatpawVod> detail(CatpawSite site, String id) async {
     await _autoInit(site);
-    final map = await _getJson(_siteUri(site, '/detail', {'id': id}));
+    final map = await _postJson(_siteUri(site, '/detail'), {'id': id});
     final vods = _parseVodList(
       map['list'],
       siteKey: site.key,
@@ -1338,9 +1381,10 @@ class CatpawService {
     required String id,
   }) async {
     await _autoInit(site);
-    final map = await _getJson(
-      _siteUri(site, '/play', {'flag': flag, 'id': id}),
-      timeout: const Duration(seconds: 90),
+    final map = await _postJson(
+      _siteUri(site, '/play'),
+      {'flag': flag, 'id': id},
+      const Duration(seconds: 90),
     );
     return parsePlay(map, baseUrl: _requireSession().baseUrl);
   }
@@ -1351,9 +1395,10 @@ class CatpawService {
     int page = 1,
   }) async {
     await _autoInit(site);
-    final map = await _getJson(
-      _siteUri(site, '/search', {'wd': keyword, 'page': '$page'}),
-    );
+    final map = await _postJson(_siteUri(site, '/search'), {
+      'wd': keyword,
+      'page': page,
+    });
     return parsePage(
       map,
       siteKey: site.key,
