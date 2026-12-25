@@ -571,10 +571,11 @@ final class JsSpiderRunner: NSObject, URLSessionTaskDelegate {
     guard let data = payloadJson.data(using: .utf8),
       let payload = (try? JSONSerialization.jsonObject(with: data))
         as? [String: Any],
-      (payload["op"] as? String) == "aesDecrypt",
+      ["aesDecrypt", "aesEncrypt"].contains(payload["op"] as? String ?? ""),
       let cipherText = payload["data"] as? String,
       let keyText = payload["key"] as? String
     else { return reply(ok: false, error: "bad crypto payload") }
+    let encrypt = (payload["op"] as? String) == "aesEncrypt"
     let options = payload["options"] as? [String: Any] ?? [:]
     let mode = ((options["mode"] as? String) ?? "GCM").uppercased()
     let inputEnc = (options["inputEncoding"] as? String) ?? "hex"
@@ -591,14 +592,24 @@ final class JsSpiderRunner: NSObject, URLSessionTaskDelegate {
       let plain: Data
       if mode == "GCM" {
         // Wire format: ciphertext || 16-byte tag, 12-byte nonce.
-        guard cipher.count > 16, iv.count == 12 else {
-          return reply(ok: false, error: "bad GCM cipher/nonce length")
+        guard iv.count == 12 else {
+          return reply(ok: false, error: "bad GCM nonce length")
         }
-        let body = cipher.prefix(cipher.count - 16)
-        let tag = cipher.suffix(16)
-        let box = try AES.GCM.SealedBox(
-          nonce: AES.GCM.Nonce(data: iv), ciphertext: body, tag: tag)
-        plain = try AES.GCM.open(box, using: SymmetricKey(data: key))
+        if encrypt {
+          let sealed = try AES.GCM.seal(
+            cipher, using: SymmetricKey(data: key),
+            nonce: AES.GCM.Nonce(data: iv))
+          plain = sealed.ciphertext + sealed.tag
+        } else {
+          guard cipher.count > 16 else {
+            return reply(ok: false, error: "bad GCM cipher length")
+          }
+          let body = cipher.prefix(cipher.count - 16)
+          let tag = cipher.suffix(16)
+          let box = try AES.GCM.SealedBox(
+            nonce: AES.GCM.Nonce(data: iv), ciphertext: body, tag: tag)
+          plain = try AES.GCM.open(box, using: SymmetricKey(data: key))
+        }
       } else if mode == "CBC" || mode == "ECB" {
         let padding = ((options["padding"] as? String) ?? "Pkcs7")
           .lowercased()
@@ -610,7 +621,7 @@ final class JsSpiderRunner: NSObject, URLSessionTaskDelegate {
           key.withUnsafeBytes { keyBuf in
             iv.withUnsafeBytes { ivBuf in
               CCCrypt(
-                CCOperation(kCCDecrypt), CCAlgorithm(kCCAlgorithmAES),
+                CCOperation(encrypt ? kCCEncrypt : kCCDecrypt), CCAlgorithm(kCCAlgorithmAES),
                 CCOptions(
                   (padding == "nopadding" ? 0 : kCCOptionPKCS7Padding)
                     | (mode == "ECB" ? kCCOptionECBMode : 0)),

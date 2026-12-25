@@ -455,7 +455,7 @@ class _WeboxScreenState extends State<WeboxScreen> {
                                 label: Text(ep.name),
                                 onPressed: () {
                                   Navigator.pop(ctx);
-                                  _play(source, item, group, ep);
+                                  _play(source, item, detail, group, ep);
                                 },
                               ),
                             )
@@ -476,6 +476,7 @@ class _WeboxScreenState extends State<WeboxScreen> {
   Future<void> _play(
     WeboxSource source,
     WeboxItem item,
+    WeboxDetail detail,
     WeboxGroup group,
     WeboxEpisode episode,
   ) async {
@@ -484,7 +485,7 @@ class _WeboxScreenState extends State<WeboxScreen> {
     try {
       sources = await state.weboxService.play(
         source,
-        contentId: item.id,
+        contentId: detail.id.isNotEmpty ? detail.id : item.id,
         groupId: group.id,
         episodeId: episode.id,
       );

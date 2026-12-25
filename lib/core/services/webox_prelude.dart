@@ -244,7 +244,18 @@ const String weboxPrelude = r'''
     return !!n && (n.attrs.class || '').split(/\s+/).indexOf(cls) >= 0;
   };
   Coll.prototype.text = function () {
-    return this.nodes.map(function (n) { return H.textOf(n); }).join('');
+    return this.nodes.map(function (n) {
+      // Cheerio/jQuery .text() on a <script>/<style> returns its raw
+      // content; MacCMS play pages keep player_aaaa in a script tag and
+      // sources read it via $('script').text(). The shared textOf()
+      // blanks script/style (right for body text), so special-case here.
+      if (n.tag === 'script' || n.tag === 'style') {
+        return (n.children || []).map(function (c) {
+          return c.text !== undefined ? c.text : H.textOf(c);
+        }).join('');
+      }
+      return H.textOf(n);
+    }).join('');
   };
   Coll.prototype.html = function () {
     var n = this.nodes[0];
@@ -310,12 +321,36 @@ const String weboxPrelude = r'''
           }
           if (G.__omniWeboxAborted) fail('CANCELLED', '已取消');
           var body = '';
+          var formObj = options.form || options.data ||
+            (options.body && typeof options.body === 'object' ? options.body : null);
           if (options.json !== undefined) body = JSON.stringify(options.json);
           else if (typeof options.body === 'string') body = options.body;
+          else if (formObj && typeof formObj === 'object') {
+            body = Object.keys(formObj).map(function (k) {
+              return encodeURIComponent(k) + '=' +
+                encodeURIComponent(String(formObj[k]));
+            }).join('&');
+          }
+          var reqHeaders = {};
+          for (var hk2 in (options.headers || {})) reqHeaders[hk2] = options.headers[hk2];
+          var hasUa = Object.keys(reqHeaders).some(function (k) {
+            return k.toLowerCase() === 'user-agent';
+          });
+          if (!hasUa) {
+            reqHeaders['User-Agent'] =
+              'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) ' +
+              'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 ' +
+              'Mobile/15E148 Safari/604.1';
+          }
+          if (formObj && !Object.keys(reqHeaders).some(function (k) {
+            return k.toLowerCase() === 'content-type';
+          })) {
+            reqHeaders['Content-Type'] = 'application/x-www-form-urlencoded';
+          }
           var payload = {
             url: full,
             method: method,
-            headers: options.headers || {},
+            headers: reqHeaders,
             body: body,
             data: null,
             timeout: Number(options.timeoutMs) || 0,
@@ -332,10 +367,14 @@ const String weboxPrelude = r'''
           for (var hk in (res.headers || {})) {
             headers[hk.toLowerCase()] = String(res.headers[hk]);
           }
+          var data = res.content || '';
+          if (options.responseType === 'json' && typeof data === 'string') {
+            try { data = JSON.parse(data); } catch (_) {}
+          }
           resolve({
             status: res.status,
             headers: headers,
-            data: res.content || '',
+            data: data,
             url: res.url || full
           });
         } catch (e) { reject(e); }
@@ -361,6 +400,18 @@ const String weboxPrelude = r'''
           if (!res.ok) fail('INVALID_RESPONSE', 'AES 解密失败：' + (res.error || ''));
           return res.result;
         },
+        aesEncrypt: function (data, key, iv, options) {
+          if (typeof G.__hostCrypto !== 'function') {
+            fail('UNSUPPORTED', '宿主未提供 AES 加密桥');
+          }
+          var raw = G.__hostCrypto(JSON.stringify({
+            op: 'aesEncrypt', data: String(data), key: String(key),
+            iv: String(iv || ''), options: options || {}
+          }));
+          var res = JSON.parse(raw);
+          if (!res.ok) fail('INVALID_RESPONSE', 'AES 加密失败：' + (res.error || ''));
+          return res.result;
+        },
         base64Decode: function (s) { return G.base64Decode(String(s)); },
         base64Encode: function (s) { return G.base64Encode(String(s)); },
         md5: function (s) { return G.md5(String(s)); }
@@ -378,11 +429,52 @@ const String weboxPrelude = r'''
             throw new Error('invalid base url: ' + base);
           }
           return G.joinUrl(String(base), String(rel == null ? '' : rel));
+        },
+        parse: function (u) {
+          var parsed = new G.URL(String(u));
+          var query = {};
+          parsed.searchParams.forEach(function (v, k) { query[k] = v; });
+          return {
+            href: parsed.href, origin: parsed.origin,
+            protocol: parsed.protocol, host: parsed.host,
+            hostname: parsed.hostname, pathname: parsed.pathname,
+            search: parsed.search, hash: parsed.hash, query: query
+          };
         }
       },
       cache: {
         generation: generation || 1,
         seconds: function (n) { return Number(n) || 0; }
+      },
+      capabilities: { episodeMetadata: true },
+      store: {
+        get: function (key) {
+          return Promise.resolve(
+            typeof G.__hostLocalGet === 'function'
+              ? G.__hostLocalGet('webox_store_' + String(key))
+              : null);
+        },
+        set: function (key, value) {
+          if (typeof G.__hostLocalSet === 'function') {
+            G.__hostLocalSet('webox_store_' + String(key), String(value));
+          }
+          return Promise.resolve();
+        },
+        delete: function (key) {
+          if (typeof G.__hostLocalDelete === 'function') {
+            G.__hostLocalDelete('webox_store_' + String(key));
+          }
+          return Promise.resolve();
+        }
+      },
+      time: {
+        now: function () { return Date.now(); },
+        sleep: function (ms) {
+          if (typeof G.__hostSleep === 'function') {
+            G.__hostSleep(Math.min(Number(ms) || 0, 3000));
+          }
+          return Promise.resolve();
+        }
       },
       signal: {
         get aborted() { return !!G.__omniWeboxAborted; },
