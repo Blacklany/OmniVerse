@@ -34,9 +34,9 @@ void main() {
   SharedPreferences.setMockInitialValues({});
 
   group('v1.1.2 version', () {
-    test('app version is 1.1.3+21', () {
-      expect(AppState.appVersion, '1.1.3');
-      expect(AppState.appBuildNumber, 21);
+    test('app version is 1.2.0+22', () {
+      expect(AppState.appVersion, '1.2.0');
+      expect(AppState.appBuildNumber, 22);
     });
   });
 
@@ -204,7 +204,7 @@ https://cdn.example/live/x.m3u8
       state.setThemeMode(AppThemeMode.system);
       final json = state.exportBackupJson();
       final map = jsonDecode(json) as Map<String, dynamic>;
-      expect(map['version'], '1.1.3');
+      expect(map['version'], '1.2.0');
       expect(map['themeMode'], 'system');
       expect(map['videoSpeed'], 1.5);
       expect(map['skipPrefs'], {

@@ -11,6 +11,7 @@ import '../data/app_defaults.dart';
 import '../models/media_models.dart';
 import '../catalog_organizer.dart';
 import 'book_source_service.dart';
+import 'catpaw_service.dart';
 import 'iptv_service.dart';
 import 'music_download_service.dart';
 import 'music_plugin_service.dart';
@@ -219,6 +220,8 @@ class BackupData {
     this.tvboxConfigs,
     this.activeTvboxConfigId,
     this.weboxSources,
+    this.catpawSources,
+    this.activeCatpawSourceId,
     this.iptvSources,
     this.iptvChannels,
     this.history,
@@ -257,6 +260,8 @@ class BackupData {
   final List<TvboxConfig>? tvboxConfigs;
   final String? activeTvboxConfigId;
   final List<WeboxSource>? weboxSources;
+  final List<CatpawSource>? catpawSources;
+  final String? activeCatpawSourceId;
   final List<IptvPlaylistSource>? iptvSources;
   final List<IptvChannel>? iptvChannels;
   final List<HistoryItem>? history;
@@ -295,6 +300,7 @@ class BackupData {
     'books': '书架书籍',
     'tvboxConfigs': 'TVBox 配置',
     'weboxSources': 'WeBox 源',
+    'catpawSources': '猫爪源',
     'iptvSources': 'IPTV 订阅',
     'iptvChannels': 'IPTV 频道',
     'history': '播放/阅读历史',
@@ -468,6 +474,18 @@ BackupData _parseBackupRaw(String raw) {
     WeboxSource.fromJson,
     (l) => l.where((w) => w.id.isNotEmpty && w.script.isNotEmpty).toList(),
   );
+  final catpawSources = listOf(
+    'catpawSources',
+    CatpawSource.fromJson,
+    (l) => l
+        .where(
+          (c) =>
+              RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(c.id) &&
+              (c.md5Url.startsWith('http://') ||
+                  c.md5Url.startsWith('https://')),
+        )
+        .toList(),
+  );
   final iptvSources = listOf(
     'iptvSources',
     IptvPlaylistSource.fromJson,
@@ -615,6 +633,11 @@ BackupData _parseBackupRaw(String raw) {
       settingsCount++;
     }
   }
+  String? activeCatpawId;
+  if (map['activeCatpawSourceId'] != null) {
+    activeCatpawId = map['activeCatpawSourceId'].toString();
+    settingsCount++;
+  }
   String? activeTvboxId;
   if (map['activeTvboxConfigId'] != null) {
     activeTvboxId = map['activeTvboxConfigId'].toString();
@@ -652,6 +675,8 @@ BackupData _parseBackupRaw(String raw) {
     tvboxConfigs: tvbox,
     activeTvboxConfigId: activeTvboxId,
     weboxSources: weboxSources,
+    catpawSources: catpawSources,
+    activeCatpawSourceId: activeCatpawId,
     iptvSources: iptvSources,
     iptvChannels: iptvChannels,
     history: history,
@@ -683,8 +708,8 @@ BackupData _parseBackupRaw(String raw) {
 }
 
 class AppState extends ChangeNotifier {
-  static const String appVersion = '1.1.3';
-  static const int appBuildNumber = 21;
+  static const String appVersion = '1.2.0';
+  static const int appBuildNumber = 22;
 
   AppState({
     BuiltinMusicService? musicService,
@@ -701,6 +726,7 @@ class AppState extends ChangeNotifier {
   final StremioService stremioService;
   final TvboxService tvboxService = TvboxService();
   final WeboxService weboxService = WeboxService();
+  final CatpawService catpawService = CatpawService();
   final SubtitleService subtitleService = SubtitleService();
   final MusicPluginService musicPluginService;
   final BuiltinMusicService musicSourceService;
@@ -729,11 +755,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Movie home ecosystem: 'stremio' | 'tvbox' | 'webox', persisted.
+  /// Movie home ecosystem: 'stremio' | 'tvbox' | 'webox' | 'catpaw',
+  /// persisted.
   String movieEcosystem = 'stremio';
 
   void setMovieEcosystem(String v) {
-    if (!['stremio', 'tvbox', 'webox'].contains(v)) return;
+    if (!['stremio', 'tvbox', 'webox', 'catpaw'].contains(v)) return;
     if (movieEcosystem == v) return;
     movieEcosystem = v;
     _persist(only: {'movie_ecosystem'});
@@ -989,6 +1016,8 @@ class AppState extends ChangeNotifier {
   List<IptvPlaylistSource> iptvSources = [];
   List<TvboxConfig> tvboxConfigs = [];
   List<WeboxSource> weboxSources = [];
+  List<CatpawSource> catpawSources = [];
+  String? activeCatpawSourceId;
   String? activeTvboxConfigId;
   List<IptvChannel> iptvChannels = [];
 
@@ -1147,7 +1176,8 @@ class AppState extends ChangeNotifier {
       tocDescending = prefs.getBool('reader_toc_descending') ?? false;
       iptvGridView = prefs.getBool('iptv_grid_view') ?? false;
       final eco = prefs.getString('movie_ecosystem');
-      if (eco != null && ['stremio', 'tvbox', 'webox'].contains(eco)) {
+      if (eco != null &&
+          ['stremio', 'tvbox', 'webox', 'catpaw'].contains(eco)) {
         movieEcosystem = eco;
       }
       lyricFontScale =
@@ -1211,6 +1241,16 @@ class AppState extends ChangeNotifier {
     weboxSources = _decodeList(prefs.getString('webox_sources'), WeboxSource.fromJson)
         .where((w) => w.id.isNotEmpty && w.script.isNotEmpty)
         .toList();
+    catpawSources =
+        _decodeList(prefs.getString('catpaw_sources'), CatpawSource.fromJson)
+            .where((c) => c.id.isNotEmpty && c.md5Url.isNotEmpty)
+            .toList();
+    activeCatpawSourceId = prefs.getString('catpaw_active');
+    if (activeCatpawSourceId != null &&
+        !catpawSources.any((c) => c.id == activeCatpawSourceId)) {
+      activeCatpawSourceId =
+          catpawSources.isEmpty ? null : catpawSources.first.id;
+    }
     activeTvboxConfigId = prefs.getString('tvbox_active');
     if (activeTvboxConfigId != null &&
         !tvboxConfigs.any((c) => c.id == activeTvboxConfigId)) {
@@ -1327,6 +1367,9 @@ class AppState extends ChangeNotifier {
       if (want('tvbox_active')) 'tvbox_active': activeTvboxConfigId,
       if (want('webox_sources'))
         'webox_sources': enc(weboxSources, (e) => e.toJson()),
+      if (want('catpaw_sources'))
+        'catpaw_sources': enc(catpawSources, (e) => e.toJson()),
+      if (want('catpaw_active')) 'catpaw_active': activeCatpawSourceId,
       if (want('iptv_sources'))
         'iptv_sources': enc(iptvSources, (e) => e.toJson()),
       if (want('iptv_channels'))
@@ -3021,6 +3064,55 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  CatpawSource? get activeCatpawSource {
+    for (final c in catpawSources) {
+      if (c.id == activeCatpawSourceId) return c;
+    }
+    return catpawSources.isEmpty ? null : catpawSources.first;
+  }
+
+  /// Add (or update, when re-importing the same address) a CatPaw
+  /// source and select it. Selecting a source while the embedded
+  /// Node already runs another one only takes effect after an app
+  /// restart; the UI must say so (see CatpawService.ensureStarted).
+  void addCatpawSource(CatpawSource source, {bool setActive = true}) {
+    final existing = catpawSources.where((c) => c.id == source.id).firstOrNull;
+    catpawSources.removeWhere((c) => c.id == source.id);
+    catpawSources.insert(
+      0,
+      existing == null
+          ? source
+          : source.copyWith(addedAt: existing.addedAt),
+    );
+    if (setActive) activeCatpawSourceId = source.id;
+    _persist(only: {'catpaw_sources', 'catpaw_active'});
+    notifyListeners();
+  }
+
+  void removeCatpawSource(String id) {
+    final removed = catpawSources.where((c) => c.id == id).firstOrNull;
+    catpawSources.removeWhere((c) => c.id == id);
+    if (activeCatpawSourceId == id) {
+      activeCatpawSourceId =
+          catpawSources.isEmpty ? null : catpawSources.first.id;
+    }
+    if (removed != null) {
+      // Best effort; skipped by the service while this source is
+      // the one running in the embedded Node.
+      unawaited(catpawService.deleteFiles(removed));
+    }
+    _persist(only: {'catpaw_sources', 'catpaw_active'});
+    notifyListeners();
+  }
+
+  void setActiveCatpawSource(String id) {
+    if (!catpawSources.any((c) => c.id == id)) return;
+    if (activeCatpawSourceId == id) return;
+    activeCatpawSourceId = id;
+    _persist(only: {'catpaw_active'});
+    notifyListeners();
+  }
+
   void addIptvSource(IptvPlaylistSource source, List<IptvChannel> channels) {
     iptvSources.removeWhere((s) => s.id == source.id || s.url == source.url);
     iptvSources.insert(0, source);
@@ -3136,6 +3228,7 @@ class AppState extends ChangeNotifier {
       },
       'iptvGridView': iptvGridView,
       'activeTvboxConfigId': activeTvboxConfigId,
+      'activeCatpawSourceId': activeCatpawSourceId,
       'webDav': {'url': webDavUrl, 'user': webDavUser},
       'stremioAddons': stremioAddons.map((e) => e.toJson()).toList(),
       'subtitleProviders': subtitleProviders.map((e) => e.toJson()).toList(),
@@ -3146,6 +3239,7 @@ class AppState extends ChangeNotifier {
       'iptvSources': iptvSources.map((e) => e.toJson()).toList(),
       'tvboxConfigs': tvboxConfigs.map((e) => e.toJson()).toList(),
       'weboxSources': weboxSources.map((e) => e.toJson()).toList(),
+      'catpawSources': catpawSources.map((e) => e.toJson()).toList(),
       'iptvChannels': iptvChannels.map(channelJson).toList(),
       'history': history.map((e) => e.toJson()).toList(),
       'musicHistoryTracks': musicHistoryTracks.map((e) => e.toJson()).toList(),
@@ -3218,6 +3312,14 @@ class AppState extends ChangeNotifier {
     if (data.books != null) books = data.books!;
     if (data.tvboxConfigs != null) tvboxConfigs = data.tvboxConfigs!;
     if (data.weboxSources != null) weboxSources = data.weboxSources!;
+    if (data.catpawSources != null) catpawSources = data.catpawSources!;
+    if (data.activeCatpawSourceId != null &&
+        catpawSources.any((c) => c.id == data.activeCatpawSourceId)) {
+      activeCatpawSourceId = data.activeCatpawSourceId;
+    } else if (data.catpawSources != null) {
+      activeCatpawSourceId =
+          catpawSources.isEmpty ? null : catpawSources.first.id;
+    }
     if (data.activeTvboxConfigId != null &&
         tvboxConfigs.any((c) => c.id == data.activeTvboxConfigId)) {
       activeTvboxConfigId = data.activeTvboxConfigId;

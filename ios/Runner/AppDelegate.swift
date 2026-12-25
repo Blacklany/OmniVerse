@@ -12,6 +12,7 @@ import UserNotifications
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var nowPlayingChannel: FlutterMethodChannel?
+  private var catPawChannel: FlutterMethodChannel?
   private var artworkCache: [String: MPMediaItemArtwork] = [:]
   private var currentArtworkUrl = ""
 
@@ -31,6 +32,17 @@ import UserNotifications
     registrar.register(
       AirPlayRoutePickerFactory(),
       withId: "omniverse/airplay_route_picker")
+
+    // CatPawOpen: embedded Node.js (NodeMobile) + native WKWebView for
+    // the config center. See CatPawBridge.swift for the channel contract.
+    registrar.register(
+      CatPawWebViewFactory(),
+      withId: "omniverse/webview")
+    let catPaw = FlutterMethodChannel(
+      name: "omniverse/catpaw",
+      binaryMessenger: registrar.messenger())
+    catPawChannel = catPaw
+    CatPawNodeRunner.shared.register(channel: catPaw)
 
     // Lock screen / Dynamic Island Now Playing + remote commands.
     let channel = FlutterMethodChannel(

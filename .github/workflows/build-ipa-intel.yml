@@ -15,6 +15,34 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Fetch NodeMobile.xcframework (CatPawOpen probe)
+        env:
+          NODE_ASSET: nodejs-mobile-v18.20.4-ios.zip
+        run: |
+          set -e
+          url="https://github.com/nodejs-mobile/nodejs-mobile/releases/download/v18.20.4/${NODE_ASSET}"
+          echo "Downloading $url"
+          if ! curl -fL --retry 3 -o /tmp/nodejs-mobile.zip "$url"; then
+            echo "::error::asset download failed; release assets:"
+            curl -sL https://api.github.com/repos/nodejs-mobile/nodejs-mobile/releases/tags/v18.20.4 | grep -E '"name"|browser_download_url' || true
+            exit 1
+          fi
+          ls -lh /tmp/nodejs-mobile.zip
+          mkdir -p /tmp/nodejs-mobile && unzip -q /tmp/nodejs-mobile.zip -d /tmp/nodejs-mobile
+          find /tmp/nodejs-mobile -maxdepth 4 | head -50
+          xc=$(find /tmp/nodejs-mobile -name 'NodeMobile.xcframework' -type d | head -1)
+          if [ -z "$xc" ]; then echo "::error::NodeMobile.xcframework not in zip"; find /tmp/nodejs-mobile | head -100; exit 1; fi
+          mkdir -p ios/Frameworks
+          rm -rf ios/Frameworks/NodeMobile.xcframework
+          cp -R "$xc" ios/Frameworks/
+          du -sh ios/Frameworks/NodeMobile.xcframework
+          find ios/Frameworks/NodeMobile.xcframework -maxdepth 2
+          for bin in $(find ios/Frameworks/NodeMobile.xcframework -name NodeMobile -type f); do
+            echo "== $bin"; file "$bin"; lipo -info "$bin" || true
+            nm -gU "$bin" 2>/dev/null | grep -w node_start || nm "$bin" 2>/dev/null | grep -w node_start | head -3 || echo "node_start not in nm output"
+          done
+          grep -rn node_start ios/Frameworks/NodeMobile.xcframework --include='*.h' | head -5 || true
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -49,6 +77,17 @@ jobs:
           else
             echo "::warning::lt_create_session NOT exported in Runner binary"
           fi
+
+      - name: Verify NodeMobile packaged
+        run: |
+          set -e
+          fw=build/ios/iphoneos/Runner.app/Frameworks/NodeMobile.framework
+          ls -lh "$fw" || { echo "::error::NodeMobile.framework not embedded"; ls build/ios/iphoneos/Runner.app/Frameworks/ || true; exit 1; }
+          du -sh "$fw" build/ios/iphoneos/Runner.app
+          file "$fw/NodeMobile"
+          if nm -gU "$fw/NodeMobile" | grep -qw node_start; then echo "node_start EXPORTED"; else echo "::error::node_start missing"; exit 1; fi
+          otool -L build/ios/iphoneos/Runner.app/Runner | grep -i node || echo "Runner not directly linked to NodeMobile (static?)"
+          /usr/libexec/PlistBuddy -c 'Print MinimumOSVersion' "$fw/Info.plist" || true
 
       - name: Package Payload into OmniVerse.ipa
         run: |

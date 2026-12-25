@@ -9,6 +9,7 @@ import '../../core/services/app_state.dart';
 import '../../core/theme/app_themes.dart';
 import '../../widgets/search_history_bar.dart';
 import '../../widgets/shared_widgets.dart';
+import 'catpaw_screen.dart';
 import 'movie_detail_sheet.dart';
 import 'movie_plugins_sheet.dart';
 import 'tvbox_screen.dart';
@@ -196,6 +197,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
               ('stremio', 'Stremio', '插件片库与聚合搜索'),
               ('tvbox', 'TVBox', '配置站点的分类与列表'),
               ('webox', 'WeBox', '已导入明文源的分类与列表'),
+              ('catpaw', 'CatPawOpen', '猫爪源与网盘搜索'),
             ])
               ListTile(
                 leading: Icon(
@@ -247,11 +249,17 @@ class _MoviesScreenState extends State<MoviesScreen> {
     final enabledAddonsCount =
         widget.state.stremioAddons.where((a) => a.enabled).length +
             widget.state.tvboxConfigs.length +
-            widget.state.weboxSources.length;
+            widget.state.weboxSources.length +
+            widget.state.catpawSources.length;
 
     final ecosystem = widget.state.movieEcosystem;
     _visitedEcosystems.add(ecosystem);
-    final ecoIndex = switch (ecosystem) { 'tvbox' => 1, 'webox' => 2, _ => 0 };
+    final ecoIndex = switch (ecosystem) {
+      'tvbox' => 1,
+      'webox' => 2,
+      'catpaw' => 3,
+      _ => 0,
+    };
     return Scaffold(
       backgroundColor: AppPalette.cinemaBg,
       appBar: AppBar(
@@ -290,6 +298,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                           switch (ecosystem) {
                             'tvbox' => 'TVBox',
                             'webox' => 'WeBox',
+                            'catpaw' => 'CatPawOpen',
                             _ => 'Stremio',
                           },
                           maxLines: 1,
@@ -317,7 +326,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: '插件中心（Stremio / TVBox / WeBox）',
+            tooltip: '插件中心（Stremio / TVBox / WeBox / CatPawOpen）',
             onPressed: _openPlugins,
             icon: const Icon(Icons.extension_rounded),
           ),
@@ -730,6 +739,16 @@ class _MoviesScreenState extends State<MoviesScreen> {
                   )
                 else
                   WeboxScreen(state: widget.state, embedded: true),
+                if (!_visitedEcosystems.contains('catpaw'))
+                  const SizedBox.shrink()
+                else if (widget.state.catpawSources.isEmpty)
+                  _emptyEcosystem(
+                    icon: Icons.pets_rounded,
+                    text: '还没有猫爪源。去插件中心的「猫爪源」页签粘贴 index.js.md5 地址导入，'
+                        '脚本下载校验后由内嵌 Node 运行；网盘 Cookie 在配置中心填。',
+                  )
+                else
+                  CatpawScreen(state: widget.state, embedded: true),
               ],
       ),
     );

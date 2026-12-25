@@ -4,12 +4,14 @@ import '../../core/services/app_state.dart';
 import '../../core/services/tvbox_service.dart';
 import '../../core/theme/app_themes.dart';
 import '../../widgets/shared_widgets.dart';
+import 'catpaw_screen.dart';
 import 'tvbox_actions.dart';
 import 'tvbox_screen.dart';
 import 'webox_screen.dart';
 
 /// Unified movie plugin center: Stremio addons, TVBox configs, WeBox
-/// sources and subtitle libraries are all added/managed from this sheet.
+/// sources, CatPaw sources and subtitle libraries are all
+/// added/managed from this sheet.
 class MoviePluginsSheet extends StatefulWidget {
   const MoviePluginsSheet({super.key, required this.state});
   final AppState state;
@@ -23,7 +25,7 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
   final TextEditingController _tvboxCtrl = TextEditingController();
   bool _installing = false;
   bool _importingTvbox = false;
-  int _tab = 0; // 0: Stremio, 1: TVBox, 2: WeBox, 3: Subtitles
+  int _tab = 0; // 0: Stremio, 1: TVBox, 2: WeBox, 3: CatPaw, 4: Subtitles
 
   @override
   void dispose() {
@@ -135,16 +137,19 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
             child: SegmentedButton<int>(
+              // Five segments on a narrow phone: short labels and a
+              // smaller font keep them on one line without scrolling.
               style: SegmentedButton.styleFrom(
-                textStyle: const TextStyle(fontSize: 12),
-                padding: const EdgeInsets.symmetric(horizontal: 4),
+                textStyle: const TextStyle(fontSize: 11.5),
+                padding: const EdgeInsets.symmetric(horizontal: 2),
                 visualDensity: VisualDensity.compact,
               ),
               segments: const [
-                ButtonSegment(value: 0, label: Text('Stremio 插件')),
-                ButtonSegment(value: 1, label: Text('TVBox 配置')),
-                ButtonSegment(value: 2, label: Text('WeBox 源')),
-                ButtonSegment(value: 3, label: Text('中文字幕库')),
+                ButtonSegment(value: 0, label: Text('Stremio')),
+                ButtonSegment(value: 1, label: Text('TVBox')),
+                ButtonSegment(value: 2, label: Text('WeBox')),
+                ButtonSegment(value: 3, label: Text('猫爪源')),
+                ButtonSegment(value: 4, label: Text('字幕库')),
               ],
               selected: {_tab},
               onSelectionChanged: (s) => setState(() => _tab = s.first),
@@ -154,7 +159,8 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
             child: switch (_tab) {
               1 => _buildTvboxTab(),
               2 => _buildWeboxTab(),
-              3 => _buildSubtitlesTab(),
+              3 => _buildCatpawTab(),
+              4 => _buildSubtitlesTab(),
               _ => _buildAddonsTab(),
             },
           ),
@@ -544,6 +550,186 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
             ),
           ),
         ),
+      ],
+    );
+  }
+
+
+  String _catpawDate(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  Widget _buildCatpawTab() {
+    final state = widget.state;
+    final sources = state.catpawSources;
+    final activeId = state.activeCatpawSourceId;
+    final service = state.catpawService;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+      children: [
+        Text(
+          '粘贴 index.js.md5 地址导入猫爪源：脚本下载到本机校验 MD5 后由内嵌 Node 运行，'
+          '网盘 Cookie 在「配置中心」里填。内嵌 Node 只能启动一次，'
+          '切换到其他源会保存选择，完全退出并重启 App 后生效。',
+          style: TextStyle(
+            color: AppPalette.textSecondary,
+            fontSize: 12,
+            height: 1.45,
+          ),
+        ),
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppPalette.netflixRed,
+              ),
+              onPressed: () async {
+                final source = await showCatpawImportDialog(context, state);
+                if (source != null && mounted) setState(() {});
+              },
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('导入猫爪源'),
+            ),
+            OutlinedButton.icon(
+              onPressed: sources.isEmpty
+                  ? null
+                  : () async {
+                      await openCatpawConfigCenter(context, state);
+                      if (mounted) setState(() {});
+                    },
+              icon: const Icon(Icons.settings_rounded, size: 17),
+              label: const Text('配置中心'),
+            ),
+            OutlinedButton.icon(
+              onPressed: sources.isEmpty
+                  ? null
+                  : () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => CatpawScreen(state: state),
+                      ),
+                    ),
+              icon: const Icon(Icons.pets_rounded, size: 17),
+              label: const Text('进入猫爪浏览'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        if (sources.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: Text(
+              '还没有猫爪源，点上方「导入猫爪源」粘贴 index.js.md5 地址。',
+              style: TextStyle(color: AppPalette.textSecondary),
+            ),
+          ),
+        ...sources.map((source) {
+          final isActive = source.id == activeId;
+          final isRunning = service.isRunning(source.id);
+          final pendingRestart = isActive && service.needsRestartFor(source);
+          return Card(
+            color: AppPalette.elevated,
+            margin: const EdgeInsets.only(bottom: 10),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          source.name,
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (isRunning)
+                        const QualityBadge(
+                          label: '正在运行',
+                          color: AppPalette.iptvAccent,
+                        )
+                      else if (pendingRestart)
+                        const QualityBadge(
+                          label: '重启后生效',
+                          color: Colors.amber,
+                        )
+                      else if (isActive)
+                        const QualityBadge(
+                          label: '当前选择',
+                          color: AppPalette.iptvAccent,
+                        ),
+                      IconButton(
+                        tooltip: '删除该源',
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
+                          size: 20,
+                        ),
+                        onPressed: () async {
+                          final deleted = await showCatpawDeleteDialog(
+                            context,
+                            state,
+                            source,
+                          );
+                          if (deleted && mounted) setState(() {});
+                        },
+                      ),
+                    ],
+                  ),
+                  Text(
+                    source.md5Url,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: AppPalette.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '导入于 ${_catpawDate(source.addedAt)}'
+                    '${isRunning ? ' · 127.0.0.1:${service.port}' : ''}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: AppPalette.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (!isActive)
+                        OutlinedButton(
+                          onPressed: () {
+                            setCatpawActiveWithNotice(context, state, source);
+                            setState(() {});
+                          },
+                          child: const Text('设为当前'),
+                        ),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          if (!isActive && !isRunning) {
+                            _toast('先把「${source.name}」设为当前源，再打开它的配置中心');
+                            return;
+                          }
+                          await openCatpawConfigCenter(context, state);
+                          if (mounted) setState(() {});
+                        },
+                        icon: const Icon(Icons.settings_rounded, size: 16),
+                        label: const Text('配置中心'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
       ],
     );
   }

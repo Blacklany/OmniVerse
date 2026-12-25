@@ -48,22 +48,26 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     // Movies page keeps a single plugin entry; no separate TVBox icon.
-    expect(find.byTooltip('插件中心（Stremio / TVBox / WeBox）'), findsOneWidget);
+    expect(find.byTooltip('插件中心（Stremio / TVBox / WeBox / CatPawOpen）'), findsOneWidget);
     expect(find.byTooltip('TVBox 配置'), findsNothing);
 
-    await tester.tap(find.byTooltip('插件中心（Stremio / TVBox / WeBox）'));
+    await tester.tap(find.byTooltip('插件中心（Stremio / TVBox / WeBox / CatPawOpen）'));
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
-    // All three sections live in the same sheet.
-    expect(find.text('Stremio 插件'), findsOneWidget);
-    expect(find.text('TVBox 配置'), findsOneWidget);
-    expect(find.text('WeBox 源'), findsOneWidget);
-    expect(find.text('中文字幕库'), findsOneWidget);
+    // All five sections live in the same sheet (short segment labels
+    // so five of them fit a narrow phone).
+    // 'Stremio' also appears as the movies title ecosystem label.
+    expect(find.text('Stremio'), findsWidgets);
+    expect(find.text('TVBox'), findsOneWidget);
+    expect(find.text('WeBox'), findsOneWidget);
+    expect(find.text('CatPawOpen'), findsOneWidget);
+    expect(find.text('猫爪源'), findsOneWidget);
+    expect(find.text('字幕库'), findsOneWidget);
 
     // TVBox tab exposes the add-config entry.
-    await tester.tap(find.text('TVBox 配置'));
+    await tester.tap(find.text('TVBox'));
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -71,7 +75,7 @@ void main() {
     expect(find.textContaining('还没有 TVBox 配置'), findsOneWidget);
 
     // Back to Stremio tab: install + restore-default entries still there.
-    await tester.tap(find.text('Stremio 插件'));
+    await tester.tap(find.text('Stremio').last);
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -96,6 +100,7 @@ void main() {
     }
     expect(find.text('TVBox'), findsOneWidget);
     expect(find.text('WeBox'), findsOneWidget);
+    expect(find.text('CatPawOpen'), findsOneWidget);
 
     await tester.tap(find.text('WeBox'));
     for (var i = 0; i < 12; i++) {
@@ -114,7 +119,7 @@ void main() {
     // Panel is exercised via its sheet in services tests for the search
     // chain; here we assert the movies page plugin entry still renders
     // after the subtitle rework (no crash on catalog load).
-    expect(find.byTooltip('插件中心（Stremio / TVBox / WeBox）'), findsOneWidget);
+    expect(find.byTooltip('插件中心（Stremio / TVBox / WeBox / CatPawOpen）'), findsOneWidget);
     state.dispose();
   });
 

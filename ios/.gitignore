@@ -32,3 +32,7 @@ Runner/GeneratedPluginRegistrant.*
 !default.mode2v3
 !default.pbxuser
 !default.perspectivev3
+
+# nodejs-mobile NodeMobile.xcframework is downloaded in CI
+# (build-ipa-intel.yml), not vendored in git. See Frameworks/README.md.
+Frameworks/NodeMobile.xcframework/
