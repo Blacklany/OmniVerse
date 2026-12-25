@@ -39,7 +39,7 @@ jobs:
           find ios/Frameworks/NodeMobile.xcframework -maxdepth 2
           for bin in $(find ios/Frameworks/NodeMobile.xcframework -name NodeMobile -type f); do
             echo "== $bin"; file "$bin"; lipo -info "$bin" || true
-            nm -gU "$bin" 2>/dev/null | grep -w node_start || nm "$bin" 2>/dev/null | grep -w node_start | head -3 || echo "node_start not in nm output"
+            nm -gU "$bin" 2>/dev/null | grep node_start || nm "$bin" 2>/dev/null | grep node_start | head -3 || echo "node_start not in nm output"
           done
           grep -rn node_start ios/Frameworks/NodeMobile.xcframework --include='*.h' | head -5 || true
 
@@ -85,7 +85,7 @@ jobs:
           ls -lh "$fw" || { echo "::error::NodeMobile.framework not embedded"; ls build/ios/iphoneos/Runner.app/Frameworks/ || true; exit 1; }
           du -sh "$fw" build/ios/iphoneos/Runner.app
           file "$fw/NodeMobile"
-          if nm -gU "$fw/NodeMobile" | grep -qw node_start; then echo "node_start EXPORTED"; else echo "::error::node_start missing"; exit 1; fi
+          if nm -gU "$fw/NodeMobile" | grep -q node_start; then echo "node_start EXPORTED"; else echo "::error::node_start missing"; exit 1; fi
           otool -L build/ios/iphoneos/Runner.app/Runner | grep -i node || echo "Runner not directly linked to NodeMobile (static?)"
           /usr/libexec/PlistBuddy -c 'Print MinimumOSVersion' "$fw/Info.plist" || true
 
