@@ -33,6 +33,7 @@ final class CatPawNodeRunner {
   private var exitCode: Int32?
   private var scriptPath = ""
   private var workDir = ""
+  private var logPath = ""
 
   private init() {}
 
@@ -69,6 +70,15 @@ final class CatPawNodeRunner {
     ]
     if let exitCode = exitCode {
       dict["exitCode"] = Int(exitCode)
+    }
+    if !logPath.isEmpty {
+      dict["logPath"] = logPath
+      if let data = try? Data(contentsOf: URL(fileURLWithPath: logPath)),
+        !data.isEmpty
+      {
+        let tail = data.suffix(4096)
+        dict["logTail"] = String(decoding: tail, as: UTF8.self)
+      }
     }
     return dict
   }
@@ -120,6 +130,7 @@ final class CatPawNodeRunner {
     state = "running"
     self.scriptPath = scriptPath
     self.workDir = workDir
+    self.logPath = (workDir as NSString).appendingPathComponent("catpaw-node.log")
     lock.unlock()
 
     if let failure = spawnNodeThread(scriptPath: scriptPath, workDir: workDir) {
@@ -176,28 +187,102 @@ private final class CatPawNodeContext {
 
 /// C entry point for the Node thread. Blocks in node_start for the whole
 /// lifetime of the embedded Node.js runtime.
+///
+/// Crash hardening (v1.2.0 device crash on first CatPaw start):
+/// - stdout/stderr are redirected to <workDir>/catpaw-node.log BEFORE
+///   node_start. In a home-screen-launched iOS app fd 1/2 can be pipes
+///   with no reader; the first console.log then raises SIGPIPE and the
+///   whole app dies. SIGPIPE is also ignored process-wide.
+/// - Node runs a generated bootstrap instead of index.js directly. The
+///   bootstrap neuters process.exit/process.abort (a source bundle
+///   calling exit on a listen/config error would otherwise terminate
+///   the whole app), logs uncaughtException/unhandledRejection to the
+///   log file, and keeps the loop alive after a startup throw so the
+///   Dart side can time out and show the log tail instead of crashing.
 func catPawNodeThreadMain(
   _ arg: UnsafeMutableRawPointer
 ) -> UnsafeMutableRawPointer? {
   let context = Unmanaged<CatPawNodeContext>.fromOpaque(arg).takeRetainedValue()
 
+  signal(SIGPIPE, SIG_IGN)
+  let logPath = (context.workDir as NSString)
+    .appendingPathComponent("catpaw-node.log")
+  let logFd = open(logPath, O_WRONLY | O_CREAT | O_APPEND, 0o644)
+  if logFd >= 0 {
+    dup2(logFd, STDOUT_FILENO)
+    dup2(logFd, STDERR_FILENO)
+    if logFd > STDERR_FILENO { close(logFd) }
+  }
+  let nullFd = open("/dev/null", O_RDONLY)
+  if nullFd >= 0 {
+    dup2(nullFd, STDIN_FILENO)
+    if nullFd > STDERR_FILENO { close(nullFd) }
+  }
+  setvbuf(stdout, nil, _IONBF, 0)
+  setvbuf(stderr, nil, _IONBF, 0)
+
   setenv("HOME", context.workDir, 1)
   setenv("NODE_PATH", context.workDir, 1)
+  setenv("OMNIVERSE_CATPAW_SCRIPT", context.scriptPath, 1)
   chdir(context.workDir)
+
+  let bootstrapPath = (context.workDir as NSString)
+    .appendingPathComponent("omniverse-bootstrap.js")
+  try? catPawBootstrapSource.write(
+    toFile: bootstrapPath, atomically: true, encoding: .utf8)
 
   NSLog("[CatPaw] node_start script=\(context.scriptPath) workDir=\(context.workDir)")
   var argv: [UnsafeMutablePointer<CChar>?] = [
     strdup("node"),
-    strdup(context.scriptPath),
+    strdup("--jitless"),
+    strdup("--max-old-space-size=512"),
+    strdup(bootstrapPath),
     nil,
   ]
-  let code = node_start(2, &argv)
+  let code = node_start(4, &argv)
   for pointer in argv {
     if let pointer = pointer { free(pointer) }
   }
   CatPawNodeRunner.shared.noteExited(code: code)
   return nil
 }
+
+private let catPawBootstrapSource = """
+'use strict';
+const fs = require('fs');
+const path = require('path');
+function log() {
+  try {
+    const line = '[bootstrap ' + new Date().toISOString() + '] ' +
+      Array.from(arguments).map(String).join(' ') + '\\n';
+    fs.appendFileSync(path.join(process.cwd(), 'catpaw-node.log'), line);
+  } catch (_) {}
+}
+process.on('uncaughtException', (e) => {
+  log('uncaughtException:', (e && e.stack) || e);
+});
+process.on('unhandledRejection', (e) => {
+  log('unhandledRejection:', (e && e.stack) || e);
+});
+for (const s of [process.stdout, process.stderr]) {
+  try { s.on('error', () => {}); } catch (_) {}
+}
+process.exit = (code) => {
+  log('process.exit(' + code + ') blocked; stack:', new Error().stack);
+  // Keep the loop alive so the shell can report the log tail instead
+  // of the whole app terminating.
+  setInterval(() => {}, 1 << 30);
+};
+process.abort = () => { log('process.abort() blocked'); };
+log('starting', process.env.OMNIVERSE_CATPAW_SCRIPT || '');
+try {
+  require(process.env.OMNIVERSE_CATPAW_SCRIPT);
+  log('source bundle loaded');
+} catch (e) {
+  log('source bundle failed to load:', (e && e.stack) || e);
+  setInterval(() => {}, 1 << 30);
+}
+"""
 
 // MARK: - Native WKWebView platform view (CatPaw config center)
 //

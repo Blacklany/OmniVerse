@@ -93,15 +93,21 @@ class MusicPluginService {
     // (https://8spine-modules.pages.dev/) resolves to its index.json.
     var fetchUrl = url;
     var path = Uri.parse(url).path.toLowerCase();
-    if (path.isEmpty || path == '/') {
-      fetchUrl = '${url.replaceAll(RegExp(r'/+$'), '')}/index.json';
+    final isRoot = path.isEmpty || path == '/';
+    if (isRoot) {
+      // A bare root address is ambiguous: Eclipse addons (e.g.
+      // SpotiFLAC/ClaudiFLAC) live at the root with /manifest.json,
+      // 8SPINE module sources with /index.json. The Eclipse branch
+      // below runs first for roots; only when it finds no valid
+      // manifest does installFromUrl fall back to the 8SPINE index.
+      fetchUrl = Uri.parse(url).replace(path: '/index.json').toString();
       path = '/index.json';
     }
     final isSpine = path.endsWith('.8spine') ||
         path.endsWith('.js') ||
         path.endsWith('/index.json') ||
         path.endsWith('/source.json');
-    if (isSpine) {
+    if (isSpine && !isRoot) {
       http.Response? res;
       Object? lastError;
       for (var attempt = 0; attempt < 2 && res == null; attempt++) {
@@ -204,9 +210,7 @@ class MusicPluginService {
       );
     }
 
-    final manifestUrl = url.endsWith('/manifest.json')
-        ? url
-        : (url.endsWith('/') ? '${url}manifest.json' : '$url/manifest.json');
+    final manifestUrl = _manifestUrlFor(url);
     final sw = Stopwatch()..start();
     http.Response? res;
     Object? lastError;
@@ -236,6 +240,7 @@ class MusicPluginService {
       );
     }
     if (res.statusCode < 200 || res.statusCode >= 300) {
+      if (isRoot) return installFromUrl(fetchUrl);
       throw Exception(
         'HTTP ${res.statusCode}：读不到 manifest.json，请确认链接是 Eclipse 插件地址（以 /manifest.json 结尾或插件根地址）',
       );
@@ -244,22 +249,24 @@ class MusicPluginService {
     try {
       decoded = jsonDecode(utf8.decode(res.bodyBytes));
     } catch (_) {
+      if (isRoot) return installFromUrl(fetchUrl);
       throw const FormatException('插件返回的不是 JSON，不是有效的 Eclipse manifest');
     }
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException('manifest 应为 JSON 对象，不是有效的 Eclipse 插件');
     }
     final data = decoded;
-    final name = data['name']?.toString() ?? '';
+    final name =
+        '${data['name'] ?? data['displayName'] ?? data['title'] ?? ''}'.trim();
     if (name.isEmpty) {
+      if (isRoot) {
+        // Not an Eclipse manifest at the root: maybe an 8SPINE
+        // module source. Retry through the index.json path.
+        return installFromUrl(fetchUrl);
+      }
       throw const FormatException('manifest 缺少 name，不是有效的 Eclipse 插件');
     }
-    final schema =
-        (data['settings'] as List?)
-            ?.whereType<Map<String, dynamic>>()
-            .map(MusicPluginSetting.fromJson)
-            .toList() ??
-        const <MusicPluginSetting>[];
+    final schema = _parseSettings(data['settings']);
     return MusicPlugin(
       id: data['id']?.toString() ?? 'eclipse_${manifestUrl.hashCode}',
       name: name,
@@ -267,15 +274,56 @@ class MusicPluginService {
       url: manifestUrl,
       format: MusicPluginFormat.eclipse,
       description: data['description']?.toString() ?? 'Eclipse Addon 插件',
-      resources:
-          (data['resources'] as List?)?.map((e) => e.toString()).toList() ??
-          const ['search', 'stream'],
+      resources: _parseResources(data['resources']),
       contentType: data['contentType']?.toString() ?? 'music',
       healthy: true,
       latencyMs: sw.elapsedMilliseconds,
       settingsSchema: schema,
-      settingsValues: {for (final s in schema) s.key: s.defaultValue},
+      settingsValues: {
+        for (final s in schema) s.key: s.defaultValue,
+        ...Uri.parse(manifestUrl).queryParameters,
+      },
     );
+  }
+
+  /// Manifest address for a pasted addon URL, preserving any query
+  /// string (tokenised addon links carry ?token=...; appending
+  /// /manifest.json after the query would break them).
+  static String _manifestUrlFor(String url) {
+    final uri = Uri.parse(url);
+    if (uri.path.toLowerCase().endsWith('/manifest.json')) return url;
+    final basePath = uri.path.endsWith('/')
+        ? '${uri.path}manifest.json'
+        : '${uri.path}/manifest.json';
+    return uri.replace(path: basePath).toString();
+  }
+
+  static List<MusicPluginSetting> _parseSettings(Object? raw) {
+    if (raw is List) {
+      return raw
+          .whereType<Map>()
+          .map((e) => MusicPluginSetting.fromJson(
+              Map<String, dynamic>.from(e)))
+          .toList();
+    }
+    if (raw is Map) {
+      // Some addons ship settings as an object keyed by setting key.
+      return raw.entries
+          .where((e) => e.value is Map)
+          .map((e) => MusicPluginSetting.fromJson({
+                'key': '${e.key}',
+                ...Map<String, dynamic>.from(e.value as Map),
+              }))
+          .toList();
+    }
+    return const [];
+  }
+
+  static List<String> _parseResources(Object? raw) {
+    if (raw is List) return raw.map((e) => '$e').toList();
+    if (raw is Map) return raw.keys.map((e) => '$e').toList();
+    if (raw is String && raw.isNotEmpty) return [raw];
+    return const ['search', 'stream'];
   }
 
   Future<(bool, int)> healthCheck(MusicPlugin plugin) async {

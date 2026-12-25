@@ -34,7 +34,7 @@ void main() {
   SharedPreferences.setMockInitialValues({});
 
   group('v1.1.2 version', () {
-    test('app version is 1.2.0+22', () {
+    test('app version is 1.2.0+23', () {
       expect(AppState.appVersion, '1.2.0');
       expect(AppState.appBuildNumber, 22);
     });

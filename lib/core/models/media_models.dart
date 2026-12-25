@@ -677,13 +677,16 @@ class MusicPlugin {
   final bool isBuiltin;
 
   String get baseUrl {
-    final trimmed = url.trim();
-    if (trimmed.endsWith('/manifest.json')) {
-      return trimmed.substring(0, trimmed.length - '/manifest.json'.length);
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || uri.host.isEmpty) return url.trim();
+    var path = uri.path;
+    if (path.toLowerCase().endsWith('/manifest.json')) {
+      path = path.substring(0, path.length - '/manifest.json'.length);
     }
-    return trimmed.endsWith('/')
-        ? trimmed.substring(0, trimmed.length - 1)
-        : trimmed;
+    if (path.endsWith('/')) path = path.substring(0, path.length - 1);
+    // Query (tokenised addon links) is carried in settingsValues and
+    // re-appended per request; it must not pollute the base path.
+    return uri.replace(path: path, query: null, fragment: null).toString();
   }
 
   MusicPlugin copyWith({

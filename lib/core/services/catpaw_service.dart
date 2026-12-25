@@ -730,7 +730,7 @@ class CatpawService {
       if (_nativeStarter != null) {
         await _nativeStarter(files.scriptPath, files.workDir);
       } else {
-        await _channel.invokeMethod<void>('start', {
+        await _channel.invokeMethod<String>('start', {
           'scriptPath': files.scriptPath,
           'workDir': files.workDir,
         });
@@ -765,12 +765,21 @@ class CatpawService {
       if (DateTime.now().isAfter(deadline)) break;
       await Future<void>.delayed(const Duration(milliseconds: 400));
     }
+    var logTail = '';
+    try {
+      final status = await _channel.invokeMapMethod<String, dynamic>('status');
+      final tail = '${status?['logTail'] ?? ''}'.trim();
+      if (tail.isNotEmpty) {
+        logTail = '\nNode 日志（尾部）：\n'
+            '${tail.length > 1200 ? tail.substring(tail.length - 1200) : tail}';
+      }
+    } catch (_) {}
     throw CatpawException(
       '猫爪服务启动后 ${startTimeout.inSeconds} 秒内没有在 '
       '127.0.0.1:$firstPort..$lastPort 响应 /config'
       '${nativeError == null ? '' : '（原生启动报错：$nativeError）'}。'
       '源脚本可能有问题或需要先在配置中心填网盘 Cookie；'
-      '内嵌 Node 只能启动一次，请完全退出并重启 App 后重试',
+      '内嵌 Node 只能启动一次，请完全退出并重启 App 后重试$logTail',
       needsRestart: true,
     );
   }

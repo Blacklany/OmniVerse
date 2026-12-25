@@ -237,6 +237,31 @@ void main() {
           'https://cdn.test/s.mp3');
     });
 
+    test('eclipse root url (SpotiFLAC shape) + tolerant manifest', () async {
+      final seen = <String>[];
+      final svc = MusicPluginService(client: MockClient((req) async {
+        seen.add(req.url.toString());
+        if (req.url.path.endsWith('/manifest.json')) {
+          return jsonRes({
+            'id': 'spotiflac.eclipse',
+            'displayName': 'ClaudiFLAC',
+            'version': 3,
+            'resources': {'search': true, 'stream': true},
+            'settings': {
+              'quality': {'type': 'select', 'default': 'flac'}
+            },
+          });
+        }
+        return textRes('no', 404);
+      }));
+      final plugin = await svc.installFromUrl(
+        'https://spotiflac-eclipse.example.dev/?token=abc',
+      );
+      expect(plugin.name, 'ClaudiFLAC');
+      expect(plugin.format, MusicPluginFormat.eclipse);
+      expect(seen.first, contains('/manifest.json?token=abc'));
+    });
+
     test('placeholder plugin URL rejected with clear error', () async {
       final svc = MusicPluginService(client: MockClient((_) async => textRes('{}')));
       expect(() => svc.installFromUrl('https://example.com/manifest.json'),
@@ -1183,7 +1208,7 @@ https://stream.test/news.m3u8
       }));
       final root = await svc.installFromUrl('https://8spine-modules.pages.dev/');
       expect(root.name, contains('1 个模块'));
-      expect(seen.first, endsWith('/index.json'));
+      expect(seen.first, endsWith('/manifest.json'));
       final single = await svc.installFromUrl(
         'https://8spine-modules.pages.dev/modules/tidals-morgk.8spine?x=1',
       );
