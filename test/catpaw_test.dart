@@ -382,8 +382,8 @@ void main() {
           if (req.url.port != CatpawService.firstPort) {
             return http.Response('', 404);
           }
-          return http.Response(
-            jsonEncode({
+          return http.Response.bytes(
+            utf8.encode(jsonEncode({
               'video': {
                 'sites': [
                   {
@@ -395,7 +395,7 @@ void main() {
                   },
                 ],
               },
-            }),
+            })),
             200,
           );
         }
