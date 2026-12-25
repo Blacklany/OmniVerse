@@ -1460,12 +1460,13 @@ class CatpawService {
     CatpawSite site,
     String keyword, {
     int page = 1,
+    Duration timeout = const Duration(seconds: 25),
   }) async {
     await _autoInit(site);
     final map = await _postJson(_siteUri(site, '/search'), {
       'wd': keyword,
       'page': page,
-    });
+    }, timeout);
     return parsePage(
       map,
       siteKey: site.key,
@@ -1476,45 +1477,51 @@ class CatpawService {
   }
 
   /// Aggregate search across searchable sites (normal sites;
-  /// discovery/index sites such as 豆瓣 are excluded), a few at a
-  /// time so the local Node is not stampeded. Results keep site
-  /// order; per-site failures (e.g. net-disk sites without a
-  /// cookie) are collected silently for the caller to ignore.
+  /// discovery/index sites such as 豆瓣 are excluded). All sites
+  /// run in parallel with a short per-site timeout — one slow
+  /// net-disk spider must not hold the whole result list hostage
+  /// (previously batches of 6 × 60s timeouts meant minutes of
+  /// spinner with results already in hand). [onProgress] fires
+  /// with the cumulative, site-ordered results as each site
+  /// answers so the UI renders progressively. Per-site failures
+  /// (e.g. net-disk sites without a cookie) are collected
+  /// silently for the caller to ignore.
   Future<CatpawSearchResult> searchAll(
     List<CatpawSite> sites,
-    String keyword,
-  ) async {
+    String keyword, {
+    void Function(List<CatpawVod> vods)? onProgress,
+  }) async {
     var candidates = sites.where((s) => s.searchable).toList();
     if (candidates.isEmpty) {
       candidates = sites.where((s) => !s.isIndex).toList();
     }
-    final vods = <CatpawVod>[];
-    final errors = <String>[];
-    String? toast;
-    const batch = 6;
-    for (var i = 0; i < candidates.length; i += batch) {
-      final chunk = candidates.sublist(
-        i,
-        i + batch > candidates.length ? candidates.length : i + batch,
-      );
-      await Future.wait(
-        chunk.map((site) async {
-          try {
-            final page = await search(site, keyword);
-            vods.addAll(page.vods);
-            toast ??= page.toast;
-          } catch (e) {
-            errors.add('${site.name}：$e');
-          }
-        }),
-      );
-    }
     final order = {
       for (var i = 0; i < candidates.length; i++) candidates[i].key: i,
     };
-    vods.sort(
+    final vods = <CatpawVod>[];
+    final errors = <String>[];
+    String? toast;
+    List<CatpawVod> sorted() => [...vods]..sort(
       (a, b) => (order[a.siteKey] ?? 0).compareTo(order[b.siteKey] ?? 0),
     );
-    return CatpawSearchResult(vods: vods, errors: errors, toast: toast);
+    await Future.wait(
+      candidates.map((site) async {
+        try {
+          final page = await search(
+            site,
+            keyword,
+            timeout: const Duration(seconds: 20),
+          );
+          if (page.vods.isNotEmpty) {
+            vods.addAll(page.vods);
+            onProgress?.call(sorted());
+          }
+          toast ??= page.toast;
+        } catch (e) {
+          errors.add('${site.name}：$e');
+        }
+      }),
+    );
+    return CatpawSearchResult(vods: sorted(), errors: errors, toast: toast);
   }
 }

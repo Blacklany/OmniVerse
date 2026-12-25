@@ -548,11 +548,25 @@ class _CatpawScreenState extends State<CatpawScreen> {
       } else {
         _loading = true;
         _error = null;
+        // Clear stale results so the header count/page never shows
+        // the previous list while the new search is still running.
+        _vods = [];
+        _page = 1;
+        _pageCount = 1;
       }
     });
     try {
       if (_aggregateSearch && !append) {
-        final result = await _service.searchAll(_sites, q);
+        final result = await _service.searchAll(
+          _sites,
+          q,
+          onProgress: (vods) {
+            if (!mounted || gen != _gen) return;
+            // Render each site's results as they arrive instead of
+            // spinning until the slowest spider answers.
+            setState(() => _vods = vods);
+          },
+        );
         if (!mounted || gen != _gen) return;
         setState(() {
           _vods = result.vods;
@@ -568,7 +582,15 @@ class _CatpawScreenState extends State<CatpawScreen> {
         return;
       }
       final site = _site;
-      if (site == null) return;
+      if (site == null) {
+        if (mounted && gen == _gen) {
+          setState(() {
+            _loading = false;
+            _loadingMore = false;
+          });
+        }
+        return;
+      }
       final result = await _service.search(site, q, page: page);
       if (!mounted || gen != _gen) return;
       setState(() {
@@ -1414,8 +1436,10 @@ class _CatpawScreenState extends State<CatpawScreen> {
               ],
             ),
           ),
+        if (_loading && _vods.isNotEmpty)
+          const LinearProgressIndicator(minHeight: 2),
         Expanded(
-          child: _loading
+          child: _loading && _vods.isEmpty
               ? const Center(child: CircularProgressIndicator())
               : _error != null && _vods.isEmpty
               ? _centerMessage(

@@ -709,7 +709,7 @@ BackupData _parseBackupRaw(String raw) {
 
 class AppState extends ChangeNotifier {
   static const String appVersion = '1.2.0';
-  static const int appBuildNumber = 26;
+  static const int appBuildNumber = 27;
 
   AppState({
     BuiltinMusicService? musicService,
