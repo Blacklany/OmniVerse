@@ -414,6 +414,12 @@ class CatpawService {
   String? _startingSourceId;
   final Set<String> _initAttempted = {};
 
+  /// Short-lived search cache (site key + keyword + page): repeat
+  /// searches and aggregate re-runs answer instantly instead of
+  /// re-hitting every spider. Cleared when a new session starts.
+  final Map<String, ({DateTime at, CatpawPage page})> _searchCache = {};
+  static const _searchCacheTtl = Duration(minutes: 5);
+
   CatpawSession? get session => _session;
   String? get runningSourceId => _session?.sourceId;
   String? get startedSourceId => _startedSourceId;
@@ -870,6 +876,9 @@ class CatpawService {
       timeout: const Duration(seconds: 15),
     );
     live.sites = parseConfigSites(map);
+    // Cookies may have changed in the configuration centre:
+    // cached searches (e.g. empty net-disk results) must not stick.
+    _searchCache.clear();
     return live.sites;
   }
 
@@ -1462,18 +1471,28 @@ class CatpawService {
     int page = 1,
     Duration timeout = const Duration(seconds: 25),
   }) async {
+    final cacheKey = '${site.key}|$keyword|$page';
+    final cached = _searchCache[cacheKey];
+    if (cached != null &&
+        DateTime.now().difference(cached.at) < _searchCacheTtl) {
+      return cached.page;
+    }
     await _autoInit(site);
     final map = await _postJson(_siteUri(site, '/search'), {
       'wd': keyword,
       'page': page,
     }, timeout);
-    return parsePage(
+    final result = parsePage(
       map,
       siteKey: site.key,
       siteName: site.name,
       baseUrl: _requireSession().baseUrl,
       fallbackPage: page,
     );
+    if (result.vods.isNotEmpty) {
+      _searchCache[cacheKey] = (at: DateTime.now(), page: result);
+    }
+    return result;
   }
 
   /// Aggregate search across searchable sites (normal sites;
