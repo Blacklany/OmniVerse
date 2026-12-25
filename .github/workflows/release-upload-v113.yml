@@ -1,0 +1,13 @@
+name: release-upload-v113
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload asset to release v1.1.3
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload v1.1.3 release-asset/OmniVerse-unsigned-v1.1.3.ipa --clobber --repo Blacklany/OmniVerse
