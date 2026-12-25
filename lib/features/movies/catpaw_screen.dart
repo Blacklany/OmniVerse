@@ -202,9 +202,10 @@ void setCatpawActiveWithNotice(
   }
 }
 
-/// Configuration centre page: the running bundle's own web UI at
-/// `http://127.0.0.1:<port>/`, where net-disk cookies are filled in.
-/// Rendered by the native WKWebView platform view.
+/// Configuration centre page: the running bundle's own web UI
+/// (current bundles mount it at `http://127.0.0.1:<port>/website/`),
+/// where net-disk cookies are filled in. Rendered by the native
+/// WKWebView platform view.
 class CatpawConfigCenterPage extends StatelessWidget {
   const CatpawConfigCenterPage({super.key, required this.url});
 
@@ -263,10 +264,11 @@ Future<bool> openCatpawConfigCenter(
       Navigator.of(context).pop();
     }
   }
+  final url = await state.catpawService.resolveConfigCenterUrl(session);
   if (!context.mounted) return false;
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => CatpawConfigCenterPage(url: session.configCenterUrl),
+      builder: (_) => CatpawConfigCenterPage(url: url),
     ),
   );
   return true;

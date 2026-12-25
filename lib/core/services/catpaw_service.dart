@@ -24,8 +24,10 @@ import 'package:path_provider/path_provider.dart';
 ///   POST {api}/search  {wd,page}
 /// (Fastify spiders register POST only; GET returns 404.)
 ///
-/// The configuration centre (net-disk cookies etc.) is the web page
-/// at the service root `/`.
+/// The configuration centre (net-disk cookies etc.) is the bundle's
+/// website plugin page: current bundles mount it under `/website/`
+/// (root `/` 404s), older ones served it at the root. The shell
+/// probes the candidate paths and opens the first HTML page.
 ///
 /// The embedded Node runtime can only be started once per app run, so
 /// switching to a different source only takes effect after a full app
@@ -343,8 +345,20 @@ class CatpawSession {
 
   String get baseUrl => 'http://127.0.0.1:$port';
 
+  /// Candidate paths for the configuration centre page, most
+  /// likely first: current bundles mount the website plugin under
+  /// `/website/` (its APIs live at `/website/<service>/...`), older
+  /// bundles served the page at the root.
+  static const configCenterPaths = ['/website/', '/website', '/'];
+
+  /// Probed configuration centre URL, cached once resolved.
+  String? resolvedConfigCenterUrl;
+
   /// Configuration centre web page (net-disk cookies live here).
-  String get configCenterUrl => '$baseUrl/';
+  /// Defaults to the current-bundle path until
+  /// [CatpawService.resolveConfigCenterUrl] probes the service.
+  String get configCenterUrl =>
+      resolvedConfigCenterUrl ?? '$baseUrl${configCenterPaths.first}';
 }
 
 class CatpawService {
@@ -397,6 +411,35 @@ class CatpawService {
   String? get configCenterUrl => _session?.configCenterUrl;
 
   bool isRunning(String sourceId) => _session?.sourceId == sourceId;
+
+  /// Probe the running bundle for its configuration centre page
+  /// and cache the first candidate path that answers with HTML.
+  /// Falls back to the default `/website/` URL when nothing
+  /// answers (the WebView then shows whatever the bundle returns).
+  Future<String> resolveConfigCenterUrl(CatpawSession session) async {
+    final cached = session.resolvedConfigCenterUrl;
+    if (cached != null) return cached;
+    for (final path in CatpawSession.configCenterPaths) {
+      final url = '${session.baseUrl}$path';
+      try {
+        final resp = await _client
+            .get(Uri.parse(url))
+            .timeout(const Duration(seconds: 5));
+        final type = resp.headers['content-type'] ?? '';
+        final body = resp.body.trimLeft().toLowerCase();
+        if (resp.statusCode == 200 &&
+            (type.contains('text/html') ||
+                body.startsWith('<!doctype html') ||
+                body.startsWith('<html'))) {
+          session.resolvedConfigCenterUrl = url;
+          return url;
+        }
+      } catch (_) {
+        // Try the next candidate path.
+      }
+    }
+    return session.configCenterUrl;
+  }
 
   /// Whether selecting [source] now can only take effect after a
   /// full app restart.

@@ -416,7 +416,7 @@ void main() {
       final session = await service.ensureStarted(source);
       expect(session.port, CatpawService.firstPort);
       expect(session.sites.single.key, 'pan');
-      expect(session.configCenterUrl, 'http://127.0.0.1:9988/');
+      expect(session.configCenterUrl, 'http://127.0.0.1:9988/website/');
       expect(started, hasLength(1));
       expect(started.single, endsWith('/catpaw/${source.id}/index.js'));
 
@@ -488,6 +488,52 @@ void main() {
       expect(restored.movieEcosystem, 'catpaw');
       state.dispose();
       restored.dispose();
+    });
+  });
+
+  group('CatPaw config centre path probe', () {
+    CatpawSession session() =>
+        CatpawSession(sourceId: 's', port: 9988, sites: const []);
+
+    test('current bundle: /website/ wins, root 404 skipped', () async {
+      final service = CatpawService(
+        client: MockClient((req) async {
+          if (req.url.path == '/website/') {
+            return http.Response(
+              '<!doctype html><html></html>',
+              200,
+              headers: {'content-type': 'text/html'},
+            );
+          }
+          return http.Response('{"message":"Route not found"}', 404);
+        }),
+      );
+      final s = session();
+      expect(
+        await service.resolveConfigCenterUrl(s),
+        'http://127.0.0.1:9988/website/',
+      );
+      // Cached on the session.
+      expect(s.configCenterUrl, 'http://127.0.0.1:9988/website/');
+    });
+
+    test('older bundle: falls back to root page', () async {
+      final service = CatpawService(
+        client: MockClient((req) async {
+          if (req.url.path == '/') {
+            return http.Response(
+              '<html></html>',
+              200,
+              headers: {'content-type': 'text/html; charset=utf-8'},
+            );
+          }
+          return http.Response('not found', 404);
+        }),
+      );
+      expect(
+        await service.resolveConfigCenterUrl(session()),
+        'http://127.0.0.1:9988/',
+      );
     });
   });
 }
