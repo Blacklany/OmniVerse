@@ -758,10 +758,6 @@ class _WeboxScreenState extends State<WeboxScreen> {
                               vertical: 4,
                             ),
                             children: [
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: Chip(label: Text(field.label)),
-                              ),
                               ...field.options.map(
                                 (o) => Padding(
                                   padding: const EdgeInsets.only(right: 8),

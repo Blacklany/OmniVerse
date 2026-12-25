@@ -10,6 +10,7 @@ import 'package:omniverse/core/services/catpaw_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   group('CatPaw address derivation', () {
     test('md5 address derives script and config in same directory', () {
       final urls = CatpawService.deriveUrls(
@@ -407,6 +408,7 @@ void main() {
         nativeStarter: (scriptPath, workDir) async {
           started.add(scriptPath);
         },
+        startTimeout: const Duration(seconds: 8),
       );
       final source = await service.importInput(
         'https://example.com/catpaw/index.js.md5',

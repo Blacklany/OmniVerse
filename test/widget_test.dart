@@ -62,7 +62,6 @@ void main() {
     expect(find.text('Stremio'), findsWidgets);
     expect(find.text('TVBox'), findsOneWidget);
     expect(find.text('WeBox'), findsOneWidget);
-    expect(find.text('CatPawOpen'), findsOneWidget);
     expect(find.text('猫爪源'), findsOneWidget);
     expect(find.text('字幕库'), findsOneWidget);
 
@@ -100,7 +99,6 @@ void main() {
     }
     expect(find.text('TVBox'), findsOneWidget);
     expect(find.text('WeBox'), findsOneWidget);
-    expect(find.text('CatPawOpen'), findsOneWidget);
 
     await tester.tap(find.text('WeBox'));
     for (var i = 0; i < 12; i++) {

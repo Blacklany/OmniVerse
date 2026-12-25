@@ -180,9 +180,11 @@ class _MoviesScreenState extends State<MoviesScreen> {
   void _showEcosystemPicker(String ecosystem) {
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: AppPalette.sheetBg,
       builder: (sheetCtx) => SafeArea(
-        child: Column(
+        child: SingleChildScrollView(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -219,6 +221,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
               ),
             const SizedBox(height: 8),
           ],
+          ),
         ),
       ),
     );
