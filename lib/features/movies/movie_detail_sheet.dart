@@ -439,6 +439,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                         accentHex: item.accentHex,
                       ),
                     ),
+                  );
                 },
               ),
             ),
