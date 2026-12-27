@@ -1024,6 +1024,56 @@ class CatpawService {
     return result;
   }
 
+  /// Clean a net-disk filename into a display title:
+  /// `某片.2024.2160p.WEB-DL.x265.HDR.mkv` -> `某片 2024`.
+  /// Only touches names that look like filenames (video extension
+  /// or release tags); normal titles pass through untouched.
+  /// Returns (cleanTitle, qualityLabel).
+  static (String, String) cleanVodTitle(String raw) {
+    var name = raw.trim();
+    if (name.isEmpty) return (name, '');
+    final lower = name.toLowerCase();
+    final looksFile = RegExp(
+          r'\.(mkv|mp4|avi|mov|wmv|flv|ts|m2ts|iso|rmvb|webm)$',
+        ).hasMatch(lower) ||
+        RegExp(
+          r'(2160p|1080p|720p|480p|4k|8k|x26[45]|h\.?26[45]|hevc|avc|web-?dl|webrip|bluray|bdrip|hdr10?\+?|dolby|atmos|dts|aac|flac|中字|字幕|双语|国语|粤语|无删减|导演剪辑)',
+          caseSensitive: false,
+        ).hasMatch(name);
+    if (!looksFile) return (name, '');
+    var quality = '';
+    final q = RegExp(r'(2160p|1080p|720p|480p|4K|8K)', caseSensitive: false)
+        .firstMatch(name);
+    if (q != null) quality = q.group(0)!.toUpperCase().replaceAll('P', 'p');
+    name = name.replaceAll(
+      RegExp(r'\.(mkv|mp4|avi|mov|wmv|flv|ts|m2ts|iso|rmvb|webm|srt|ass)$',
+          caseSensitive: false),
+      '',
+    );
+    // Drop bracketed release-group / tag segments.
+    name = name.replaceAll(RegExp(r'\[[^\]]*\]|【[^】]*】|\([^)]*(字幕|中字|双语)[^)]*\)'), ' ');
+    final parts = name
+        .split(RegExp(r'[._\s]+'))
+        .where((t) => t.isNotEmpty)
+        .toList();
+    final kept = <String>[];
+    final tagRe = RegExp(
+      r'^(2160p|1080p|720p|480p|4k|8k|x26[45]|h26[45]|hevc|avc|web|dl|webrip|bluray|bdrip|hdr10?|hdr|dolby|vision|atmos|dts|aac|flac|remux|proper|repack|internal|中字|字幕组?|双语|国语|粤语|无删减|导演剪辑版?|complete|season|episode)$',
+      caseSensitive: false,
+    );
+    for (final t in parts) {
+      if (tagRe.hasMatch(t)) break;
+      if (RegExp(r'^(S\d{1,2}E\d{1,3}|EP?\d{1,3}|第\d+集)$', caseSensitive: false)
+          .hasMatch(t)) {
+        kept.add(t.toUpperCase());
+        break;
+      }
+      kept.add(t);
+    }
+    final cleaned = kept.join(' ').trim();
+    return (cleaned.isEmpty ? raw.trim() : cleaned, quality);
+  }
+
   static CatpawVod parseVod(
     Map<String, dynamic> j, {
     String siteKey = '',
@@ -1037,11 +1087,13 @@ class CatpawService {
       final tail = id.substring(7).split('/').where((s) => s.isNotEmpty);
       name = tail.isEmpty ? '推送链接' : Uri.decodeComponent(tail.last);
     }
+    final (cleanName, quality) = cleanVodTitle(name);
+    final remarks = '${j['vod_remarks'] ?? ''}';
     return CatpawVod(
       id: id,
-      name: name,
+      name: cleanName,
       pic: _resolveLocal('${j['vod_pic'] ?? ''}', baseUrl),
-      remarks: '${j['vod_remarks'] ?? ''}',
+      remarks: remarks.isNotEmpty ? remarks : quality,
       year: '${j['vod_year'] ?? ''}',
       area: '${j['vod_area'] ?? ''}',
       actor: '${j['vod_actor'] ?? ''}',
@@ -1284,6 +1336,39 @@ class CatpawService {
     return base.replace(path: path);
   }
 
+  /// Human wording for site-API failures (v1.2.1): never surface a
+  /// raw `HTTP 500` / `socket hang up` to the user. A meaningful
+  /// message from the bundle itself （如「剩余空间不足，无法转存」)
+  /// is kept verbatim.
+  static String humanError({int? status, String detail = '', Object? error}) {
+    final d = detail.trim();
+    final all = '$d ${error ?? ''}'.toLowerCase();
+    if (d.contains('转存') || d.contains('空间不足') || d.contains('容量')) {
+      return d;
+    }
+    if (all.contains('socket hang up') ||
+        all.contains('connection closed') ||
+        all.contains('connection reset') ||
+        all.contains('broken pipe')) {
+      return '连接中断了（源服务没响应完就断开），点重试再试一次；'
+          '反复出现就换个站点或重启 App 后再进猫爪源';
+    }
+    if (status == 403 || all.contains('403') || all.contains('forbidden')) {
+      return '站点拒绝访问（可能需要先在配置中心填网盘 Cookie，'
+          '或该站暂时限制访问），稍后重试或换个站点';
+    }
+    if (status == 404) {
+      return '站点接口不存在（源可能已更新），换个站点或重新导入源试试';
+    }
+    if (status != null && status >= 500) {
+      return d.isNotEmpty
+          ? '站点内部出错：$d。稍后重试或换个站点'
+          : '站点内部出错，稍后重试或换个站点';
+    }
+    if (d.isNotEmpty) return d;
+    return '站点请求失败，稍后重试或换个站点';
+  }
+
   Future<Map<String, dynamic>> _getJson(
     Uri uri, {
     Duration timeout = const Duration(seconds: 60),
@@ -1299,7 +1384,7 @@ class CatpawService {
       );
     } catch (e) {
       if (e is CatpawException) rethrow;
-      throw CatpawException('猫爪站点请求失败：$e');
+      throw CatpawException(humanError(error: e));
     }
     Object? decoded;
     try {
@@ -1316,20 +1401,51 @@ class CatpawService {
             '${m['message'] ?? m['msg'] ?? m['error'] ?? ''}';
       }
       throw CatpawException(
-        '猫爪站点请求失败：HTTP ${res.statusCode}'
-        '${detail.isEmpty ? '' : '（$detail）'}',
+        humanError(status: res.statusCode, detail: detail),
       );
     }
     if (decoded is Map) return Map<String, dynamic>.from(decoded);
     if (decoded is List) return {'list': decoded};
-    throw const CatpawException('猫爪站点返回了无法解析的结果');
+    throw const CatpawException('站点返回了无法解析的结果，换个站点试试');
   }
 
+  /// POST a site endpoint. Transient failures (403/5xx, socket hang
+  /// up from the local Node service closing a keep-alive connection)
+  /// are retried twice with backoff — except `/play`, whose net-disk
+  /// transfer side effect must never be silently repeated.
   Future<Map<String, dynamic>> _postJson(
     Uri uri, [
     Map<String, dynamic> body = const {},
     Duration timeout = const Duration(seconds: 60),
   ]) async {
+    final retryable = !uri.path.endsWith('/play');
+    Object? lastError;
+    for (var attempt = 0; attempt < (retryable ? 3 : 1); attempt++) {
+      if (attempt > 0) {
+        await Future<void>.delayed(Duration(milliseconds: 600 * attempt));
+      }
+      try {
+        return await _postJsonOnce(uri, body, timeout);
+      } catch (e) {
+        lastError = e;
+        final msg = '$e';
+        // Meaningful bundle errors （转存/空间/Cookie 等） won't heal
+        // by retrying; only transient transport/5xx/403 do.
+        final transient = msg.contains('连接中断') ||
+            msg.contains('拒绝访问') ||
+            msg.contains('内部出错') ||
+            msg.contains('请求超时');
+        if (!retryable || !transient) rethrow;
+      }
+    }
+    throw lastError ?? const CatpawException('站点请求失败，稍后重试');
+  }
+
+  Future<Map<String, dynamic>> _postJsonOnce(
+    Uri uri,
+    Map<String, dynamic> body,
+    Duration timeout,
+  ) async {
     http.Response res;
     try {
       res = await _client
@@ -1338,17 +1454,24 @@ class CatpawService {
             headers: const {
               'Accept': 'application/json',
               'Content-Type': 'application/json',
+              // Align with the official shell's WebView-ish identity;
+              // some spiders 403 unknown/empty UAs. Connection is
+              // left to the HTTP client's keep-alive pool.
+              'User-Agent':
+                  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) '
+                  'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 '
+                  'Mobile/15E148 Safari/604.1',
             },
             body: jsonEncode(body),
           )
           .timeout(timeout);
     } on TimeoutException {
       throw CatpawException(
-        '猫爪站点请求超时（${timeout.inSeconds} 秒），网盘搜索可能较慢，请重试',
+        '站点请求超时（${timeout.inSeconds} 秒），网盘搜索可能较慢，点重试再试一次',
       );
     } catch (e) {
       if (e is CatpawException) rethrow;
-      throw CatpawException('猫爪站点请求失败：$e');
+      throw CatpawException(humanError(error: e));
     }
     Object? decoded;
     try {
@@ -1365,14 +1488,13 @@ class CatpawService {
             '${m['message'] ?? m['msg'] ?? m['error'] ?? ''}';
       }
       throw CatpawException(
-        '猫爪站点请求失败：HTTP ${res.statusCode}'
-        '${detail.isEmpty ? '' : '（$detail）'}',
+        humanError(status: res.statusCode, detail: detail),
       );
     }
     if (decoded is Map) return Map<String, dynamic>.from(decoded);
     if (decoded is List) return {'list': decoded};
     if (decoded == null) return {};
-    throw const CatpawException('猫爪站点返回了无法解析的结果');
+    throw const CatpawException('站点返回了无法解析的结果，换个站点试试');
   }
 
   /// `POST {api}/init`, once per site per run (force after filling

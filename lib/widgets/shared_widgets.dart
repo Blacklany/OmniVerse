@@ -182,6 +182,7 @@ class QualityBadge extends StatelessWidget {
         ? Color.lerp(color, Colors.black, 0.38)!
         : color;
     return Container(
+      constraints: const BoxConstraints(maxWidth: 92),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
       decoration: BoxDecoration(
         color: filled ? color : ink.withValues(alpha: 0.14),
@@ -193,6 +194,8 @@ class QualityBadge extends StatelessWidget {
       ),
       child: Text(
         label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
           color: filled ? Colors.black : ink,
           fontSize: 9.5,
@@ -256,6 +259,19 @@ class PosterCard extends StatelessWidget {
                   borderRadius: radius,
                   showTitle: false,
                 ),
+                // No-cover placeholder: big title initial over the
+                // gradient (never a guessed/mismatched cover).
+                if (imageUrl == null || !imageUrl!.startsWith('http'))
+                  Center(
+                    child: Text(
+                      title.trim().isEmpty ? '影' : title.trim().characters.first,
+                      style: TextStyle(
+                        fontSize: 30,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ),
                 if (badgeLabel != null && badgeLabel!.isNotEmpty)
                   Positioned(
                     top: 6,

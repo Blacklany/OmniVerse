@@ -22,6 +22,25 @@ void main() {
         isTrue,
       );
     });
+    test('human errors never leak raw HTTP/socket wording', () {
+      expect(
+        CatpawService.humanError(status: 500, detail: 'socket hang up'),
+        contains('连接中断'),
+      );
+      expect(CatpawService.humanError(status: 403), contains('拒绝访问'));
+      expect(
+        CatpawService.humanError(status: 500, detail: '剩余空间不足，无法转存'),
+        '剩余空间不足，无法转存',
+      );
+    });
+    test('net-disk filenames clean to a title + quality', () {
+      final (t, q) = CatpawService.cleanVodTitle(
+        '某部电影.2024.2160p.WEB-DL.x265.HDR.中字.mkv',
+      );
+      expect(t, '某部电影 2024');
+      expect(q, '2160p');
+      expect(CatpawService.cleanVodTitle('普通片名').$1, '普通片名');
+    });
     test('direct lines are not net-disk', () {
       expect(
         CatpawService.isNetDiskPlay(

@@ -720,7 +720,17 @@ class _CatpawScreenState extends State<CatpawScreen> {
       }
     } catch (e) {
       if (vod.playGroups.isEmpty) {
-        _toastMsg('详情加载失败：$e');
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('详情加载失败：$e'),
+            duration: const Duration(seconds: 6),
+            action: SnackBarAction(
+              label: '重试',
+              onPressed: () => _openVod(vod),
+            ),
+          ),
+        );
         return;
       }
       _toastMsg('详情加载失败，先用列表信息播放：$e');
@@ -1658,12 +1668,16 @@ class _CatpawScreenState extends State<CatpawScreen> {
                     final vod = _vods[i];
                     return PosterCard(
                       title: vod.name,
-                      subtitle: [
-                        if (_searchMode && _aggregateSearch) vod.siteName,
-                        vod.remarks,
-                        vod.year,
-                      ].where((e) => e.isNotEmpty).join(' · '),
+                      subtitle: [vod.remarks, vod.year]
+                          .where((e) => e.isNotEmpty)
+                          .join(' · '),
                       imageUrl: vod.pic,
+                      // Aggregate results carry a site label badge
+                      // (MiraPlay-style); current-site lists don't
+                      // need it repeated on every card.
+                      badgeLabel: _searchMode && _aggregateSearch
+                          ? vod.siteName
+                          : null,
                       onTap: () => _openVod(vod),
                     );
                   },
