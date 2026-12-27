@@ -481,8 +481,8 @@ void main() {
         () async {
       final client = MockClient((req) async {
         if (req.url.host == 'api.assrt.net') {
-          return http.Response(
-            jsonEncode({
+          return http.Response.bytes(
+            utf8.encode(jsonEncode({
               'sub': {
                 'subs': [
                   {
@@ -493,7 +493,7 @@ void main() {
                   },
                 ],
               },
-            }),
+            })),
             200,
           );
         }

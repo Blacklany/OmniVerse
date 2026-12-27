@@ -556,7 +556,7 @@ https://stream.test/news.m3u8
       String? seenImdb;
       final svc = SubtitleService(client: MockClient((req) async {
         if (req.url.host == 'api.subdl.com') {
-          seenImdb = req.url.queryParameters['imdb_id'];
+          seenImdb ??= req.url.queryParameters['imdb_id'];
           return jsonRes({
             'subtitles': [
               for (var i = 0; i < 30; i++)
@@ -1501,6 +1501,15 @@ https://stream.test/news.m3u8
         });
       });
       final state = AppState(stremio: StremioService(client: client));
+      // No builtin catalog addon: search runs on the user's own addon.
+      state.stremioAddons = [
+        const StremioAddon(
+          id: 'user.catalog', name: '我的片库', version: '1',
+          manifestUrl: 'https://catalog.test/manifest.json',
+          description: '', resources: ['catalog'],
+          types: ['movie', 'series'],
+        ),
+      ];
       final partials = <int>[];
       final outcome = await state.searchMovies(
         'Inception',
