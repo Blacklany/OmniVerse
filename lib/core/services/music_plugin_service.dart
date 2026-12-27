@@ -365,6 +365,7 @@ class MusicPluginService {
     String code,
     String action, [
     List<Object?> args = const [],
+    Duration timeout = const Duration(seconds: 30),
   ]) async {
     final driver =
         '$jsSpiderPrelude\n'
@@ -383,9 +384,16 @@ class MusicPluginService {
         '} catch (e) { __out = {__error: String(e && e.message || e)}; }\n'
         'JSON.stringify(__out == null ? null : __out);';
     try {
+      // Native deadline = timeout (its host req() is capped by the
+      // remaining time, so a hung upstream like Kuwo's nmobi fails
+      // inside the budget); Dart cuts 1s later so the UI never
+      // waits on an orphaned script thread.
       final result = await _jsChannel
-          .invokeMethod<String>('run', {'script': driver, 'timeoutMs': 30000})
-          .timeout(const Duration(seconds: 35));
+          .invokeMethod<String>('run', {
+            'script': driver,
+            'timeoutMs': timeout.inMilliseconds,
+          })
+          .timeout(timeout + const Duration(seconds: 1));
       final decoded = jsonDecode(result ?? 'null');
       if (decoded is Map && decoded['__error'] != null) {
         throw Exception('脚本执行失败：${decoded['__error']}');
@@ -506,14 +514,151 @@ class MusicPluginService {
     }).toList();
   }
 
+  /// Quality strings script plugins expect, best first. iMusic-style
+  /// scripts key on '320k'/'192k'/'128k' — a bare '320' matches no
+  /// branch in e.g. the Kuwo/Netease scripts and resolves to null,
+  /// which read as "plugin cannot play" even though search worked.
+  /// Retrying down the ladder also covers songs with no 320k file
+  /// (Kuwo in particular often only serves a lower bitrate).
+  static const List<String> scriptResolveQualities = ['320k', '192k', '128k'];
+
+  /// Per-quality resolve budget and whole-resolve budget. A hung
+  /// upstream (Kuwo's nmobi with no response) used to spin on
+  /// "正在取播放链接" for the full 30s script deadline — and with
+  /// quality retries that would have tripled. Now one tier gets
+  /// 6s, all tiers together 15s, then playback fails with a
+  /// timeout message instead of spinning.
+  static const Duration scriptResolveAttemptTimeout = Duration(seconds: 6);
+  static const Duration scriptResolveTotalTimeout = Duration(seconds: 15);
+
+  /// Budget for the next resolve attempt given time already spent:
+  /// the per-attempt cap, clipped to what is left of the total.
+  /// Zero/negative means stop retrying. Pure + testable.
+  static Duration resolveAttemptBudget(Duration elapsed) {
+    final remaining = scriptResolveTotalTimeout - elapsed;
+    if (remaining <= Duration.zero) return Duration.zero;
+    return remaining < scriptResolveAttemptTimeout
+        ? remaining
+        : scriptResolveAttemptTimeout;
+  }
+
+  static bool _looksLikeTimeout(Object e) {
+    final text = '$e'.toLowerCase();
+    return text.contains('timeout') || text.contains('超时');
+  }
+
+  static const String _streamUa =
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) '
+      'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 '
+      'Mobile/15E148 Safari/604.1';
+
+  /// Headers a resolved stream URL needs at playback/download time.
+  /// Kuwo/Netease CDNs reject the player's default (no-UA / no-Referer)
+  /// request, so a successfully resolved link still failed to play.
+  /// Host decides first; [sourceHint] (plugin id/name) only breaks the
+  /// tie for CDN alias hosts that carry no source name. Pure + testable.
+  static Map<String, String> streamHeadersFor(
+    String url, {
+    String sourceHint = '',
+  }) {
+    final host = (Uri.tryParse(url)?.host ?? '').toLowerCase();
+    final hint = sourceHint.toLowerCase();
+    final headers = <String, String>{'User-Agent': _streamUa};
+    String? referer;
+    if (host.endsWith('.music.126.net') ||
+        host == 'music.126.net' ||
+        host.contains('163.com')) {
+      referer = 'https://music.163.com/';
+    } else if (host.contains('kuwo.cn') || host.contains('kwcdn')) {
+      referer = 'https://www.kuwo.cn/';
+    } else if (host.contains('gtimg.cn') || host.contains('qqmusic')) {
+      referer = 'https://y.qq.com/';
+    } else if (host.contains('kugou.com')) {
+      referer = 'https://www.kugou.com/';
+    } else if (hint.contains('netease') || hint.contains('网易')) {
+      referer = 'https://music.163.com/';
+    } else if (hint.contains('kuwo') || hint.contains('酷我')) {
+      referer = 'https://www.kuwo.cn/';
+    }
+    if (referer != null) headers['Referer'] = referer;
+    return headers;
+  }
+
+  /// Whether [plugin] is a Netease script plugin, judged from its
+  /// id/name and the script body itself (manifest names vary; the
+  /// script always names its upstream). A bare GDStudio mention is
+  /// not enough — that API also serves other sources.
+  static bool looksLikeNeteasePlugin(MusicPlugin plugin) {
+    final hay =
+        '${plugin.id} ${plugin.name} '
+        '${plugin.settingsValues[scriptKey] ?? ''}'
+            .toLowerCase();
+    return hay.contains('netease') ||
+        hay.contains('网易') ||
+        hay.contains('music.163.com') ||
+        hay.contains('163.com');
+  }
+
+  /// Netease outer-link fallback for when the plugin's own resolve
+  /// (GDStudio etc.) returns nothing: the public outer URL plays the
+  /// free-tier file for a numeric song id. Null for non-Netease
+  /// plugins and non-numeric ids, so it can never fabricate a link
+  /// for another source. Pure + testable.
+  static String? neteaseOuterUrl(MusicPlugin plugin, String trackId) {
+    final id = trackId.trim();
+    if (!RegExp(r'^\d+$').hasMatch(id)) return null;
+    if (!looksLikeNeteasePlugin(plugin)) return null;
+    return 'https://music.163.com/song/media/outer/url?id=$id.mp3';
+  }
+
   Future<String?> resolveStreamUrl(MusicPlugin plugin, String rawTrackId) async {
-    final trackId = rawTrackId.contains(':')
+    final prefix = '${plugin.id}:';
+    final trackId = rawTrackId.startsWith(prefix)
+        ? rawTrackId.substring(prefix.length)
+        : rawTrackId.contains(':')
         ? rawTrackId.substring(rawTrackId.indexOf(':') + 1)
         : rawTrackId;
     if (plugin.format == MusicPluginFormat.script) {
-      final out = await _runScript(_scriptOf(plugin), 'resolve', [trackId, '320']);
-      if (out is Map) return out['url']?.toString();
-      if (out is String && out.startsWith('http')) return out;
+      // Walk the quality ladder: a null/throw at one bitrate (no
+      // such file, region block on that tier, upstream hiccup) must
+      // not end playback when a lower tier would resolve. Each tier
+      // is time-boxed and the whole walk has a total budget, so a
+      // slow/dead upstream fails fast into the next tier and then
+      // into an explicit timeout error — never an endless spinner.
+      final stopwatch = Stopwatch()..start();
+      var timedOut = false;
+      for (final quality in scriptResolveQualities) {
+        final budget = resolveAttemptBudget(stopwatch.elapsed);
+        if (budget < const Duration(seconds: 1)) break;
+        Object? out;
+        try {
+          out = await _runScript(_scriptOf(plugin), 'resolve', [
+            trackId,
+            quality,
+          ], budget);
+        } catch (e) {
+          if (_looksLikeTimeout(e)) timedOut = true;
+          continue;
+        }
+        final url = out is Map
+            ? (out['url'] ?? out['streamUrl'])?.toString()
+            : out is String
+            ? out
+            : null;
+        if (url != null && url.startsWith('http')) return url;
+      }
+      // Every tier came back empty: Netease still has the public
+      // outer link; other sources honestly return null so the UI
+      // can say the plugin failed to resolve (not "no source").
+      final outer = neteaseOuterUrl(plugin, trackId);
+      if (outer != null) return outer;
+      if (timedOut) {
+        throw Exception(
+          '插件「${plugin.name}」取链超时：音源接口无响应'
+          '（已多档重试，${scriptResolveTotalTimeout.inSeconds} 秒内未返回），'
+          '请检查网络/代理后重试或换一首',
+        );
+      }
       return null;
     }
     final params = <String, String>{

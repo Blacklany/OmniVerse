@@ -705,7 +705,7 @@ BackupData _parseBackupRaw(String raw) {
 
 class AppState extends ChangeNotifier {
   static const String appVersion = '1.2.2';
-  static const int appBuildNumber = 31;
+  static const int appBuildNumber = 32;
 
   AppState({
     MusicPluginService? pluginService,
@@ -1893,7 +1893,13 @@ class AppState extends ChangeNotifier {
   }
 
   void addMusicPlugin(MusicPlugin plugin) {
-    musicPlugins.removeWhere((p) => p.id == plugin.id || p.url == plugin.url);
+    // Script plugins all carry url '' — comparing empty urls made
+    // every newly added script plugin evict the previous one
+    // (adding Netease deleted Kuwo). Only a real url identifies a
+    // duplicate; script plugins dedupe by id alone.
+    musicPlugins.removeWhere(
+      (p) => p.id == plugin.id || (plugin.url.isNotEmpty && p.url == plugin.url),
+    );
     // Newly added plugin goes first: appended at the end it looked
     // like the add had failed (list not scrolled, switch off).
     musicPlugins.insert(0, plugin);
@@ -2009,6 +2015,22 @@ class AppState extends ChangeNotifier {
     return '这首歌还没有可用音源，请添加音乐插件后重新搜索匹配';
   }
 
+  /// Why resolving [track] produced no audio, in user words. When
+  /// the track's plugin is still installed, a null resolve means
+  /// the plugin itself failed to return a link (every quality tier
+  /// empty) — saying "no source" sent users hunting for a plugin
+  /// they already had. Only a genuinely source-less track keeps
+  /// the no-source wording.
+  String resolveFailureMessage(MusicTrack track) {
+    if (isRemovedBuiltinTrack(track)) return removedBuiltinMessage;
+    final plugin = musicPlugins.where((p) => p.id == track.source).firstOrNull;
+    if (plugin != null) {
+      return '插件「${plugin.name}」取链失败：多档音质都未返回播放链接，'
+          '可能是地区/版权限制或插件接口暂时不可用，请换一首或稍后再试';
+    }
+    return noSourceMessage(track);
+  }
+
   Future<ResolvedAudio?> _resolveTrackAudio(MusicTrack track) async {
     if (track.source == 'local') {
       // Downloaded file on disk: streamUrl holds the absolute path.
@@ -2046,7 +2068,16 @@ class AppState extends ChangeNotifier {
 
   AudioSource _audioSourceFor(String url, MusicTrack track) =>
       url.startsWith('http')
-      ? AudioSource.uri(Uri.parse(url))
+      // Kuwo/Netease CDNs reject header-less player requests: the
+      // resolved link must carry a browser UA + source Referer or
+      // playback fails even though resolve succeeded.
+      ? AudioSource.uri(
+          Uri.parse(url),
+          headers: MusicPluginService.streamHeadersFor(
+            url,
+            sourceHint: '${track.source} ${track.sourcePluginName}',
+          ),
+        )
       : AudioSource.file(url);
 
   /// Changes quality, persists it, and re-resolves the playing track
@@ -2072,7 +2103,7 @@ class AppState extends ChangeNotifier {
     if (generation != _playGeneration) return;
     isResolvingTrack = false;
     if (audio == null) {
-      musicError = '切换音质失败：${noSourceMessage(track)}，已保持原音质播放';
+      musicError = '切换音质失败：${resolveFailureMessage(track)}，已保持原音质播放';
       notifyListeners();
       return;
     }
@@ -2118,11 +2149,16 @@ class AppState extends ChangeNotifier {
     try {
       final audio = await _resolveTrackAudio(track);
       if (audio == null) {
-        throw Exception(noSourceMessage(track));
+        throw Exception(resolveFailureMessage(track));
       }
       final downloaded = await musicDownloadService.download(
         track: track,
         audio: audio,
+        // Same CDN header requirement as playback.
+        headers: MusicPluginService.streamHeadersFor(
+          audio.url,
+          sourceHint: '${track.source} ${track.sourcePluginName}',
+        ),
         onProgress: (progress) {
           downloadProgress[track.id] = progress;
           notifyListeners();
@@ -2220,6 +2256,12 @@ class AppState extends ChangeNotifier {
 
   static String humanizePlaybackError(Object error) {
     final text = '$error';
+    // Plugin resolve failures already name the plugin and the
+    // cause; keep them verbatim instead of flattening to a generic
+    // playback message.
+    if (text.contains('取链失败') || text.contains('取链超时')) {
+      return text.replaceFirst('Exception: ', '');
+    }
     if (text.contains('-11850') || text.contains('-11828')) {
       return '播放链接已失效或被源站拒绝';
     }
@@ -2354,11 +2396,18 @@ class AppState extends ChangeNotifier {
       audio = await _resolveTrackAudio(track);
     } catch (e) {
       if (generation != _playGeneration) return false;
-      return _failPlayback(track, generation, '取链失败：${humanizePlaybackError(e)}');
+      final reason = humanizePlaybackError(e);
+      return _failPlayback(
+        track,
+        generation,
+        reason.contains('取链失败') || reason.contains('取链超时')
+            ? reason
+            : '取链失败：$reason',
+      );
     }
     if (generation != _playGeneration) return false;
     if (audio == null || audio.url.isEmpty) {
-      return _failPlayback(track, generation, noSourceMessage(track));
+      return _failPlayback(track, generation, resolveFailureMessage(track));
     }
     final url = audio.url;
     try {
