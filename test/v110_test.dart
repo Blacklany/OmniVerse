@@ -578,7 +578,8 @@ void responsiveTests() {
       final delegate =
           grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
       expect(delegate.crossAxisCount, cols);
-      expect(delegate.childAspectRatio, 0.68);
+      // v1.2.1 unified PosterCard (artwork + title/subtitle lines).
+      expect(delegate.childAspectRatio, 0.58);
       state.dispose();
     });
   }
