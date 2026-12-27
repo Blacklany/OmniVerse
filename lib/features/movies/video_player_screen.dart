@@ -567,35 +567,59 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         });
         _maybeSkipIntro();
         _playStartedAt ??= DateTime.now();
-        // Audio-only watchdog: playing with a moving position but
-        // no video dimensions after a few seconds means the video
-        // codec failed to decode. Retry once in software decode.
-        if (!softDecode) {
-          Future<void>.delayed(const Duration(seconds: 5), () async {
-            if (!mounted || generation != _generation || !_usingMpv) {
+        // Stall watchdog: duration known but position stuck at 0
+        // and/or no video dimensions = decoder stall (Dolby Vision
+        // profile 5 / 10-bit HEVC via VideoToolbox) or audio-only.
+        // The old check required position > 0 first, so a stream
+        // stuck at 00:00 never triggered the soft-decode retry.
+        // Buffering gets extra time (big MKV through the local
+        // proxy); a non-buffering stall retries soft, then errors
+        // with a clear switch-line prompt instead of black screen.
+        Future<void>.delayed(Duration.zero, () async {
+          for (final wait in const [6, 8, 10]) {
+            await Future<void>.delayed(Duration(seconds: wait));
+            if (!mounted ||
+                generation != _generation ||
+                !_usingMpv ||
+                !identical(_mpv, player)) {
               return;
             }
             final vp = player.state.videoParams;
             final hasVideo = (vp.dw ?? 0) > 0 || (vp.w ?? 0) > 0;
-            if (hasVideo || _position <= Duration.zero) return;
-            if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('该片编码（可能是杜比视界/10bit/AV1）硬解无画面，已切换软解重试'),
-                duration: Duration(seconds: 4),
-              ),
-            );
-            final pos = _position;
-            final ok = await _initMpv(stream, generation, softDecode: true);
-            if (ok && pos > Duration.zero) {
-              await _mpv?.seek(pos);
-            } else if (!ok && mounted && generation == _generation) {
-              setState(() {
-                _error = '该片编码暂不支持（可能是杜比视界/AV1），软解也没出画面，请换一条线路';
-              });
-            }
-          });
-        }
+            if (hasVideo && _position > Duration.zero) return;
+            if (_buffering && wait != 10) continue;
+            break;
+          }
+          if (!mounted || generation != _generation || !_usingMpv) return;
+          final vp = player.state.videoParams;
+          final hasVideo = (vp.dw ?? 0) > 0 || (vp.w ?? 0) > 0;
+          if (hasVideo && _position > Duration.zero) return;
+          if (softDecode) {
+            setState(() {
+              _isPlaying = false;
+              _error = '这条线路无法播放（可能是杜比视界 DV/4K HDR 编码，'
+                  '硬解和软解都没出画面），请换一条非 DV 的线路'
+                  '（右下角画质按钮，优先 1080p/HDR10）';
+            });
+            return;
+          }
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('该片编码（可能是杜比视界/10bit）硬解无画面，已切换软解重试'),
+              duration: Duration(seconds: 4),
+            ),
+          );
+          final pos = _position;
+          final ok = await _initMpv(stream, generation, softDecode: true);
+          if (ok && pos > Duration.zero) {
+            await _mpv?.seek(pos);
+          } else if (!ok && mounted && generation == _generation) {
+            setState(() {
+              _error = '这条线路无法播放（可能是杜比视界 DV 编码），'
+                  '软解也没出画面，请换一条非 DV 的线路（右下角画质按钮）';
+            });
+          }
+        });
       }
       _mpvSubs.add(
         player.stream.duration.listen((d) {
@@ -646,6 +670,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           // Deep forward cache so pan/proxy throughput dips do not
           // stall playback; pause only when the cache truly empties.
           await platform.setProperty('cache', 'yes');
+          // Never pause-to-fill: with a big MKV behind the local
+          // proxy that parks position at 00:00 on a black screen.
+          await platform.setProperty('cache-pause', 'no');
+          await platform.setProperty('cache-pause-initial', 'no');
           await platform.setProperty('cache-secs', '120');
           await platform.setProperty('demuxer-readahead-secs', '60');
           await platform.setProperty('demuxer-max-bytes', '268435456');
@@ -654,11 +682,23 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           // it off for codecs VT mishandles (Dolby Vision profile 5,
           // 10-bit HEVC variants, AV1 on older chips) which
           // otherwise play audio over a black/green picture.
+          // HDR/DV/4K titles: videotoolbox-copy hands frames back
+          // for tone mapping; direct VT surfaces bypass it and DV
+          // profile 5 can come out black. Do NOT force vo=gpu:
+          // the legacy VO has no DV reshaping/tone mapping, and
+          // media_kit owns the render VO on iOS.
+          final hdrLike = stream.isHdr ||
+              RegExp(r'(dolby|\bdv\b|hdr|2160p|4k)', caseSensitive: false)
+                  .hasMatch('${stream.title} ${stream.name} ${stream.quality}');
           await platform.setProperty(
             'hwdec',
-            softDecode ? 'no' : 'videotoolbox',
+            softDecode
+                ? 'no'
+                : (hdrLike ? 'videotoolbox-copy' : 'videotoolbox'),
           );
-          await platform.setProperty('vo', 'gpu');
+          await platform.setProperty('tone-mapping', 'bt.2446a');
+          await platform.setProperty('hdr-compute-peak', 'no');
+          await platform.setProperty('target-colorspace-hint', 'no');
         }
       } catch (_) {}
       await player.open(
