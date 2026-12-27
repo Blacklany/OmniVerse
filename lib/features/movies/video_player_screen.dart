@@ -11,6 +11,7 @@ import '../../core/services/app_state.dart';
 import '../../core/services/subtitle_service.dart';
 import '../../core/theme/app_themes.dart';
 import '../../widgets/search_history_bar.dart';
+import '../../widgets/shared_widgets.dart';
 import 'subtitle_panel.dart';
 
 class VideoPlayerScreen extends StatefulWidget {
@@ -867,8 +868,6 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                 ),
               ),
 
-            if (_buffering && _videoReady)
-              const Center(child: CircularProgressIndicator()),
             // Subtitle Overlay
             if (activeCue != null)
               Positioned(
@@ -918,14 +917,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
             if (_gestureLabel != null)
               Center(
-                child: Container(
+                child: FrostedCard(
+                  radius: 14,
+                  strong: true,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 18,
                     vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.62),
-                    borderRadius: BorderRadius.circular(14),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -1055,19 +1052,38 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                         icon: const Icon(Icons.replay_10_rounded),
                       ),
                       const SizedBox(width: 24),
-                      IconButton.filled(
-                        style: IconButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: Colors.black,
-                          minimumSize: const Size(64, 64),
-                        ),
-                        onPressed: _togglePlay,
-                        icon: Icon(
-                          _isPlaying
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                          size: 38,
-                        ),
+                      // Buffering state merged into the play/pause
+                      // button (v1.2.2): a spinner ring around it,
+                      // no separate center spinner over the video.
+                      Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          IconButton.filled(
+                            style: IconButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: Colors.black,
+                              minimumSize: const Size(64, 64),
+                            ),
+                            onPressed: _togglePlay,
+                            icon: Icon(
+                              _isPlaying
+                                  ? Icons.pause_rounded
+                                  : Icons.play_arrow_rounded,
+                              size: 38,
+                            ),
+                          ),
+                          if (_buffering && _videoReady)
+                            const IgnorePointer(
+                              child: SizedBox(
+                                width: 72,
+                                height: 72,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 3,
+                                  color: Colors.white70,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                       const SizedBox(width: 24),
                       IconButton(
@@ -1099,12 +1115,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                         children: [
                           Text(_fmt(_position), style: const TextStyle(fontSize: 11.5)),
                           Expanded(
-                            child: Slider(
+                            child: ScrubSlider(
                               activeColor: AppPalette.netflixRed,
                               value: posMs.toDouble(),
-                              min: 0,
                               max: totalMs.toDouble(),
-                              onChanged: (v) => _seek(Duration(milliseconds: v.round())),
+                              formatLabel: (v) =>
+                                  _fmt(Duration(milliseconds: v.round())),
+                              onSeek: (v) =>
+                                  _seek(Duration(milliseconds: v.round())),
                             ),
                           ),
                           Text(_fmt(_duration), style: const TextStyle(fontSize: 11.5)),

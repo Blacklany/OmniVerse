@@ -379,7 +379,7 @@ class _WeboxScreenState extends State<WeboxScreen> {
     if (updated != null) await _selectSource(updated, refresh: true);
   }
 
-  Future<void> _openItem(WeboxItem item) async {
+  Future<void> _openItem(WeboxItem item, {String? heroTag}) async {
     final source = _source;
     if (source == null) return;
     WeboxDetail detail;
@@ -410,6 +410,7 @@ class _WeboxScreenState extends State<WeboxScreen> {
                   imageUrl: item.poster,
                   badges: [(source.name, AppPalette.netflixRed, true)],
                   onClose: () => Navigator.pop(ctx),
+                  heroTag: heroTag,
                 ),
                 if (detail.summary.isNotEmpty) ...[
                   const SizedBox(height: 10),
@@ -838,13 +839,19 @@ class _WeboxScreenState extends State<WeboxScreen> {
                                   );
                                 }
                                 final item = _items[i];
-                                return PosterCard(
+                                final tag = 'webox-$i-${item.id}';
+                                return FadeSlideIn(
+                                  index: i,
+                                  child: PosterCard(
                                   title: item.title,
                                   subtitle: [item.subtitle, item.ratingLabel]
                                       .where((e) => e.isNotEmpty)
                                       .join(' · '),
                                   imageUrl: item.poster,
-                                  onTap: () => _openItem(item),
+                                  heroTag: tag,
+                                  onTap: () =>
+                                      _openItem(item, heroTag: tag),
+                                  ),
                                 );
                               },
                             ),

@@ -184,7 +184,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
     }
   }
 
-  Future<void> _openVod(TvboxVod vod) async {
+  Future<void> _openVod(TvboxVod vod, {String? heroTag}) async {
     final config = _config;
     final site = config?.sites.where((s) => s.key == vod.siteKey).firstOrNull;
     var full = vod;
@@ -241,6 +241,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
                       (full.siteName, AppPalette.netflixRed, true),
                   ],
                   onClose: () => Navigator.pop(ctx),
+                  heroTag: heroTag,
                 ),
                 if (full.content.isNotEmpty) ...[
                   const SizedBox(height: 10),
@@ -778,13 +779,19 @@ class _TvboxScreenState extends State<TvboxScreen> {
                                       itemCount: _vods.length,
                                       itemBuilder: (context, i) {
                                         final vod = _vods[i];
-                                        return PosterCard(
+                                        final tag = 'tvbox-$i-${vod.id}';
+                                        return FadeSlideIn(
+                                          index: i,
+                                          child: PosterCard(
                                           title: vod.name,
                                           subtitle: [vod.siteName, vod.remarks]
                                               .where((e) => e.isNotEmpty)
                                               .join(' · '),
                                           imageUrl: vod.pic,
-                                          onTap: () => _openVod(vod),
+                                          heroTag: tag,
+                                          onTap: () =>
+                                              _openVod(vod, heroTag: tag),
+                                          ),
                                         );
                                       },
                                     ),

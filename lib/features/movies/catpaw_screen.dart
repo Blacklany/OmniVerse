@@ -676,7 +676,7 @@ class _CatpawScreenState extends State<CatpawScreen> {
     return _site;
   }
 
-  Future<void> _openVod(CatpawVod vod) async {
+  Future<void> _openVod(CatpawVod vod, {String? heroTag}) async {
     final site = _siteFor(vod);
     if (site == null) return;
     // Discovery/index sites （豆瓣首页 etc., `indexs: 1`) have no
@@ -761,6 +761,7 @@ class _CatpawScreenState extends State<CatpawScreen> {
                   imageUrl: detail.pic,
                   badges: [(site.name, AppPalette.netflixRed, true)],
                   onClose: () => Navigator.pop(ctx),
+                  heroTag: heroTag,
                 ),
                 if (detail.actor.isNotEmpty || detail.director.isNotEmpty)
                   Padding(
@@ -1666,7 +1667,10 @@ class _CatpawScreenState extends State<CatpawScreen> {
                       );
                     }
                     final vod = _vods[i];
-                    return PosterCard(
+                    final tag = 'catpaw-$i-${vod.id}';
+                    return FadeSlideIn(
+                      index: i,
+                      child: PosterCard(
                       title: vod.name,
                       subtitle: [vod.remarks, vod.year]
                           .where((e) => e.isNotEmpty)
@@ -1678,7 +1682,9 @@ class _CatpawScreenState extends State<CatpawScreen> {
                       badgeLabel: _searchMode && _aggregateSearch
                           ? vod.siteName
                           : null,
-                      onTap: () => _openVod(vod),
+                      heroTag: tag,
+                      onTap: () => _openVod(vod, heroTag: tag),
+                      ),
                     );
                   },
                   ),

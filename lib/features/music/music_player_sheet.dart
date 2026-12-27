@@ -316,19 +316,6 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                             ],
                           ),
                         )
-                      else if (widget.state.isBufferingMusic &&
-                          !widget.state.isMusicPlaying)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
-                              const SizedBox(width: 8),
-                              Text('缓冲中…', style: TextStyle(color: tokens.textSecondary, fontSize: 12)),
-                            ],
-                          ),
-                        )
                       else if (widget.state.musicError != null &&
                           !widget.state.isMusicPlaying)
                         Padding(
@@ -351,15 +338,14 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                             ],
                           ),
                         ),
-                      // Progress slider
-                      Slider(
+                      // Progress slider with drag preview; seeks
+                      // once on release (v1.2.2).
+                      ScrubSlider(
                         activeColor: tokens.accent,
-                        inactiveColor: AppPalette.trackFill,
                         value: curSec.toDouble(),
-                        min: 0,
                         max: maxSec.toDouble(),
-                        onChanged: (v) =>
-                            widget.state.seekMusic(Duration(seconds: v.round())),
+                        onSeek: (v) => widget.state
+                            .seekMusic(Duration(seconds: v.round())),
                       ),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -394,23 +380,44 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                             onPressed: widget.state.skipPreviousTrack,
                             icon: const Icon(Icons.skip_previous_rounded),
                           ),
-                          IconButton.filled(
-                            style: IconButton.styleFrom(
-                              backgroundColor: style == MusicUiStyle.spotify
-                                  ? tokens.accent
-                                  : tokens.textPrimary,
-                              foregroundColor: style == MusicUiStyle.spotify
-                                  ? tokens.onAccent
-                                  : tokens.background,
-                              minimumSize: const Size(66, 66),
-                            ),
-                            onPressed: widget.state.toggleMusicPlayPause,
-                            icon: Icon(
-                              widget.state.isMusicPlaying
-                                  ? Icons.pause_rounded
-                                  : Icons.play_arrow_rounded,
-                              size: 38,
-                            ),
+                          // Buffering merged into the play button:
+                          // spinner ring, no separate hint row.
+                          Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              IconButton.filled(
+                                style: IconButton.styleFrom(
+                                  backgroundColor:
+                                      style == MusicUiStyle.spotify
+                                          ? tokens.accent
+                                          : tokens.textPrimary,
+                                  foregroundColor:
+                                      style == MusicUiStyle.spotify
+                                          ? tokens.onAccent
+                                          : tokens.background,
+                                  minimumSize: const Size(66, 66),
+                                ),
+                                onPressed:
+                                    widget.state.toggleMusicPlayPause,
+                                icon: Icon(
+                                  widget.state.isMusicPlaying
+                                      ? Icons.pause_rounded
+                                      : Icons.play_arrow_rounded,
+                                  size: 38,
+                                ),
+                              ),
+                              if (widget.state.isBufferingMusic)
+                                IgnorePointer(
+                                  child: SizedBox(
+                                    width: 74,
+                                    height: 74,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 3,
+                                      color: tokens.accent,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                           IconButton(
                             iconSize: 36,

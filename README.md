@@ -6,11 +6,13 @@
 - Bundle ID：`com.omniverse.omniverse`
 - 最低系统：iOS 15.0（iPhone / iPad 通用）
 - 交付形式：未签名 IPA，需要用自己的证书签名后安装（LCSign、AltStore、SideStore 等均可）
-- 当前版本：v1.2.1（见 [Releases](https://github.com/Blacklany/OmniVerse/releases)）
+- 当前版本：v1.2.2（见 [Releases](https://github.com/Blacklany/OmniVerse/releases)）
 
 > **本 App 不带任何内置源**：没有内置影视插件、音源、字幕源，书架、书源、IPTV、歌单也初始为空。所有内容都来自你自己添加的插件 / 源 / 订阅，按各页引导粘贴链接添加即可。旧版本升级时，旧的内置默认插件与音源会被自动移除，你自己添加的源全部保留。
 
 ## 功能
+
+- **丝滑 UI（v1.2.2）**：统一普通毛玻璃磨砂卡片（非液态玻璃）、iPad 宽屏顶部悬浮胶囊导航（手机仍底部导航）、继续观看按片名聚合堆叠、进度条拖动预览松手才 seek、缓冲状态合并到播放/暂停按钮、海报 Hero 转场与列表入场 stagger 淡入、页面转场弹簧曲线、卡片按压跟手缩放。
 
 ### 🎬 影视
 

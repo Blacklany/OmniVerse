@@ -160,6 +160,8 @@ class _OmniVerseShell extends StatelessWidget {
         // Keyboard up: hide the bottom bar + mini player so search
         // fields are not pushed/crowded by the overlay navigation.
         final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
+        // Wide screens (iPad): top floating capsule nav, no bottom bar.
+        final wide = isWideShell(context);
         return Scaffold(
           resizeToAvoidBottomInset: false,
           body: Stack(
@@ -190,11 +192,25 @@ class _OmniVerseShell extends StatelessWidget {
                   ),
                 ],
               ),
+              if (wide)
+                Positioned(
+                  top: MediaQuery.paddingOf(context).top + 4,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: OmniTopCapsuleNav(
+                      selectedIndex: state.currentSection.index,
+                      accent: activeAccent,
+                      onDestinationSelected: (idx) =>
+                          state.setSection(AppSection.values[idx]),
+                    ),
+                  ),
+                ),
               if (!keyboardUp)
                 Positioned(
                 left: 0,
                 right: 0,
-                bottom: 0,
+                bottom: wide ? MediaQuery.paddingOf(context).bottom : 0,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -219,12 +235,13 @@ class _OmniVerseShell extends StatelessWidget {
                         );
                       },
                     ),
-                    OmniBottomNavBar(
-                      selectedIndex: state.currentSection.index,
-                      accent: activeAccent,
-                      onDestinationSelected: (idx) =>
-                          state.setSection(AppSection.values[idx]),
-                    ),
+                    if (!wide)
+                      OmniBottomNavBar(
+                        selectedIndex: state.currentSection.index,
+                        accent: activeAccent,
+                        onDestinationSelected: (idx) =>
+                            state.setSection(AppSection.values[idx]),
+                      ),
                   ],
                 ),
               ),

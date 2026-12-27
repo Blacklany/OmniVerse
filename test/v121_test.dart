@@ -5,9 +5,9 @@ import 'package:omniverse/core/theme/app_themes.dart';
 import 'package:omniverse/widgets/shared_widgets.dart';
 
 void main() {
-  test('app version is 1.2.1+29', () {
-    expect(AppState.appVersion, '1.2.1');
-    expect(AppState.appBuildNumber, 29);
+  test('app version is 1.2.2+30', () {
+    expect(AppState.appVersion, '1.2.2');
+    expect(AppState.appBuildNumber, 30);
   });
 
   testWidgets('PosterCard: 13pt title / 11pt subtitle below artwork',

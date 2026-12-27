@@ -13,10 +13,14 @@ class MovieDetailSheet extends StatefulWidget {
     super.key,
     required this.state,
     required this.media,
+    this.heroTag,
   });
 
   final AppState state;
   final MediaTitle media;
+
+  /// Poster Hero tag from the tapped card (v1.2.2 flight).
+  final String? heroTag;
 
   @override
   State<MovieDetailSheet> createState() => _MovieDetailSheetState();
@@ -271,6 +275,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
               if (m.rating > 0) ('★ ${m.rating}', Colors.amber, false),
             ],
             onClose: () => Navigator.pop(context),
+            heroTag: widget.heroTag,
           ),
           const SizedBox(height: 16),
           Row(
@@ -419,24 +424,27 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                 separatorBuilder: (_, _) => const SizedBox(width: 10),
                 itemBuilder: (_, i) {
                   final item = _similar[i];
-                  return GestureDetector(
-                    onTap: () => showModalBottomSheet<void>(
-                      context: context,
-                      isScrollControlled: true,
-                      backgroundColor: AppPalette.sheetBg,
-                      builder: (_) =>
-                          MovieDetailSheet(state: widget.state, media: item),
-                    ),
-                    child: SizedBox(
-                      width: 112,
-                      child: PosterCard(
-                        title: item.title,
-                        subtitle:
-                            '${item.year}${item.rating > 0 ? ' · ★ ${item.rating}' : ''}',
-                        imageUrl: item.posterUrl,
-                        paletteStart: item.paletteStart,
-                        paletteEnd: item.paletteEnd,
-                        accentHex: item.accentHex,
+                  final tag = 'similar-${item.id}';
+                  return SizedBox(
+                    width: 112,
+                    child: PosterCard(
+                      title: item.title,
+                      subtitle:
+                          '${item.year}${item.rating > 0 ? ' · ★ ${item.rating}' : ''}',
+                      imageUrl: item.posterUrl,
+                      paletteStart: item.paletteStart,
+                      paletteEnd: item.paletteEnd,
+                      accentHex: item.accentHex,
+                      heroTag: tag,
+                      onTap: () => showModalBottomSheet<void>(
+                        context: context,
+                        isScrollControlled: true,
+                        backgroundColor: AppPalette.sheetBg,
+                        builder: (_) => MovieDetailSheet(
+                          state: widget.state,
+                          media: item,
+                          heroTag: tag,
+                        ),
                       ),
                     ),
                   );

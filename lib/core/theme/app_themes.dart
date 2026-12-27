@@ -61,6 +61,19 @@ class AppPalette {
   static Color get iptvInputFill =>
       lightMode ? const Color(0xFFEEEEF2) : const Color(0xFF172033);
 
+  // Unified plain frosted-glass tokens (v1.2.2): backdrop blur +
+  // translucent fill + hairline border. Deliberately ordinary
+  // frosted glass only -- no liquid-glass simulation.
+  static const double frostedRadius = 16;
+  static const double frostedBlur = 18;
+  static Color get frostedFill => lightMode
+      ? Colors.white.withValues(alpha: 0.72)
+      : const Color(0xFF141418).withValues(alpha: 0.72);
+  static Color get frostedFillStrong => lightMode
+      ? Colors.white.withValues(alpha: 0.88)
+      : const Color(0xFF1D1D24).withValues(alpha: 0.88);
+  static Color get frostedBorder => hairline;
+
   static MusicThemeTokens forMusicStyle(MusicUiStyle style) {
     final dark = _darkMusicTokens(style);
     if (!lightMode) return dark;
@@ -221,8 +234,24 @@ class MusicThemeTokens {
   final String badgeLabel;
 }
 
-/// App-wide page transition (v1.1.1): short fade + slight rise,
-/// calmer than the default Cupertino slide for a media app.
+/// Gentle spring curve (v1.2.2): ease-out with a small overshoot so
+/// motion settles like a spring instead of stopping dead. Output may
+/// exceed 1 slightly -- use for offsets/scales, clamp for opacity.
+class OmniSpringCurve extends Curve {
+  const OmniSpringCurve();
+
+  @override
+  double transformInternal(double t) {
+    // easeOutBack with a restrained overshoot (c1 = 1.2).
+    const c1 = 1.2;
+    const c3 = c1 + 1;
+    final u = t - 1;
+    return 1 + c3 * u * u * u + c1 * u * u;
+  }
+}
+
+/// App-wide page transition (v1.2.2): fade + slight rise + settle
+/// scale on a spring curve, calmer than the default Cupertino slide.
 class OmniPageTransitionsBuilder extends PageTransitionsBuilder {
   const OmniPageTransitionsBuilder();
 
@@ -234,19 +263,27 @@ class OmniPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final curved = CurvedAnimation(
+    final fade = CurvedAnimation(
       parent: animation,
       curve: Curves.easeOutCubic,
       reverseCurve: Curves.easeInCubic,
     );
+    final spring = CurvedAnimation(
+      parent: animation,
+      curve: const OmniSpringCurve(),
+      reverseCurve: Curves.easeInCubic,
+    );
     return FadeTransition(
-      opacity: curved,
+      opacity: fade,
       child: SlideTransition(
         position: Tween<Offset>(
-          begin: const Offset(0, 0.025),
+          begin: const Offset(0, 0.03),
           end: Offset.zero,
-        ).animate(curved),
-        child: child,
+        ).animate(spring),
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.985, end: 1).animate(spring),
+          child: child,
+        ),
       ),
     );
   }

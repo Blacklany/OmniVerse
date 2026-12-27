@@ -11,6 +11,7 @@ import '../../core/services/app_state.dart';
 import '../../core/services/subtitle_service.dart';
 import '../../core/stream_ranking.dart';
 import '../../widgets/search_history_bar.dart';
+import '../../widgets/shared_widgets.dart';
 import 'subtitle_panel.dart';
 
 /// P2P playback for infoHash seed streams: libtorrent downloads
@@ -469,17 +470,18 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
                         children: [
                           Text(_fmt(_position), style: const TextStyle(fontSize: 11.5)),
                           Expanded(
-                            child: Slider(
+                            child: ScrubSlider(
                               value: _duration.inMilliseconds == 0
                                   ? 0
                                   : _position.inMilliseconds
                                       .clamp(0, _duration.inMilliseconds)
                                       .toDouble(),
-                              min: 0,
                               max: _duration.inMilliseconds == 0
                                   ? 1
                                   : _duration.inMilliseconds.toDouble(),
-                              onChanged: (v) => _player.seek(
+                              formatLabel: (v) =>
+                                  _fmt(Duration(milliseconds: v.round())),
+                              onSeek: (v) => _player.seek(
                                 Duration(milliseconds: v.round()),
                               ),
                             ),

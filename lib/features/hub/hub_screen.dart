@@ -793,12 +793,7 @@ class HubScreen extends StatelessWidget {
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 8),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: AppPalette.card,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppPalette.hairline),
-                    ),
+                  FrostedCard(
                     child: Column(
                       children: [
                       _toolCard(

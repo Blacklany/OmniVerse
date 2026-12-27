@@ -704,8 +704,8 @@ BackupData _parseBackupRaw(String raw) {
 }
 
 class AppState extends ChangeNotifier {
-  static const String appVersion = '1.2.1';
-  static const int appBuildNumber = 29;
+  static const String appVersion = '1.2.2';
+  static const int appBuildNumber = 30;
 
   AppState({
     MusicPluginService? pluginService,

@@ -24,11 +24,101 @@ bool miniPlayerVisible(AppState state) {
 /// bar (64 + safe area) plus the mini player bar (58 + 8 margin) only
 /// while it is visible, plus a normal 16 content margin. Replaces the
 /// fixed 150 left over from the floating glass capsule era.
+/// Wide screens (iPad) use the top floating capsule nav instead of
+/// the bottom bar (v1.2.2).
+bool isWideShell(BuildContext context) =>
+    MediaQuery.sizeOf(context).width >= 760;
+
 double shellBottomContentInset(BuildContext context, AppState state) {
+  if (isWideShell(context)) {
+    // No bottom bar on wide screens; only the mini player floats.
+    return (miniPlayerVisible(state) ? 74 : 0) +
+        MediaQuery.paddingOf(context).bottom +
+        16;
+  }
   return 64 +
       MediaQuery.paddingOf(context).bottom +
       (miniPlayerVisible(state) ? 66 : 0) +
       16;
+}
+
+/// Unified plain frosted-glass card (v1.2.2): backdrop blur +
+/// translucent fill + hairline border, one radius everywhere.
+/// Ordinary frosted glass only -- no liquid-glass simulation.
+class FrostedCard extends StatelessWidget {
+  const FrostedCard({
+    super.key,
+    required this.child,
+    this.radius = AppPalette.frostedRadius,
+    this.padding,
+    this.margin,
+    this.strong = false,
+  });
+
+  final Widget child;
+  final double radius;
+  final EdgeInsetsGeometry? padding;
+  final EdgeInsetsGeometry? margin;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: margin,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(
+            sigmaX: AppPalette.frostedBlur,
+            sigmaY: AppPalette.frostedBlur,
+          ),
+          child: Container(
+            padding: padding,
+            decoration: BoxDecoration(
+              color: strong
+                  ? AppPalette.frostedFillStrong
+                  : AppPalette.frostedFill,
+              borderRadius: BorderRadius.circular(radius),
+              border: Border.all(color: AppPalette.frostedBorder),
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Follow-the-finger press feedback (v1.2.2): scales down while the
+/// finger is down and springs back on release. Uses a [Listener] so
+/// it never steals the child's own tap/long-press gestures.
+class PressScale extends StatefulWidget {
+  const PressScale({super.key, required this.child, this.scale = 0.965});
+
+  final Widget child;
+  final double scale;
+
+  @override
+  State<PressScale> createState() => _PressScaleState();
+}
+
+class _PressScaleState extends State<PressScale> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: (_) => setState(() => _down = true),
+      onPointerUp: (_) => setState(() => _down = false),
+      onPointerCancel: (_) => setState(() => _down = false),
+      child: AnimatedScale(
+        scale: _down ? widget.scale : 1,
+        duration: const Duration(milliseconds: 180),
+        curve: const OmniSpringCurve(),
+        child: widget.child,
+      ),
+    );
+  }
 }
 
 /// Procedural cinematic poster/cover artwork that always looks crisp offline & online.
@@ -224,6 +314,7 @@ class PosterCard extends StatelessWidget {
     this.badgeLabel,
     this.onTap,
     this.onLongPress,
+    this.heroTag,
   });
 
   final String title;
@@ -236,18 +327,15 @@ class PosterCard extends StatelessWidget {
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
+  /// Unique-per-instance Hero tag for the poster -> detail flight.
+  /// Must differ between rows showing the same title.
+  final String? heroTag;
+
   static const double radius = 9;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      onLongPress: onLongPress,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Stack(
+    final artwork = Stack(
               fit: StackFit.expand,
               children: [
                 ProceduralArtwork(
@@ -283,9 +371,20 @@ class PosterCard extends StatelessWidget {
                     ),
                   ),
               ],
+            );
+    return PressScale(
+      child: GestureDetector(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: heroTag == null
+                  ? artwork
+                  : Hero(tag: heroTag!, child: artwork),
             ),
-          ),
-          const SizedBox(height: 6),
+            const SizedBox(height: 6),
           Text(
             title,
             maxLines: 1,
@@ -306,9 +405,10 @@ class PosterCard extends StatelessWidget {
                 color: AppPalette.textSecondary,
               ),
             )
-          else
-            const SizedBox(height: 14),
-        ],
+            else
+              const SizedBox(height: 14),
+          ],
+        ),
       ),
     );
   }
@@ -330,6 +430,7 @@ class DetailBackdropHeader extends StatelessWidget {
     this.badges = const [],
     this.onClose,
     this.height = 264,
+    this.heroTag,
   });
 
   final String title;
@@ -343,9 +444,12 @@ class DetailBackdropHeader extends StatelessWidget {
   final VoidCallback? onClose;
   final double height;
 
+  /// Matching [PosterCard.heroTag] for the poster -> detail flight.
+  final String? heroTag;
+
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final header = Container(
       height: height,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
@@ -454,6 +558,8 @@ class DetailBackdropHeader extends StatelessWidget {
         ],
       ),
     );
+    if (heroTag == null) return header;
+    return Hero(tag: heroTag!, child: header);
   }
 }
 
@@ -549,17 +655,13 @@ class GlobalMiniPlayer extends StatelessWidget {
     required IconData trailingIcon,
     VoidCallback? onClose,
   }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        decoration: BoxDecoration(
-          color: AppPalette.card,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppPalette.hairline),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
+    return PressScale(
+      scale: 0.985,
+      child: GestureDetector(
+        onTap: onTap,
+        child: FrostedCard(
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          strong: true,
           child: SizedBox(
             height: 58,
               child: Stack(
@@ -630,13 +732,22 @@ class GlobalMiniPlayer extends StatelessWidget {
                           ),
                         IconButton(
                           onPressed: onPlayPause,
-                          icon: Icon(
-                            isPlaying
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded,
-                            color: AppPalette.textPrimary,
-                            size: 26,
-                          ),
+                          icon: state.isBufferingMusic && !isPlaying
+                              ? SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.4,
+                                    color: accent,
+                                  ),
+                                )
+                              : Icon(
+                                  isPlaying
+                                      ? Icons.pause_rounded
+                                      : Icons.play_arrow_rounded,
+                                  color: AppPalette.textPrimary,
+                                  size: 26,
+                                ),
                         ),
                         IconButton(
                           onPressed: onTrailing,
@@ -1045,69 +1156,93 @@ class OmniBottomNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Plain frosted glass (v1.2.1): backdrop blur + translucent fill,
+    // Plain frosted glass: backdrop blur + translucent fill,
     // dark/light aware. Deliberately not liquid glass.
     return ClipRect(
       child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        filter: ui.ImageFilter.blur(
+          sigmaX: AppPalette.frostedBlur,
+          sigmaY: AppPalette.frostedBlur,
+        ),
         child: Container(
           key: const ValueKey('omni-bottom-nav-bar'),
           decoration: BoxDecoration(
-            color: AppPalette.lightMode
-                ? Colors.white.withValues(alpha: 0.72)
-                : const Color(0xFF141418).withValues(alpha: 0.72),
-            border: Border(top: BorderSide(color: AppPalette.hairline)),
+            color: AppPalette.frostedFill,
+            border: Border(top: BorderSide(color: AppPalette.frostedBorder)),
           ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: barHeight,
-          child: Row(
-            children: [
-              for (var i = 0; i < _items.length; i++)
-                Expanded(
-                  child: InkWell(
-                    onTap: () => onDestinationSelected(i),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 3,
-                          ),
+          child: SafeArea(
+            top: false,
+            child: SizedBox(
+              height: barHeight,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final itemWidth = constraints.maxWidth / _items.length;
+                  return Stack(
+                    children: [
+                      // Sliding selection pill (spring settle).
+                      AnimatedPositioned(
+                        duration: const Duration(milliseconds: 420),
+                        curve: const OmniSpringCurve(),
+                        left: selectedIndex * itemWidth +
+                            (itemWidth - 56) / 2,
+                        top: 7,
+                        width: 56,
+                        height: 30,
+                        child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: i == selectedIndex
-                                ? accent.withValues(alpha: 0.20)
-                                : Colors.transparent,
+                            color: accent.withValues(alpha: 0.20),
                             borderRadius: BorderRadius.circular(16),
                           ),
-                          child: Icon(
-                            i == selectedIndex ? _items[i].$2 : _items[i].$1,
-                            size: 24,
-                            color:
-                                i == selectedIndex ? accent : AppPalette.textSecondary,
-                          ),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _items[i].$3,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: i == selectedIndex
-                                ? FontWeight.w800
-                                : FontWeight.w500,
-                            color:
-                                i == selectedIndex ? accent : AppPalette.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
+                      ),
+                      Row(
+                        children: [
+                          for (var i = 0; i < _items.length; i++)
+                            Expanded(
+                              child: PressScale(
+                                scale: 0.92,
+                                child: InkWell(
+                                  onTap: () => onDestinationSelected(i),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      SizedBox(
+                                        height: 30,
+                                        child: Icon(
+                                          i == selectedIndex
+                                              ? _items[i].$2
+                                              : _items[i].$1,
+                                          size: 24,
+                                          color: i == selectedIndex
+                                              ? accent
+                                              : AppPalette.textSecondary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        _items[i].$3,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: i == selectedIndex
+                                              ? FontWeight.w800
+                                              : FontWeight.w500,
+                                          color: i == selectedIndex
+                                              ? accent
+                                              : AppPalette.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
           ),
         ),
       ),
@@ -1115,10 +1250,103 @@ class OmniBottomNavBar extends StatelessWidget {
   }
 }
 
-/// Restrained list-entrance animation (v1.1.1): fade + 10px rise,
-/// staggered by [index] (capped so long lists never lag). Runs once
-/// per mount; scrolling re-mounts replay it briefly, which reads as
-/// a soft cascade rather than a hard pop.
+/// Wide-screen top floating capsule navigation (v1.2.2): plain
+/// frosted capsule centered over the app bar area on iPad-width
+/// screens, replacing the bottom bar. Same destinations/accent.
+class OmniTopCapsuleNav extends StatelessWidget {
+  const OmniTopCapsuleNav({
+    super.key,
+    required this.selectedIndex,
+    required this.accent,
+    required this.onDestinationSelected,
+  });
+
+  final int selectedIndex;
+  final Color accent;
+  final ValueChanged<int> onDestinationSelected;
+
+  static const double capsuleHeight = 52;
+  static const double _itemWidth = 76;
+
+  @override
+  Widget build(BuildContext context) {
+    const items = OmniBottomNavBar._items;
+    return FrostedCard(
+      key: const ValueKey('omni-top-capsule-nav'),
+      radius: 999,
+      strong: true,
+      child: SizedBox(
+        height: capsuleHeight,
+        width: _itemWidth * items.length + 8,
+        child: Stack(
+          children: [
+            AnimatedPositioned(
+              duration: const Duration(milliseconds: 420),
+              curve: const OmniSpringCurve(),
+              left: 4 + selectedIndex * _itemWidth,
+              top: 6,
+              width: _itemWidth,
+              height: capsuleHeight - 12,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.20),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                const SizedBox(width: 4),
+                for (var i = 0; i < items.length; i++)
+                  SizedBox(
+                    width: _itemWidth,
+                    child: PressScale(
+                      scale: 0.92,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: () => onDestinationSelected(i),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              i == selectedIndex ? items[i].$2 : items[i].$1,
+                              size: 20,
+                              color: i == selectedIndex
+                                  ? accent
+                                  : AppPalette.textSecondary,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              items[i].$3,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: i == selectedIndex
+                                    ? FontWeight.w800
+                                    : FontWeight.w500,
+                                color: i == selectedIndex
+                                    ? accent
+                                    : AppPalette.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                const SizedBox(width: 4),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// List-entrance animation (v1.2.2): fade + 14px rise + settle
+/// scale on a spring curve, staggered by [index] (capped so long
+/// lists never lag). Runs once per mount; scrolling re-mounts replay
+/// it briefly, which reads as a soft cascade rather than a hard pop.
 class FadeSlideIn extends StatelessWidget {
   const FadeSlideIn({super.key, required this.child, this.index = 0});
 
@@ -1130,21 +1358,121 @@ class FadeSlideIn extends StatelessWidget {
     final delayMs = (index.clamp(0, 11)) * 28;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: Duration(milliseconds: 320 + delayMs),
-      curve: Curves.easeOutCubic,
+      duration: Duration(milliseconds: 380 + delayMs),
+      curve: const OmniSpringCurve(),
       builder: (context, t, child) {
         // Hold at 0 during the stagger delay portion.
-        final start = delayMs / (320 + delayMs);
+        final start = delayMs / (380 + delayMs);
         final v = t <= start ? 0.0 : (t - start) / (1 - start);
         return Opacity(
-          opacity: v,
+          opacity: v.clamp(0.0, 1.0),
           child: Transform.translate(
-            offset: Offset(0, 10 * (1 - v)),
-            child: child,
+            offset: Offset(0, 14 * (1 - v)),
+            child: Transform.scale(
+              scale: 0.97 + 0.03 * v,
+              child: child,
+            ),
           ),
         );
       },
       child: child,
+    );
+  }
+}
+
+/// Progress slider with smooth drag preview (v1.2.2): while
+/// scrubbing, only the thumb + a frosted time bubble follow the
+/// finger -- the player is seeked once, on release, instead of on
+/// every drag tick (which stuttered badly on network streams).
+class ScrubSlider extends StatefulWidget {
+  const ScrubSlider({
+    super.key,
+    required this.value,
+    required this.max,
+    required this.onSeek,
+    this.activeColor,
+    this.formatLabel,
+  });
+
+  /// Current position and duration, same unit (seconds or ms).
+  final double value;
+  final double max;
+  final ValueChanged<double> onSeek;
+  final Color? activeColor;
+
+  /// Formats a position value for the preview bubble.
+  final String Function(double value)? formatLabel;
+
+  @override
+  State<ScrubSlider> createState() => _ScrubSliderState();
+}
+
+class _ScrubSliderState extends State<ScrubSlider> {
+  double? _scrub;
+
+  String _label(double v) {
+    if (widget.formatLabel != null) return widget.formatLabel!(v);
+    final s = v.round();
+    final m = (s ~/ 60).toString().padLeft(2, '0');
+    final sec = (s % 60).toString().padLeft(2, '0');
+    return '$m:$sec';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final max = widget.max <= 0 ? 1.0 : widget.max;
+    final value = (_scrub ?? widget.value).clamp(0.0, max);
+    final scrubbing = _scrub != null;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            trackHeight: scrubbing ? 5 : 3.5,
+            thumbShape: RoundSliderThumbShape(
+              enabledThumbRadius: scrubbing ? 10 : 7,
+            ),
+            overlayShape: const RoundSliderOverlayShape(overlayRadius: 18),
+          ),
+          child: Slider(
+            activeColor: widget.activeColor,
+            value: value,
+            min: 0,
+            max: max,
+            onChangeStart: (v) => setState(() => _scrub = v),
+            onChanged: (v) => setState(() => _scrub = v),
+            onChangeEnd: (v) {
+              setState(() => _scrub = null);
+              widget.onSeek(v);
+            },
+          ),
+        ),
+        if (scrubbing)
+          Positioned(
+            // Bubble follows the thumb across the track.
+            left: 0,
+            right: 0,
+            top: -34,
+            child: Align(
+              alignment: Alignment((value / max) * 2 - 1, 0),
+              child: FrostedCard(
+                radius: 999,
+                strong: true,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                child: Text(
+                  _label(value),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

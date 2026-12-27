@@ -954,8 +954,10 @@ class _IptvScreenState extends State<IptvScreen> {
                                 childAspectRatio: 1.55,
                               ),
                           itemCount: channels.length,
-                          itemBuilder: (_, i) =>
-                              _channelGridCard(channels[i], now),
+                          itemBuilder: (_, i) => FadeSlideIn(
+                            index: i,
+                            child: _channelGridCard(channels[i], now),
+                          ),
                         )
                       else
                         ...channels.map((ch) => _channelRow(ch, now)),

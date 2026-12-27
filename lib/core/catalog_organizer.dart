@@ -245,4 +245,38 @@ class CatalogOrganizer {
     final ranked = topRated(pool, limit: 1);
     return ranked.isNotEmpty ? ranked.first : pool.first;
   }
+
+  /// Normalized title key for continue-watching aggregation
+  /// (v1.2.2): case/space/punctuation-insensitive, season/episode
+  /// suffixes stripped so the same show from several sources (or
+  /// several episodes) stacks into one card.
+  static String titleGroupKey(String title) {
+    var t = title.trim().toLowerCase();
+    t = t.replaceAll(
+      RegExp(r'第\s*[0-9一二三四五六七八九十]+\s*[季集期部]'),
+      '',
+    );
+    t = t.replaceAll(
+      RegExp(r'\b(s\d{1,2}e\d{1,3}|season\s*\d+|ep?\.?\s*\d+)\b'),
+      '',
+    );
+    t = t.replaceAll(RegExp(r'[\s\-_:：·・.,，。!！?？\[\]()（）【】]+'), '');
+    return t;
+  }
+
+  /// Group continue-watching entries by normalized title, preserving
+  /// first-seen (most recent) order of both groups and members.
+  static List<List<MediaTitle>> groupByTitle(List<MediaTitle> items) {
+    final groups = <String, List<MediaTitle>>{};
+    final order = <String>[];
+    for (final m in items) {
+      final key = titleGroupKey(m.title);
+      final g = groups.putIfAbsent(key, () {
+        order.add(key);
+        return <MediaTitle>[];
+      });
+      if (!g.any((e) => e.id == m.id)) g.add(m);
+    }
+    return [for (final k in order) groups[k]!];
+  }
 }

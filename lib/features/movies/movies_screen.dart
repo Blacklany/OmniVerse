@@ -168,12 +168,16 @@ class _MoviesScreenState extends State<MoviesScreen> {
     }).toList();
   }
 
-  void _openDetail(MediaTitle item) {
+  void _openDetail(MediaTitle item, {String? heroTag}) {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppPalette.sheetBg,
-      builder: (_) => MovieDetailSheet(state: widget.state, media: item),
+      builder: (_) => MovieDetailSheet(
+        state: widget.state,
+        media: item,
+        heroTag: heroTag,
+      ),
     );
   }
 
@@ -246,9 +250,18 @@ class _MoviesScreenState extends State<MoviesScreen> {
         .where((h) => h.section == AppSection.movies)
         .map((h) => h.id)
         .toSet();
-    final continueWatching = widget.state.mediaCatalog
-        .where((m) => historyIds.contains(m.id))
-        .toList();
+    // Continue watching in history-recency order, then aggregated
+    // by title (v1.2.2): same show from several sources stacks
+    // into one card instead of repeating across the row.
+    final catalogById = {
+      for (final m in widget.state.mediaCatalog) m.id: m,
+    };
+    final continueWatching = <MediaTitle>[
+      for (final h in widget.state.history)
+        if (h.section == AppSection.movies && catalogById[h.id] != null)
+          catalogById[h.id]!,
+    ];
+    final continueGroups = CatalogOrganizer.groupByTitle(continueWatching);
     final ecosystem = widget.state.movieEcosystem;
     _visitedEcosystems.add(ecosystem);
     final ecoIndex = switch (ecosystem) {
@@ -558,11 +571,14 @@ class _MoviesScreenState extends State<MoviesScreen> {
                 const SizedBox(height: 20),
 
                 // Continue Watching
-                if (continueWatching.isNotEmpty) ...[
+                if (continueGroups.isNotEmpty) ...[
                   Row(
                     children: [
                       Expanded(
-                        child: _sectionHeader('继续观看', '最近播放 · 长按卡片删除单条'),
+                        child: _sectionHeader(
+                          '继续观看',
+                          '同名已聚合堆叠 · 长按卡片删除该片记录',
+                        ),
                       ),
                       TextButton.icon(
                         onPressed: () async {
@@ -600,9 +616,12 @@ class _MoviesScreenState extends State<MoviesScreen> {
                     child: ListView.separated(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       scrollDirection: Axis.horizontal,
-                      itemCount: continueWatching.length,
+                      itemCount: continueGroups.length,
                       separatorBuilder: (_, _) => const SizedBox(width: 12),
-                      itemBuilder: (_, i) => _buildContinueCard(continueWatching[i]),
+                      itemBuilder: (_, i) => FadeSlideIn(
+                        index: i,
+                        child: _buildContinueCard(continueGroups[i]),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 24),
@@ -802,6 +821,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
           height: 440,
           child: PageView.builder(
             controller: _heroCtrl,
+            physics: const BouncingScrollPhysics(),
             itemCount: heroes.length,
             onPageChanged: (i) {
               setState(() => _heroIndex = i);
@@ -837,8 +857,10 @@ class _MoviesScreenState extends State<MoviesScreen> {
   Widget _buildHeroCard(MediaTitle hero) {
     final inList = widget.state.movieWatchlist.contains(hero.id);
     return GestureDetector(
-      onTap: () => _openDetail(hero),
-      child: Container(
+      onTap: () => _openDetail(hero, heroTag: 'hero-${hero.id}'),
+      child: Hero(
+        tag: 'hero-${hero.id}',
+        child: Container(
         height: 440,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
@@ -946,7 +968,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                               borderRadius: BorderRadius.circular(10),
                             ),
                           ),
-                          onPressed: () => _openDetail(hero),
+                          onPressed: () => _openDetail(hero, heroTag: 'hero-${hero.id}'),
                           icon: const Icon(Icons.play_arrow_rounded, size: 22),
                           label: const Text(
                             '立即播放',
@@ -995,95 +1017,173 @@ class _MoviesScreenState extends State<MoviesScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildContinueCard(MediaTitle m) {
-    return GestureDetector(
-      onTap: () => _openDetail(m),
-      onLongPress: () {
-        HistoryItem? item;
-        for (final h in widget.state.history) {
-          if (h.section == AppSection.movies && h.id == m.id) {
-            item = h;
-            break;
-          }
-        }
-        if (item != null) {
-          widget.state.removeHistoryItem(item);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('已删除「${m.title}」的播放记录')),
-          );
-        }
-      },
-      child: SizedBox(
-        width: 185,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ProceduralArtwork(
-                    title: m.title,
-                    paletteStart: m.paletteStart,
-                    paletteEnd: m.paletteEnd,
-                    accentHex: m.accentHex,
-                    imageUrl: m.posterUrl,
-                    borderRadius: PosterCard.radius,
-                    showTitle: false,
-                  ),
-                  Center(
-                    child: Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.55),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white70, width: 1.5),
-                      ),
-                      child: const Icon(Icons.play_arrow_rounded, size: 28, color: Colors.white),
-                    ),
-                  ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: LinearProgressIndicator(
-                      value: m.progress,
-                      minHeight: 3.5,
-                      backgroundColor: Colors.white24,
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        AppPalette.netflixRed,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              m.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-            ),
-            Text(
-              '最近播放 · ${m.year == 0 ? '' : m.year}',
-              style: TextStyle(
-                fontSize: 11,
-                color: AppPalette.textSecondary,
-              ),
-            ),
-          ],
         ),
       ),
     );
   }
 
-  Widget _buildPosterCard(MediaTitle m) {
+  /// Continue-watching card for one title group (v1.2.2): several
+  /// records of the same title render as a stacked pile with a
+  /// count chip; tap opens the most recent, long-press deletes
+  /// every record of the title.
+  Widget _buildContinueCard(List<MediaTitle> group) {
+    final m = group.first;
+    final stacked = group.length > 1;
+    final heroTag = 'continue-${m.id}';
+    return PressScale(
+      child: GestureDetector(
+        onTap: () => _openDetail(m, heroTag: heroTag),
+        onLongPress: () {
+          final ids = group.map((e) => e.id).toSet();
+          final items = widget.state.history
+              .where(
+                (h) => h.section == AppSection.movies && ids.contains(h.id),
+              )
+              .toList();
+          for (final item in items) {
+            widget.state.removeHistoryItem(item);
+          }
+          if (items.isNotEmpty) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('已删除「${m.title}」的播放记录')),
+            );
+          }
+        },
+        child: SizedBox(
+          width: 185,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // Stacked-pile layers peeking out behind.
+                    if (stacked) ...[
+                      Positioned.fill(
+                        child: Transform.translate(
+                          offset: const Offset(7, -5),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: AppPalette.elevated,
+                              borderRadius: BorderRadius.circular(
+                                PosterCard.radius,
+                              ),
+                              border: Border.all(
+                                color: AppPalette.frostedBorder,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned.fill(
+                        child: Transform.translate(
+                          offset: const Offset(3.5, -2.5),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: AppPalette.card,
+                              borderRadius: BorderRadius.circular(
+                                PosterCard.radius,
+                              ),
+                              border: Border.all(
+                                color: AppPalette.frostedBorder,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    Hero(
+                      tag: heroTag,
+                      child: ProceduralArtwork(
+                        title: m.title,
+                        paletteStart: m.paletteStart,
+                        paletteEnd: m.paletteEnd,
+                        accentHex: m.accentHex,
+                        imageUrl: m.posterUrl,
+                        borderRadius: PosterCard.radius,
+                        showTitle: false,
+                      ),
+                    ),
+                    Center(
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white70, width: 1.5),
+                        ),
+                        child: const Icon(
+                          Icons.play_arrow_rounded,
+                          size: 28,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    if (stacked)
+                      Positioned(
+                        left: 6,
+                        top: 6,
+                        child: FrostedCard(
+                          radius: 999,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          child: Text(
+                            '${group.length} 条记录',
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: LinearProgressIndicator(
+                        value: m.progress,
+                        minHeight: 3.5,
+                        backgroundColor: Colors.white24,
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                          AppPalette.netflixRed,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                m.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                stacked
+                    ? '${group.length} 个来源 · 最近播放'
+                    : '最近播放 · ${m.year == 0 ? '' : m.year}',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: AppPalette.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPosterCard(MediaTitle m, {String? heroTag}) {
+    final tag = heroTag ?? 'grid-${m.id}';
     return PosterCard(
       title: m.title,
       subtitle: [
@@ -1095,7 +1195,8 @@ class _MoviesScreenState extends State<MoviesScreen> {
       paletteEnd: m.paletteEnd,
       accentHex: m.accentHex,
       badgeLabel: m.isSeries ? '剧集' : '电影',
-      onTap: () => _openDetail(m),
+      heroTag: tag,
+      onTap: () => _openDetail(m, heroTag: tag),
     );
   }
 
@@ -1119,8 +1220,16 @@ class _MoviesScreenState extends State<MoviesScreen> {
           scrollDirection: Axis.horizontal,
           itemCount: rowItems.length > 30 ? 30 : rowItems.length,
           separatorBuilder: (_, _) => const SizedBox(width: 10),
-          itemBuilder: (_, i) =>
-              SizedBox(width: 112, child: _buildPosterCard(rowItems[i])),
+          itemBuilder: (_, i) => FadeSlideIn(
+            index: i,
+            child: SizedBox(
+              width: 112,
+              child: _buildPosterCard(
+                rowItems[i],
+                heroTag: 'row-$title-${rowItems[i].id}',
+              ),
+            ),
+          ),
         ),
       ),
       const SizedBox(height: 24),
@@ -1128,8 +1237,9 @@ class _MoviesScreenState extends State<MoviesScreen> {
   }
 
   Widget _buildTopTenCard(MediaTitle m, int rank) {
-    return GestureDetector(
-      onTap: () => _openDetail(m),
+    return PressScale(
+      child: GestureDetector(
+        onTap: () => _openDetail(m, heroTag: 'top10-${m.id}'),
       child: SizedBox(
         width: 148,
         child: Stack(
@@ -1152,17 +1262,21 @@ class _MoviesScreenState extends State<MoviesScreen> {
               top: 0,
               bottom: 6,
               width: 112,
-              child: ProceduralArtwork(
-                title: m.title,
-                subtitle: m.genres.isEmpty ? '${m.year}' : m.genres.first,
-                paletteStart: m.paletteStart,
-                paletteEnd: m.paletteEnd,
-                accentHex: m.accentHex,
-                imageUrl: m.posterUrl,
-                borderRadius: PosterCard.radius,
+              child: Hero(
+                tag: 'top10-${m.id}',
+                child: ProceduralArtwork(
+                  title: m.title,
+                  subtitle: m.genres.isEmpty ? '${m.year}' : m.genres.first,
+                  paletteStart: m.paletteStart,
+                  paletteEnd: m.paletteEnd,
+                  accentHex: m.accentHex,
+                  imageUrl: m.posterUrl,
+                  borderRadius: PosterCard.radius,
+                ),
               ),
             ),
           ],
+        ),
         ),
       ),
     );
