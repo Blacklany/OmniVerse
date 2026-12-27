@@ -510,7 +510,9 @@ void main() {
         year: 2026,
       );
       expect(detailed.items.length, 1);
-      expect(detailed.providerCounts.values.single, 1);
+      // Assrt queried with title and title+year variants; the same
+      // subtitle returned twice counts 2 pre-dedupe, merges to 1 item.
+      expect(detailed.providerCounts.values.single, 2);
       // SubDL disabled/no key: skipped, not silently zero.
       expect(detailed.skippedProviders.length, 1);
       expect(detailed.errors, isEmpty);
