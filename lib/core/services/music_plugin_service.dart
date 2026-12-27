@@ -150,6 +150,9 @@ class MusicPluginService {
       final fileName = Uri.parse(url).pathSegments.isEmpty
           ? 'module'
           : Uri.parse(url).pathSegments.last;
+      if (path.endsWith('.8spine') && !body.trimLeft().startsWith('8SM1.')) {
+        return installFromScript(body);
+      }
       if (path.endsWith('.8spine')) {
         final encoded = body.trimLeft().startsWith('8SM1.');
         return MusicPlugin(
@@ -167,18 +170,7 @@ class MusicPluginService {
         );
       }
       if (path.endsWith('.js')) {
-        return MusicPlugin(
-          id: 'spine8_${url.hashCode}',
-          name: fileName.replaceAll('.js', ''),
-          version: '8SPINE JS',
-          url: url,
-          format: MusicPluginFormat.spine8,
-          description:
-              '已添加。JS 执行引擎待支持，当前还不能用它搜歌，播放请添加 Eclipse 插件。',
-          resources: const ['metadata'],
-          enabled: true,
-          healthy: true,
-        );
+        return installFromScript(body);
       }
       Object? decoded;
       try {
