@@ -6,7 +6,6 @@ import '../../core/responsive.dart';
 import '../../core/services/app_state.dart';
 import '../../core/services/catpaw_service.dart';
 import '../../core/theme/app_themes.dart';
-import '../../widgets/cached_artwork_image.dart';
 import '../../widgets/shared_widgets.dart';
 import 'video_player_screen.dart';
 
@@ -308,6 +307,11 @@ class _CatpawScreenState extends State<CatpawScreen> {
   bool _aggregateSearch = false;
   String _searchQuery = '';
   final _searchCtrl = TextEditingController();
+  // Search area collapsed by default (v1.2.1): the header search icon
+  // expands it (field + current-site/aggregate switch); submitting
+  // or scrolling the grid collapses it back to full-screen content.
+  bool _searchExpanded = false;
+  final _searchFocus = FocusNode();
   int _gen = 0;
 
   AppState get state => widget.state;
@@ -324,6 +328,7 @@ class _CatpawScreenState extends State<CatpawScreen> {
   void dispose() {
     state.removeListener(_onStateChanged);
     _searchCtrl.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -543,6 +548,7 @@ class _CatpawScreenState extends State<CatpawScreen> {
     final gen = append ? _gen : ++_gen;
     setState(() {
       _searchMode = true;
+      if (!append) _searchExpanded = false;
       if (append) {
         _loadingMore = true;
       } else {
@@ -626,6 +632,7 @@ class _CatpawScreenState extends State<CatpawScreen> {
     _gen++;
     setState(() {
       _searchMode = false;
+      _searchExpanded = false;
       _error = null;
       if (_categoryId == null) {
         _vods = _homeVods;
@@ -668,7 +675,10 @@ class _CatpawScreenState extends State<CatpawScreen> {
     if (site.isIndex) {
       final title = vod.name.trim();
       if (title.isEmpty) return;
-      setState(() => _aggregateSearch = true);
+      setState(() {
+        _aggregateSearch = true;
+        _searchExpanded = false;
+      });
       _searchCtrl.text = title;
       await _search();
       return;
@@ -718,26 +728,17 @@ class _CatpawScreenState extends State<CatpawScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  detail.name,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  [
-                    site.name,
+                DetailBackdropHeader(
+                  title: detail.name,
+                  subtitle: [
                     detail.typeName,
                     detail.year,
                     detail.area,
                     detail.remarks,
                   ].where((e) => e.isNotEmpty).join(' · '),
-                  style: TextStyle(
-                    color: AppPalette.textSecondary,
-                    fontSize: 12,
-                  ),
+                  imageUrl: detail.pic,
+                  badges: [(site.name, AppPalette.netflixRed, true)],
+                  onClose: () => Navigator.pop(ctx),
                 ),
                 if (detail.actor.isNotEmpty || detail.director.isNotEmpty)
                   Padding(
@@ -1185,6 +1186,32 @@ class _CatpawScreenState extends State<CatpawScreen> {
             ),
           ),
           IconButton(
+            tooltip: _searchExpanded ? '收起搜索' : '搜索',
+            onPressed: _sites.isEmpty
+                ? null
+                : () {
+                    setState(() => _searchExpanded = !_searchExpanded);
+                    if (_searchExpanded) {
+                      WidgetsBinding.instance.addPostFrameCallback(
+                        (_) => _searchFocus.requestFocus(),
+                      );
+                    }
+                  },
+            icon: Badge(
+              isLabelVisible: _searchMode && !_searchExpanded,
+              smallSize: 8,
+              backgroundColor: AppPalette.netflixRed,
+              child: Icon(
+                _searchExpanded
+                    ? Icons.search_off_rounded
+                    : Icons.search_rounded,
+                color: _searchExpanded || _searchMode
+                    ? AppPalette.netflixRed
+                    : null,
+              ),
+            ),
+          ),
+          IconButton(
             tooltip: '配置中心（网盘 Cookie）',
             onPressed: state.catpawSources.isEmpty ? null : _openConfigCenter,
             icon: const Icon(Icons.settings_rounded),
@@ -1309,13 +1336,15 @@ class _CatpawScreenState extends State<CatpawScreen> {
         : _selectedFilters[_categoryId] ?? const <String, String>{};
     return Column(
       children: [
+        if (_searchExpanded) ...[
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
           child: Row(
             children: [
               Expanded(
                 child: TextField(
                   controller: _searchCtrl,
+                  focusNode: _searchFocus,
                   decoration: InputDecoration(
                     hintText: _aggregateSearch ? '聚合搜索（可搜索站点）' : '在当前站内搜索',
                     border: const OutlineInputBorder(),
@@ -1376,6 +1405,7 @@ class _CatpawScreenState extends State<CatpawScreen> {
             ],
           ),
         ),
+        ],
         if (!_searchMode && (_categories.isNotEmpty || _homeVods.isNotEmpty))
           SizedBox(
             height: 42,
@@ -1461,19 +1491,28 @@ class _CatpawScreenState extends State<CatpawScreen> {
                   icon: Icons.movie_outlined,
                   text: '暂无内容，换个分类、筛选或搜索试试。',
                 )
-              : GridView.builder(
+              : NotificationListener<ScrollNotification>(
+                  onNotification: (n) {
+                    if (_searchExpanded &&
+                        n is ScrollUpdateNotification &&
+                        (n.scrollDelta ?? 0) > 4) {
+                      setState(() => _searchExpanded = false);
+                    }
+                    return false;
+                  },
+                  child: GridView.builder(
                   padding: EdgeInsets.fromLTRB(
+                    16,
                     14,
-                    14,
-                    14,
+                    16,
                     shellBottomContentInset(context, state),
                   ),
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: posterColumns(
                       MediaQuery.sizeOf(context).width,
                     ),
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 16,
+                    crossAxisSpacing: 10,
                     childAspectRatio: 0.58,
                   ),
                   itemCount: _vods.length + (_page < _pageCount ? 1 : 0),
@@ -1489,60 +1528,18 @@ class _CatpawScreenState extends State<CatpawScreen> {
                       );
                     }
                     final vod = _vods[i];
-                    return InkWell(
+                    return PosterCard(
+                      title: vod.name,
+                      subtitle: [
+                        if (_searchMode && _aggregateSearch) vod.siteName,
+                        vod.remarks,
+                        vod.year,
+                      ].where((e) => e.isNotEmpty).join(' · '),
+                      imageUrl: vod.pic,
                       onTap: () => _openVod(vod),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: vod.pic.startsWith('http')
-                                  ? CachedArtworkImage(
-                                      url: vod.pic,
-                                      fit: BoxFit.cover,
-                                      width: double.infinity,
-                                      cacheWidth: 360,
-                                      fallback: Container(
-                                        color: AppPalette.trackFill,
-                                      ),
-                                    )
-                                  : Container(
-                                      color: AppPalette.trackFill,
-                                      child: const Center(
-                                        child: Icon(Icons.movie_rounded),
-                                      ),
-                                    ),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            vod.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            [
-                              if (_searchMode && _aggregateSearch)
-                                vod.siteName,
-                              vod.remarks,
-                              vod.year,
-                            ].where((e) => e.isNotEmpty).join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: AppPalette.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
                     );
                   },
+                  ),
                 ),
         ),
       ],

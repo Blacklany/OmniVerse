@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart';
-import '../../widgets/cached_artwork_image.dart';
 
 import '../../core/models/media_models.dart';
 import '../../core/responsive.dart';
 import '../../core/services/app_state.dart';
 import '../../core/services/tvbox_service.dart';
 import '../../core/theme/app_themes.dart';
+import '../../widgets/shared_widgets.dart';
 import 'tvbox_actions.dart';
 import 'video_player_screen.dart';
 
@@ -221,6 +221,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      backgroundColor: AppPalette.sheetBg,
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
@@ -229,16 +230,17 @@ class _TvboxScreenState extends State<TvboxScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  full.name,
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  [full.siteName, full.typeName, full.year, full.area, full.remarks]
+                DetailBackdropHeader(
+                  title: full.name,
+                  subtitle: [full.typeName, full.year, full.area, full.remarks]
                       .where((e) => e.isNotEmpty)
                       .join(' · '),
-                  style: TextStyle(color: AppPalette.textSecondary, fontSize: 12),
+                  imageUrl: full.pic,
+                  badges: [
+                    if (full.siteName.isNotEmpty)
+                      (full.siteName, AppPalette.netflixRed, true),
+                  ],
+                  onClose: () => Navigator.pop(ctx),
                 ),
                 if (full.content.isNotEmpty) ...[
                   const SizedBox(height: 10),
@@ -759,65 +761,30 @@ class _TvboxScreenState extends State<TvboxScreen> {
                                       ),
                                     )
                                   : GridView.builder(
-                                      padding: const EdgeInsets.all(14),
+                                      padding: EdgeInsets.fromLTRB(
+                                        16,
+                                        14,
+                                        16,
+                                        shellBottomContentInset(context, state),
+                                      ),
                                       gridDelegate:
                                           SliverGridDelegateWithFixedCrossAxisCount(
                                         crossAxisCount: posterColumns(
                                             MediaQuery.sizeOf(context).width),
-                                        mainAxisSpacing: 12,
-                                        crossAxisSpacing: 12,
+                                        mainAxisSpacing: 16,
+                                        crossAxisSpacing: 10,
                                         childAspectRatio: 0.58,
                                       ),
                                       itemCount: _vods.length,
                                       itemBuilder: (context, i) {
                                         final vod = _vods[i];
-                                        return InkWell(
+                                        return PosterCard(
+                                          title: vod.name,
+                                          subtitle: [vod.siteName, vod.remarks]
+                                              .where((e) => e.isNotEmpty)
+                                              .join(' · '),
+                                          imageUrl: vod.pic,
                                           onTap: () => _openVod(vod),
-                                          child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              Expanded(
-                                                child: ClipRRect(
-                                                  borderRadius: BorderRadius.circular(10),
-                                                  child: vod.pic.startsWith('http')
-                                                      ? CachedArtworkImage(
-                                                          url: vod.pic,
-                                                          fit: BoxFit.cover,
-                                                          width: double.infinity,
-                                                          cacheWidth: 360,
-                                                          fallback: Container(color: AppPalette.trackFill),
-                                                        )
-                                                      : Container(
-                                                          color: AppPalette.trackFill,
-                                                          child: const Center(
-                                                            child: Icon(Icons.movie_rounded),
-                                                          ),
-                                                        ),
-                                                ),
-                                              ),
-                                              const SizedBox(height: 6),
-                                              Text(
-                                                vod.name,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
-                                                  fontSize: 12.5,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                              Text(
-                                                [vod.siteName, vod.remarks]
-                                                    .where((e) => e.isNotEmpty)
-                                                    .join(' · '),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  color: AppPalette.textSecondary,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
                                         );
                                       },
                                     ),

@@ -468,7 +468,7 @@ void main() {
 
       final json = state.exportBackupJson();
       final map = jsonDecode(json) as Map<String, dynamic>;
-      expect(map['version'], '1.2.0');
+      expect(map['version'], '1.2.1');
       expect(map['activeCatpawSourceId'], 'abc123');
       expect((map['catpawSources'] as List).single['name'], '测试源');
 

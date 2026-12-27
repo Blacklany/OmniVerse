@@ -249,12 +249,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
     final continueWatching = widget.state.mediaCatalog
         .where((m) => historyIds.contains(m.id))
         .toList();
-    final enabledAddonsCount =
-        widget.state.stremioAddons.where((a) => a.enabled).length +
-            widget.state.tvboxConfigs.length +
-            widget.state.weboxSources.length +
-            widget.state.catpawSources.length;
-
     final ecosystem = widget.state.movieEcosystem;
     _visitedEcosystems.add(ecosystem);
     final ecoIndex = switch (ecosystem) {
@@ -323,8 +317,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-            QualityBadge(label: '$enabledAddonsCount 个插件', color: AppPalette.netflixRed),
           ],
         ),
         actions: [
@@ -516,10 +508,10 @@ class _MoviesScreenState extends State<MoviesScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Container(
-                          height: 410,
+                          height: 440,
                           decoration: BoxDecoration(
                             color: AppPalette.card,
-                            borderRadius: BorderRadius.circular(20),
+                            borderRadius: BorderRadius.circular(16),
                           ),
                           alignment: Alignment.center,
                           child: const CircularProgressIndicator(
@@ -560,15 +552,10 @@ class _MoviesScreenState extends State<MoviesScreen> {
                     ),
                   )
                 else if (_isFiltering)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: _buildHeroCard(hero),
-                  )
+                  _buildHeroCard(hero)
                 else
                   _buildHeroCarousel(),
-                const SizedBox(height: 22),
-
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
 
                 // Continue Watching
                 if (continueWatching.isNotEmpty) ...[
@@ -645,7 +632,15 @@ class _MoviesScreenState extends State<MoviesScreen> {
                   if (CatalogOrganizer.topRated(
                     widget.state.mediaCatalog,
                   ).isNotEmpty) ...[
-                    _sectionHeader('热门排行', '按 IMDb 评分排序 · Top 10'),
+                    _sectionHeader(
+                      '热门排行',
+                      '按 IMDb 评分排序 · Top 10',
+                      onViewAll: () => setState(() {
+                        _selectedCategory = '全部';
+                        _selectedGenre = null;
+                        _selectedSource = null;
+                      }),
+                    ),
                     SizedBox(
                       height: 185,
                       child: ListView.separated(
@@ -668,6 +663,11 @@ class _MoviesScreenState extends State<MoviesScreen> {
                   ..._catalogRow(
                     '电影',
                     CatalogOrganizer.byType(widget.state.mediaCatalog, 'movie'),
+                    onViewAll: () => setState(() {
+                      _selectedCategory = '电影';
+                      _selectedGenre = null;
+                      _selectedSource = null;
+                    }),
                   ),
                   ..._catalogRow(
                     '剧集',
@@ -675,6 +675,11 @@ class _MoviesScreenState extends State<MoviesScreen> {
                       widget.state.mediaCatalog,
                       'series',
                     ),
+                    onViewAll: () => setState(() {
+                      _selectedCategory = '剧集';
+                      _selectedGenre = null;
+                      _selectedSource = null;
+                    }),
                   ),
                   if (_sourceTags.length > 1)
                     for (final group in CatalogOrganizer.bySource(
@@ -684,6 +689,11 @@ class _MoviesScreenState extends State<MoviesScreen> {
                         group.source,
                         group.items,
                         subtitle: '来自 ${group.source} 的片库',
+                        onViewAll: () => setState(() {
+                          _selectedCategory = '全部';
+                          _selectedGenre = null;
+                          _selectedSource = group.source;
+                        }),
                       ),
                 ],
                 _sectionHeader(
@@ -709,9 +719,9 @@ class _MoviesScreenState extends State<MoviesScreen> {
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount:
                     posterColumns(MediaQuery.sizeOf(context).width),
-                mainAxisSpacing: 12,
+                mainAxisSpacing: 16,
                 crossAxisSpacing: 10,
-                childAspectRatio: 0.68,
+                childAspectRatio: 0.58,
               ),
               itemBuilder: (_, i) =>
                   FadeSlideIn(index: i, child: _buildPosterCard(items[i])),
@@ -783,16 +793,13 @@ class _MoviesScreenState extends State<MoviesScreen> {
     final heroes = CatalogOrganizer.heroCarousel(widget.state.mediaCatalog);
     if (heroes.isEmpty) return const SizedBox.shrink();
     if (heroes.length == 1) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: _buildHeroCard(heroes.first),
-      );
+      return _buildHeroCard(heroes.first);
     }
     final index = _heroIndex.clamp(0, heroes.length - 1);
     return Column(
       children: [
         SizedBox(
-          height: 410,
+          height: 440,
           child: PageView.builder(
             controller: _heroCtrl,
             itemCount: heroes.length,
@@ -801,10 +808,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
               // Manual swipe resets the auto-advance clock.
               _startHeroTimer();
             },
-            itemBuilder: (_, i) => Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: _buildHeroCard(heroes[i]),
-            ),
+            itemBuilder: (_, i) => _buildHeroCard(heroes[i]),
           ),
         ),
         const SizedBox(height: 10),
@@ -835,23 +839,14 @@ class _MoviesScreenState extends State<MoviesScreen> {
     return GestureDetector(
       onTap: () => _openDetail(hero),
       child: Container(
-        height: 410,
+        height: 440,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [Color(hero.paletteStart), Color(hero.paletteEnd)],
           ),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-          boxShadow: [
-            BoxShadow(
-              color: Color(hero.accentHex).withValues(alpha: 0.25),
-              blurRadius: 32,
-              offset: const Offset(0, 14),
-            ),
-          ],
         ),
         child: Stack(
           children: [
@@ -864,43 +859,32 @@ class _MoviesScreenState extends State<MoviesScreen> {
                   fallback: const SizedBox.shrink(),
                 ),
               ),
-            Positioned(
-              right: -40,
-              top: -30,
-              child: Container(
-                width: 240,
-                height: 240,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Color(hero.accentHex).withValues(alpha: 0.26),
-                ),
-              ),
-            ),
+            // Shared bottom gradient: lands on near-black in both
+            // themes so the white overlay text stays readable.
             Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  gradient: const LinearGradient(
+                  gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
                       Colors.transparent,
-                      Color(0x66000000),
-                      Color(0xEE0A0A0C),
+                      Colors.black.withValues(alpha: 0.35),
+                      const Color(0xF20A0A0C),
                     ],
+                    stops: const [0.35, 0.72, 1.0],
                   ),
                 ),
               ),
             ),
             Positioned(
-              left: 20,
-              right: 20,
-              bottom: 22,
+              left: 16,
+              right: 16,
+              bottom: 20,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       QualityBadge(
                         label: hero.sourceAddon,
@@ -919,9 +903,10 @@ class _MoviesScreenState extends State<MoviesScreen> {
                   const SizedBox(height: 12),
                   Text(
                     hero.title,
-                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 27,
+                      fontSize: 28,
                       fontWeight: FontWeight.w900,
                       height: 1.15,
                       letterSpacing: -0.4,
@@ -942,7 +927,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
                     hero.description,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.72),
                       fontSize: 12.5,
@@ -1048,6 +1032,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                     paletteEnd: m.paletteEnd,
                     accentHex: m.accentHex,
                     imageUrl: m.posterUrl,
+                    borderRadius: PosterCard.radius,
                     showTitle: false,
                   ),
                   Center(
@@ -1083,7 +1068,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
               m.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
             ),
             Text(
               '最近播放 · ${m.year == 0 ? '' : m.year}',
@@ -1099,30 +1084,18 @@ class _MoviesScreenState extends State<MoviesScreen> {
   }
 
   Widget _buildPosterCard(MediaTitle m) {
-    return GestureDetector(
+    return PosterCard(
+      title: m.title,
+      subtitle: [
+        if (m.year > 0) '${m.year}',
+        if (m.rating > 0) '★ ${m.rating}',
+      ].join(' · '),
+      imageUrl: m.posterUrl,
+      paletteStart: m.paletteStart,
+      paletteEnd: m.paletteEnd,
+      accentHex: m.accentHex,
+      badgeLabel: m.isSeries ? '剧集' : '电影',
       onTap: () => _openDetail(m),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          ProceduralArtwork(
-            title: m.title,
-            subtitle: '${m.year} · ★ ${m.rating}',
-            paletteStart: m.paletteStart,
-            paletteEnd: m.paletteEnd,
-            accentHex: m.accentHex,
-            imageUrl: m.posterUrl,
-          ),
-          Positioned(
-            top: 6,
-            right: 6,
-            child: QualityBadge(
-              label: m.isSeries ? '剧集' : '电影',
-              color: AppPalette.netflixRed,
-              filled: true,
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -1130,19 +1103,24 @@ class _MoviesScreenState extends State<MoviesScreen> {
     String title,
     List<MediaTitle> rowItems, {
     String? subtitle,
+    VoidCallback? onViewAll,
   }) {
     if (rowItems.isEmpty) return const [];
     return [
-      _sectionHeader(title, subtitle ?? '${rowItems.length} 部'),
+      _sectionHeader(
+        title,
+        subtitle ?? '${rowItems.length} 部',
+        onViewAll: onViewAll,
+      ),
       SizedBox(
-        height: 176,
+        height: 196,
         child: ListView.separated(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           scrollDirection: Axis.horizontal,
           itemCount: rowItems.length > 30 ? 30 : rowItems.length,
           separatorBuilder: (_, _) => const SizedBox(width: 10),
           itemBuilder: (_, i) =>
-              SizedBox(width: 120, child: _buildPosterCard(rowItems[i])),
+              SizedBox(width: 112, child: _buildPosterCard(rowItems[i])),
         ),
       ),
       const SizedBox(height: 24),
@@ -1181,6 +1159,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                 paletteEnd: m.paletteEnd,
                 accentHex: m.accentHex,
                 imageUrl: m.posterUrl,
+                borderRadius: PosterCard.radius,
               ),
             ),
           ],
@@ -1189,7 +1168,11 @@ class _MoviesScreenState extends State<MoviesScreen> {
     );
   }
 
-  Widget _sectionHeader(String title, String subtitle) => Padding(
+  Widget _sectionHeader(
+    String title,
+    String subtitle, {
+    VoidCallback? onViewAll,
+  }) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.end,
@@ -1219,6 +1202,32 @@ class _MoviesScreenState extends State<MoviesScreen> {
             ),
           ),
         ),
+        if (onViewAll != null)
+          InkWell(
+            onTap: onViewAll,
+            borderRadius: BorderRadius.circular(6),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '查看全部',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppPalette.textSecondary,
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: AppPalette.textSecondary,
+                  ),
+                ],
+              ),
+            ),
+          ),
       ],
     ),
   );

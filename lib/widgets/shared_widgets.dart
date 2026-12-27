@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
 import 'cached_artwork_image.dart';
 import '../core/models/media_models.dart';
@@ -202,6 +204,242 @@ class QualityBadge extends StatelessWidget {
   }
 }
 
+/// Unified poster card for all four movie ecosystems (v1.2.1,
+/// Netflix-clean): 9pt-radius artwork on top, 13pt title and 11pt
+/// subtitle below it (never baked into the artwork), optional corner
+/// badge. Grid cells using it keep childAspectRatio 0.58 so the
+/// artwork stays ~2:3 after the two text lines.
+class PosterCard extends StatelessWidget {
+  const PosterCard({
+    super.key,
+    required this.title,
+    this.subtitle = '',
+    this.imageUrl,
+    this.paletteStart = 0xFF1E293B,
+    this.paletteEnd = 0xFF0F172A,
+    this.accentHex = 0xFFE50914,
+    this.badgeLabel,
+    this.onTap,
+    this.onLongPress,
+  });
+
+  final String title;
+  final String subtitle;
+  final String? imageUrl;
+  final int paletteStart;
+  final int paletteEnd;
+  final int accentHex;
+  final String? badgeLabel;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+
+  static const double radius = 9;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ProceduralArtwork(
+                  title: title,
+                  paletteStart: paletteStart,
+                  paletteEnd: paletteEnd,
+                  accentHex: accentHex,
+                  imageUrl: imageUrl,
+                  borderRadius: radius,
+                  showTitle: false,
+                ),
+                if (badgeLabel != null && badgeLabel!.isNotEmpty)
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: QualityBadge(
+                      label: badgeLabel!,
+                      color: AppPalette.netflixRed,
+                      filled: true,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppPalette.textPrimary,
+            ),
+          ),
+          if (subtitle.isNotEmpty)
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                color: AppPalette.textSecondary,
+              ),
+            )
+          else
+            const SizedBox(height: 14),
+        ],
+      ),
+    );
+  }
+}
+
+/// Unified detail-page backdrop header for all four ecosystems
+/// (v1.2.1): full-width artwork, one shared bottom gradient, badges /
+/// title / meta overlaid at the bottom-left. The gradient always
+/// lands on near-black so the white title stays readable in light
+/// mode too (no black-on-black, no white-on-white).
+class DetailBackdropHeader extends StatelessWidget {
+  const DetailBackdropHeader({
+    super.key,
+    required this.title,
+    this.subtitle = '',
+    this.imageUrl,
+    this.paletteStart = 0xFF1E293B,
+    this.paletteEnd = 0xFF0F172A,
+    this.badges = const [],
+    this.onClose,
+    this.height = 264,
+  });
+
+  final String title;
+  final String subtitle;
+  final String? imageUrl;
+  final int paletteStart;
+  final int paletteEnd;
+
+  /// (label, color, filled) badge tuples shown above the title.
+  final List<(String, Color, bool)> badges;
+  final VoidCallback? onClose;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: height,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(paletteStart), Color(paletteEnd)],
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          if (imageUrl != null && imageUrl!.startsWith('http'))
+            Positioned.fill(
+              child: CachedArtworkImage(
+                url: imageUrl,
+                fit: BoxFit.cover,
+                cacheWidth: 900,
+                fallback: const SizedBox.shrink(),
+              ),
+            )
+          else
+            Positioned(
+              right: 18,
+              top: 18,
+              child: Icon(
+                Icons.movie_rounded,
+                size: 64,
+                color: Colors.white.withValues(alpha: 0.22),
+              ),
+            ),
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.transparent,
+                    Colors.black.withValues(alpha: 0.35),
+                    const Color(0xF20A0A0C),
+                  ],
+                  stops: const [0.35, 0.72, 1.0],
+                ),
+              ),
+            ),
+          ),
+          if (onClose != null)
+            Positioned(
+              right: 16,
+              top: 14,
+              child: IconButton.filledTonal(
+                onPressed: onClose,
+                icon: const Icon(Icons.close_rounded),
+              ),
+            ),
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 16,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (badges.isNotEmpty) ...[
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final (label, color, filled) in badges)
+                        if (label.isNotEmpty)
+                          QualityBadge(
+                            label: label,
+                            color: color,
+                            filled: filled,
+                          ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                    height: 1.15,
+                    color: Colors.white,
+                  ),
+                ),
+                if (subtitle.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.78),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 /// Floating mini-player bar. The music bar only shows inside the music
 /// section and the audiobook bar only inside novels — playback keeps
@@ -791,14 +1029,19 @@ class OmniBottomNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      key: const ValueKey('omni-bottom-nav-bar'),
-      decoration: BoxDecoration(
-        color: AppPalette.lightMode
-            ? const Color(0xFFFFFFFF)
-            : const Color(0xFF141418),
-        border: Border(top: BorderSide(color: AppPalette.hairline)),
-      ),
+    // Plain frosted glass (v1.2.1): backdrop blur + translucent fill,
+    // dark/light aware. Deliberately not liquid glass.
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Container(
+          key: const ValueKey('omni-bottom-nav-bar'),
+          decoration: BoxDecoration(
+            color: AppPalette.lightMode
+                ? Colors.white.withValues(alpha: 0.72)
+                : const Color(0xFF141418).withValues(alpha: 0.72),
+            border: Border(top: BorderSide(color: AppPalette.hairline)),
+          ),
       child: SafeArea(
         top: false,
         child: SizedBox(
@@ -847,6 +1090,8 @@ class OmniBottomNavBar extends StatelessWidget {
                   ),
                 ),
             ],
+          ),
+        ),
           ),
         ),
       ),

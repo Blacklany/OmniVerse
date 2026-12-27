@@ -1,5 +1,4 @@
 import 'package:flutter/services.dart';
-import '../../widgets/cached_artwork_image.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
@@ -261,92 +260,17 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
             ),
           ),
           const SizedBox(height: 14),
-          Container(
-            height: 264,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(m.paletteStart), Color(m.paletteEnd)],
-              ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Stack(
-              children: [
-                if (m.backdropUrl != null || m.posterUrl != null)
-                  Positioned.fill(
-                    child: CachedArtworkImage(
-                      url: m.backdropUrl ?? m.posterUrl,
-                      fit: BoxFit.cover,
-                      cacheWidth: 900,
-                      fallback: const SizedBox.shrink(),
-                    ),
-                  ),
-                // Backdrop melts into the sheet background.
-                Positioned.fill(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.transparent,
-                          Colors.black.withValues(alpha: 0.35),
-                          const Color(0xF20A0A0C),
-                        ],
-                        stops: const [0.35, 0.72, 1.0],
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: 16,
-                  top: 14,
-                  child: IconButton.filledTonal(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ),
-                Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: 16,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          QualityBadge(
-                            label: m.sourceAddon,
-                            color: AppPalette.netflixRed,
-                            filled: true,
-                          ),
-                          const SizedBox(width: 8),
-                          QualityBadge(label: '★ ${m.rating}', color: Colors.amber),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        m.title,
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white,
-                        ),
-                      ),
-                      Text(
-                        '${m.year} · ${m.durationLabel} · ${m.genres.join(" / ")}',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.78),
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+          DetailBackdropHeader(
+            title: m.title,
+            subtitle: '${m.year} · ${m.durationLabel} · ${m.genres.join(" / ")}',
+            imageUrl: m.backdropUrl ?? m.posterUrl,
+            paletteStart: m.paletteStart,
+            paletteEnd: m.paletteEnd,
+            badges: [
+              (m.sourceAddon, AppPalette.netflixRed, true),
+              if (m.rating > 0) ('★ ${m.rating}', Colors.amber, false),
+            ],
+            onClose: () => Navigator.pop(context),
           ),
           const SizedBox(height: 16),
           Row(
@@ -505,42 +429,16 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                     ),
                     child: SizedBox(
                       width: 112,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            width: 112,
-                            height: 154,
-                            child: ProceduralArtwork(
-                              title: item.title,
-                              paletteStart: item.paletteStart,
-                              paletteEnd: item.paletteEnd,
-                              borderRadius: 10,
-                              showTitle: false,
-                              imageUrl: item.posterUrl,
-                            ),
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            item.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          Text(
+                      child: PosterCard(
+                        title: item.title,
+                        subtitle:
                             '${item.year}${item.rating > 0 ? ' · ★ ${item.rating}' : ''}',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              color: AppPalette.textSecondary,
-                            ),
-                          ),
-                        ],
+                        imageUrl: item.posterUrl,
+                        paletteStart: item.paletteStart,
+                        paletteEnd: item.paletteEnd,
+                        accentHex: item.accentHex,
                       ),
                     ),
-                  );
                 },
               ),
             ),

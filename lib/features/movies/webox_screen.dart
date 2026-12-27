@@ -6,7 +6,7 @@ import '../../core/responsive.dart';
 import '../../core/services/app_state.dart';
 import '../../core/services/webox_service.dart';
 import '../../core/theme/app_themes.dart';
-import '../../widgets/cached_artwork_image.dart';
+import '../../widgets/shared_widgets.dart';
 import 'video_player_screen.dart';
 
 /// WeBox plain-text source browser: import `.webox.js` (link / file /
@@ -393,6 +393,7 @@ class _WeboxScreenState extends State<WeboxScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      backgroundColor: AppPalette.sheetBg,
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
@@ -401,22 +402,14 @@ class _WeboxScreenState extends State<WeboxScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  detail.title.isEmpty ? item.title : detail.title,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  [source.name, item.subtitle, item.ratingLabel]
+                DetailBackdropHeader(
+                  title: detail.title.isEmpty ? item.title : detail.title,
+                  subtitle: [item.subtitle, item.ratingLabel]
                       .where((e) => e.isNotEmpty)
                       .join(' · '),
-                  style: TextStyle(
-                    color: AppPalette.textSecondary,
-                    fontSize: 12,
-                  ),
+                  imageUrl: item.poster,
+                  badges: [(source.name, AppPalette.netflixRed, true)],
+                  onClose: () => Navigator.pop(ctx),
                 ),
                 if (detail.summary.isNotEmpty) ...[
                   const SizedBox(height: 10),
@@ -816,14 +809,19 @@ class _WeboxScreenState extends State<WeboxScreen> {
                               ),
                             )
                           : GridView.builder(
-                              padding: const EdgeInsets.all(14),
+                              padding: EdgeInsets.fromLTRB(
+                                16,
+                                14,
+                                16,
+                                shellBottomContentInset(context, state),
+                              ),
                               gridDelegate:
                                   SliverGridDelegateWithFixedCrossAxisCount(
                                     crossAxisCount: posterColumns(
                                       MediaQuery.sizeOf(context).width,
                                     ),
-                                    mainAxisSpacing: 12,
-                                    crossAxisSpacing: 12,
+                                    mainAxisSpacing: 16,
+                                    crossAxisSpacing: 10,
                                     childAspectRatio: 0.58,
                                   ),
                               itemCount:
@@ -840,60 +838,13 @@ class _WeboxScreenState extends State<WeboxScreen> {
                                   );
                                 }
                                 final item = _items[i];
-                                return InkWell(
+                                return PosterCard(
+                                  title: item.title,
+                                  subtitle: [item.subtitle, item.ratingLabel]
+                                      .where((e) => e.isNotEmpty)
+                                      .join(' · '),
+                                  imageUrl: item.poster,
                                   onTap: () => _openItem(item),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Expanded(
-                                        child: ClipRRect(
-                                          borderRadius: BorderRadius.circular(
-                                            10,
-                                          ),
-                                          child: item.poster.startsWith('http')
-                                              ? CachedArtworkImage(
-                                                  url: item.poster,
-                                                  fit: BoxFit.cover,
-                                                  width: double.infinity,
-                                                  cacheWidth: 360,
-                                                  fallback: Container(
-                                                    color: AppPalette.trackFill,
-                                                  ),
-                                                )
-                                              : Container(
-                                                  color: AppPalette.trackFill,
-                                                  child: const Center(
-                                                    child: Icon(
-                                                      Icons.movie_rounded,
-                                                    ),
-                                                  ),
-                                                ),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        item.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      Text(
-                                        [item.subtitle, item.ratingLabel]
-                                            .where((e) => e.isNotEmpty)
-                                            .join(' · '),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          color: AppPalette.textSecondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
                                 );
                               },
                             ),
