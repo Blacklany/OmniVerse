@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/media_models.dart';
@@ -312,6 +313,10 @@ class _CatpawScreenState extends State<CatpawScreen> {
   // or scrolling the grid collapses it back to full-screen content.
   bool _searchExpanded = false;
   final _searchFocus = FocusNode();
+  // Net-disk transfer guard (v1.2.1): default OFF = net-disk lines
+  // never play (and never transfer/delete) without explicit opt-in.
+  bool _panTransferAllowed = false;
+  static const _panAllowedKey = 'catpaw_pan_transfer_allowed';
   int _gen = 0;
 
   AppState get state => widget.state;
@@ -321,6 +326,13 @@ class _CatpawScreenState extends State<CatpawScreen> {
   void initState() {
     super.initState();
     state.addListener(_onStateChanged);
+    SharedPreferences.getInstance().then((prefs) {
+      if (mounted) {
+        setState(
+          () => _panTransferAllowed = prefs.getBool(_panAllowedKey) ?? false,
+        );
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _boot());
   }
 
@@ -769,6 +781,25 @@ class _CatpawScreenState extends State<CatpawScreen> {
                   ),
                 ],
                 const SizedBox(height: 14),
+                if (!_panTransferAllowed &&
+                    detail.playGroups.any(
+                      (g) => CatpawService.isNetDiskPlay(
+                        flag: g.from,
+                        id: g.episodes.isEmpty ? '' : g.episodes.first.id,
+                        siteName: site.name,
+                      ),
+                    ))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      '网盘线路默认拦截：播放会转存到你的网盘（部分源还会自动清理），点集数时会先让你确认。',
+                      style: TextStyle(
+                        color: AppPalette.warningText,
+                        fontSize: 12,
+                        height: 1.5,
+                      ),
+                    ),
+                  ),
                 if (detail.playGroups.isEmpty)
                   Text(
                     '该条目没有可播放的线路/集数（网盘站可能需先在配置中心填 Cookie）',
@@ -810,12 +841,99 @@ class _CatpawScreenState extends State<CatpawScreen> {
     );
   }
 
+  Future<void> _setPanTransferAllowed(bool v) async {
+    setState(() => _panTransferAllowed = v);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_panAllowedKey, v);
+  }
+
+  /// Net-disk lines transfer （转存） into the user's own drive inside
+  /// the source bundle; some sources also auto-clean transferred
+  /// files afterwards. There is no protocol switch to disable that,
+  /// so default is: do not play them at all. Returns true only when
+  /// the user explicitly opts in (once, or remembered).
+  Future<bool> _confirmPanTransfer(String flag) async {
+    if (_panTransferAllowed) return true;
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('网盘线路会转存到你的网盘'),
+        content: Text(
+          '「$flag」是网盘线路。猫爪源播放网盘文件的方式，是先把分享文件'
+          '转存到你自己的网盘再播放：会占用你的网盘空间（空间不足会直接'
+          '报「剩余空间不足，无法转存」），部分源还会自动清理/删除转存的'
+          '文件。源协议没有「不转存」的开关，App 无法替你关掉。\n\n'
+          '默认已拦截，不会静默转存或删文件。确定要播吗？',
+          style: const TextStyle(height: 1.55),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'cancel'),
+            child: const Text('不播了'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'once'),
+            child: const Text('仅本次播放'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, 'always'),
+            child: const Text('允许并记住'),
+          ),
+        ],
+      ),
+    );
+    if (choice == 'always') {
+      await _setPanTransferAllowed(true);
+      return true;
+    }
+    return choice == 'once';
+  }
+
+  Future<void> _showPanGuardDialog() async {
+    final v = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('网盘转存保护'),
+        content: Text(
+          _panTransferAllowed
+              ? '当前：已允许网盘线路播放。播放时会转存到你的网盘，'
+                    '部分源会自动清理转存文件。关掉后网盘线路默认拦截，'
+                    '每次播放前都要你确认。'
+              : '当前：保护开启。网盘线路（夸克/阿里/UC/115 等）默认'
+                    '不播放、不转存、不删文件；点播放时会先弹确认，'
+                    '你同意才播。',
+          style: const TextStyle(height: 1.55),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('关闭'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, !_panTransferAllowed),
+            child: Text(_panTransferAllowed ? '开启保护（默认拦截）' : '允许网盘播放'),
+          ),
+        ],
+      ),
+    );
+    if (v != null) await _setPanTransferAllowed(v);
+  }
+
   Future<void> _play(
     CatpawSite site,
     CatpawVod vod,
     CatpawPlayGroup group,
     CatpawEpisode episode,
   ) async {
+    if (CatpawService.isNetDiskPlay(
+          flag: group.from,
+          id: episode.id,
+          siteName: site.name,
+        ) &&
+        !await _confirmPanTransfer(group.from)) {
+      return;
+    }
+    if (!mounted) return;
     CatpawPlayResult result;
     try {
       result = await _withProgress(
@@ -1183,6 +1301,16 @@ class _CatpawScreenState extends State<CatpawScreen> {
                   ),
                 ),
               ],
+            ),
+          ),
+          IconButton(
+            tooltip: '网盘转存保护',
+            onPressed: _showPanGuardDialog,
+            icon: Icon(
+              _panTransferAllowed
+                  ? Icons.shield_outlined
+                  : Icons.shield_rounded,
+              color: _panTransferAllowed ? null : AppPalette.netflixRed,
             ),
           ),
           IconButton(

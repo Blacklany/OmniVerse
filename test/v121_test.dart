@@ -83,3 +83,5 @@ void main() {
     AppPalette.lightMode = false;
   });
 }
+// Net-disk guard detection (appended group via separate main is not
+// possible; see v121_pan_test.dart).

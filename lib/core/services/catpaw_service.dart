@@ -1451,6 +1451,37 @@ class CatpawService {
     return vods.first.copyWith(toast: extractToast(map));
   }
 
+  /// Whether a play line is a net-disk （夸克/阿里/UC/115/123/天翼/
+  /// 移动/百度） line. Net-disk spiders resolve playback by saving
+  /// (转存） the shared file into the user's own drive first — the
+  /// CatPaw protocol has no "do not transfer" play parameter, and
+  /// the cleanup/auto-delete switches live in each bundle's private
+  /// configuration centre (no standard config API), so the shell
+  /// cannot turn transfer off. It can only refuse to play such
+  /// lines until the user explicitly opts in (see CatpawScreen).
+  static bool isNetDiskPlay({
+    required String flag,
+    required String id,
+    String siteName = '',
+  }) {
+    final f = flag.toLowerCase();
+    const flagKeys = [
+      '夸克', 'quark', '阿里', 'aliyun', 'ali', 'uc', '115', '123',
+      '天翼', '移动', '百度', 'baidu', '网盘', 'push', '推送',
+    ];
+    if (flagKeys.any(f.contains)) return true;
+    final i = id.toLowerCase();
+    if (i.startsWith('push://')) return true;
+    const hosts = [
+      'pan.quark.cn', 'aliyundrive.com', 'alipan.com', 'drive.uc.cn',
+      '115.com', '123pan', 'cloud.189.cn', 'caiyun.139.com',
+      'pan.baidu.com',
+    ];
+    if (hosts.any(i.contains)) return true;
+    final sn = siteName.toLowerCase();
+    return sn.contains('网盘') || sn.contains('推送');
+  }
+
   Future<CatpawPlayResult> play(
     CatpawSite site, {
     required String flag,
