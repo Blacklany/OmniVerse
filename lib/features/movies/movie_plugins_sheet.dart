@@ -81,6 +81,192 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
     }
   }
 
+
+  /// Unified edit (rename / change address) for every ecosystem in
+  /// the plugin centre. Returns null on cancel.
+  Future<({String name, String url})?> _editSourceDialog({
+    required String title,
+    required String name,
+    required String url,
+    required String urlHint,
+  }) async {
+    final nameCtrl = TextEditingController(text: name);
+    final urlCtrl = TextEditingController(text: url);
+    final result = await showDialog<({String name, String url})>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: '名称',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: urlCtrl,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  labelText: '地址',
+                  hintText: urlHint,
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '改地址会重新拉取该源，旧条目随之替换；只改名不重新拉取。',
+                style: TextStyle(
+                  color: AppPalette.textSecondary,
+                  fontSize: 12,
+                  height: 1.45,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, (
+              name: nameCtrl.text.trim(),
+              url: urlCtrl.text.trim(),
+            )),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    nameCtrl.dispose();
+    urlCtrl.dispose();
+    return result;
+  }
+
+  Future<void> _editAddon(StremioAddon addon) async {
+    final edited = await _editSourceDialog(
+      title: '编辑 Stremio 插件',
+      name: addon.name,
+      url: addon.manifestUrl,
+      urlHint: 'manifest.json 地址',
+    );
+    if (edited == null || !mounted) return;
+    try {
+      if (edited.url.isNotEmpty && edited.url != addon.manifestUrl) {
+        final fetched =
+            await widget.state.stremioService.fetchManifest(edited.url);
+        widget.state.removeStremioAddon(addon.id);
+        widget.state.addStremioAddon(
+          fetched.copyWith(
+            name: edited.name.isEmpty ? fetched.name : edited.name,
+            enabled: addon.enabled,
+          ),
+        );
+      } else if (edited.name.isNotEmpty && edited.name != addon.name) {
+        widget.state.renameStremioAddon(addon.id, edited.name);
+      }
+      if (mounted) setState(() {});
+    } catch (e) {
+      _toast('保存失败：$e');
+    }
+  }
+
+  Future<void> _editTvbox(TvboxConfig config) async {
+    final edited = await _editSourceDialog(
+      title: '编辑 TVBox 配置',
+      name: config.name,
+      url: config.url,
+      urlHint: '配置 URL（粘贴导入的没有地址，填了会重新拉取）',
+    );
+    if (edited == null || !mounted) return;
+    try {
+      if (edited.url.isNotEmpty && edited.url != config.url) {
+        final wasActive =
+            widget.state.activeTvboxConfig?.id == config.id;
+        final fetched = await widget.state.tvboxService.fetchConfig(
+          edited.url,
+          name: edited.name,
+        );
+        widget.state.removeTvboxConfig(config.id);
+        widget.state.addTvboxConfig(fetched);
+        if (!wasActive) widget.state.setActiveTvboxConfig(config.id);
+      } else if (edited.name.isNotEmpty && edited.name != config.name) {
+        widget.state.renameTvboxConfig(config.id, edited.name);
+      }
+      if (mounted) setState(() {});
+    } catch (e) {
+      _toast('保存失败：${TvboxService.readableError(e)}');
+    }
+  }
+
+  Future<void> _editWebox(dynamic source) async {
+    final edited = await _editSourceDialog(
+      title: '编辑 WeBox 源',
+      name: source.name as String,
+      url: source.sourceUrl as String,
+      urlHint: '.webox.js 链接（粘贴导入的没有地址，填了会重新拉取）',
+    );
+    if (edited == null || !mounted) return;
+    try {
+      if (edited.url.isNotEmpty && edited.url != source.sourceUrl) {
+        final fetched =
+            await widget.state.weboxService.importInput(edited.url);
+        final settings = source.settings as Map<String, Object?>;
+        widget.state.removeWeboxSource(source.id as String);
+        widget.state.addWeboxSource(fetched);
+        if (settings.isNotEmpty) {
+          widget.state.updateWeboxSettings(fetched.id, settings);
+        }
+        if (edited.name.isNotEmpty && edited.name != fetched.name) {
+          widget.state.renameWeboxSource(fetched.id, edited.name);
+        }
+      } else if (edited.name.isNotEmpty && edited.name != source.name) {
+        widget.state.renameWeboxSource(source.id as String, edited.name);
+      }
+      if (mounted) setState(() {});
+    } catch (e) {
+      _toast('保存失败：$e');
+    }
+  }
+
+  Future<void> _editCatpaw(dynamic source) async {
+    final edited = await _editSourceDialog(
+      title: '编辑猫爪源',
+      name: source.name as String,
+      url: source.md5Url as String,
+      urlHint: 'index.js.md5 地址',
+    );
+    if (edited == null || !mounted) return;
+    try {
+      if (edited.url.isNotEmpty && edited.url != source.md5Url) {
+        final wasActive =
+            widget.state.activeCatpawSourceId == source.id;
+        final fetched = await widget.state.catpawService.importInput(
+          edited.url,
+          name: edited.name,
+        );
+        if (fetched.id != source.id) {
+          widget.state.removeCatpawSource(source.id as String);
+        }
+        widget.state.addCatpawSource(fetched, setActive: wasActive);
+        _toast('已更新猫爪源地址；若服务正在运行，重启 App 后生效');
+      } else if (edited.name.isNotEmpty && edited.name != source.name) {
+        widget.state.renameCatpawSource(source.id as String, edited.name);
+      }
+      if (mounted) setState(() {});
+    } catch (e) {
+      _toast('保存失败：$e');
+    }
+  }
+
   void _editSubtitleKey(SubtitleProvider provider) {
     final ctrl = TextEditingController(text: provider.apiKey);
     showDialog<void>(
@@ -248,6 +434,11 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
                           widget.state.toggleStremioAddon(addon.id);
                           setState(() {});
                         },
+                      ),
+                      IconButton(
+                        tooltip: '编辑插件',
+                        icon: const Icon(Icons.edit_outlined, size: 20),
+                        onPressed: () => _editAddon(addon),
                       ),
                       IconButton(
                         tooltip: '删除插件',
@@ -437,6 +628,11 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
                           color: AppPalette.iptvAccent,
                         ),
                       IconButton(
+                        tooltip: '编辑配置',
+                        icon: const Icon(Icons.edit_outlined, size: 20),
+                        onPressed: () => _editTvbox(config),
+                      ),
+                      IconButton(
                         tooltip: '删除配置',
                         icon: const Icon(Icons.delete_outline_rounded, size: 20),
                         onPressed: () => _confirmDeleteTvbox(config),
@@ -526,7 +722,17 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
                 source.needsCompute ? '明文 .webox.js · 含 WASM compute' : '明文 .webox.js',
                 style: TextStyle(fontSize: 12, color: AppPalette.textSecondary),
               ),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: '编辑该源',
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                    onPressed: () => _editWebox(source),
+                  ),
+                  const Icon(Icons.chevron_right_rounded),
+                ],
+              ),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => WeboxScreen(state: widget.state),
@@ -648,6 +854,11 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
                           label: '当前选择',
                           color: AppPalette.iptvAccent,
                         ),
+                      IconButton(
+                        tooltip: '编辑该源',
+                        icon: const Icon(Icons.edit_outlined, size: 20),
+                        onPressed: () => _editCatpaw(source),
+                      ),
                       IconButton(
                         tooltip: '删除该源',
                         icon: const Icon(

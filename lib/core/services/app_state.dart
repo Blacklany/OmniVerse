@@ -1699,6 +1699,14 @@ class AppState extends ChangeNotifier {
     unawaited(loadMovieCatalog(force: true));
   }
 
+  void renameStremioAddon(String id, String name) {
+    stremioAddons = stremioAddons
+        .map((a) => a.id == id ? a.copyWith(name: name) : a)
+        .toList();
+    _persist();
+    notifyListeners();
+  }
+
   void toggleStremioAddon(String id) {
     stremioAddons = stremioAddons
         .map((a) => a.id == id ? a.copyWith(enabled: !a.enabled) : a)
@@ -2872,6 +2880,14 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void renameTvboxConfig(String id, String name) {
+    tvboxConfigs = tvboxConfigs
+        .map((c) => c.id == id ? c.copyWith(name: name) : c)
+        .toList();
+    _persist();
+    notifyListeners();
+  }
+
   void setActiveTvboxConfig(String id) {
     activeTvboxConfigId = id;
     _persist();
@@ -2889,6 +2905,14 @@ class AppState extends ChangeNotifier {
   void removeWeboxSource(String id) {
     weboxSources.removeWhere((w) => w.id == id);
     weboxService.clearCache(id);
+    _persist();
+    notifyListeners();
+  }
+
+  void renameWeboxSource(String id, String name) {
+    weboxSources = weboxSources
+        .map((w) => w.id == id ? w.copyWith(name: name) : w)
+        .toList();
     _persist();
     notifyListeners();
   }
@@ -2944,6 +2968,14 @@ class AppState extends ChangeNotifier {
       unawaited(catpawService.deleteFiles(removed));
     }
     _persist(only: {'catpaw_sources', 'catpaw_active'});
+    notifyListeners();
+  }
+
+  void renameCatpawSource(String id, String name) {
+    catpawSources = catpawSources
+        .map((c) => c.id == id ? c.copyWith(name: name) : c)
+        .toList();
+    _persist(only: {'catpaw_sources'});
     notifyListeners();
   }
 

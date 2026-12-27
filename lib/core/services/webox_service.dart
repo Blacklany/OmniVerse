@@ -158,9 +158,11 @@ class WeboxSource {
     Map<String, Object?>? settings,
     int? generation,
     String? script,
+    String? name,
+    String? sourceUrl,
   }) => WeboxSource(
     id: id,
-    name: name,
+    name: name ?? this.name,
     script: script ?? this.script,
     version: version,
     icon: icon,
@@ -171,7 +173,7 @@ class WeboxSource {
     cacheFilters: cacheFilters,
     settingsFields: settingsFields,
     settings: settings ?? this.settings,
-    sourceUrl: sourceUrl,
+    sourceUrl: sourceUrl ?? this.sourceUrl,
     generation: generation ?? this.generation,
   );
 

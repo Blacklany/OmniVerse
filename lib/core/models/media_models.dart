@@ -1737,6 +1737,17 @@ class TvboxConfig {
   /// one bad site must not abort the whole config.
   final int skippedEntries;
 
+  TvboxConfig copyWith({String? name, String? url}) => TvboxConfig(
+        id: id,
+        name: name ?? this.name,
+        url: url ?? this.url,
+        sites: sites,
+        parses: parses,
+        lives: lives,
+        flags: flags,
+        skippedEntries: skippedEntries,
+      );
+
   int get supportedSites => sites.where((s) => s.supported).length;
   int get jsSites => sites.where((s) => s.isJsSpider).length;
   int get cmsSites =>
