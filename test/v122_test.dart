@@ -3,7 +3,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:omniverse/core/models/media_models.dart';
 import 'package:omniverse/core/services/app_state.dart';
 import 'package:omniverse/core/services/artwork_cache_service.dart';
-import 'package:omniverse/core/services/music_source_service.dart';
 import 'package:omniverse/core/services/stremio_service.dart';
 
 MediaTitle title(String id) => MediaTitle(
@@ -34,17 +33,17 @@ MusicTrack track(String id) => MusicTrack(
   sampleRate: 44100,
   bitDepth: 16,
   bitrateLabel: '320kbps',
-  sourcePluginName: '网易云',
-  source: 'netease',
+  sourcePluginName: '我的插件',
+  source: 'my.plugin',
 );
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
   group('v1.1.2 version', () {
-    test('app version is 1.2.1+28', () {
+    test('app version is 1.2.1+29', () {
       expect(AppState.appVersion, '1.2.1');
-      expect(AppState.appBuildNumber, 28);
+      expect(AppState.appBuildNumber, 29);
     });
   });
 
@@ -126,27 +125,6 @@ void main() {
         isFalse,
       );
       expect(ArtworkCacheService.isImageBytes(const [1, 2, 3]), isFalse);
-    });
-  });
-
-  group('netease chart cover fallback', () {
-    test('missing picUrl falls back to meting pic by song id', () {
-      final entries = BuiltinMusicService.parseNeteaseChart({
-        'playlist': {
-          'tracks': [
-            {
-              'id': 12345,
-              'name': '无封面歌',
-              'ar': [
-                {'name': '歌手'},
-              ],
-              'al': {'name': '专辑'},
-              'dt': 200000,
-            },
-          ],
-        },
-      });
-      expect(entries.single.artworkUrl, contains('type=pic&id=12345'));
     });
   });
 

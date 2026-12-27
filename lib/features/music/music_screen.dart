@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import '../../widgets/cached_artwork_image.dart';
 import '../../core/models/media_models.dart';
 import '../../core/responsive.dart';
 import '../../core/services/app_state.dart';
@@ -34,68 +33,10 @@ class _MusicScreenState extends State<MusicScreen> {
   List<MusicTrack>? _searchResults;
   bool _searching = false;
   String? _searchError;
-  int _chartIndex = 0;
-  final Map<int, MusicChart> _charts = {};
-  bool _chartLoading = false;
-  String? _chartError;
-  bool _chartExpanded = false;
-  String? _matchingChartKey;
   bool _managingFavorites = false;
   bool _managingHistory = false;
   final Set<String> _selectedFavorites = {};
   final Set<String> _selectedHistory = {};
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadChart(0));
-  }
-
-  Future<void> _loadChart(int index, {bool force = false}) async {
-    if (_charts.containsKey(index) && !force) return;
-    setState(() {
-      _chartLoading = true;
-      _chartError = null;
-    });
-    try {
-      final chart = await widget.state.fetchChart(index);
-      if (!mounted) return;
-      setState(() {
-        _charts[index] = chart;
-        _chartLoading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      final hadChart = _charts.containsKey(index);
-      setState(() {
-        _chartLoading = false;
-        _chartError = '$e';
-      });
-      if (hadChart && force) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('排行榜刷新失败，仍显示上次数据：$e')),
-        );
-      }
-    }
-  }
-
-  Future<void> _playChartEntry(ChartEntry entry) async {
-    final key = '${entry.rank}_${entry.title}';
-    setState(() => _matchingChartKey = key);
-    final error = await widget.state.playChartEntry(
-      entry,
-      chartEntries: _charts[_chartIndex]?.entries,
-    );
-    if (!mounted) return;
-    setState(() => _matchingChartKey = null);
-    if (error != null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error)));
-    } else {
-      _openNowPlaying();
-    }
-  }
 
   @override
   void dispose() {
@@ -161,42 +102,6 @@ class _MusicScreenState extends State<MusicScreen> {
     );
   }
 
-  static String _formatChartTime(DateTime t) {
-    final now = DateTime.now();
-    final hh = t.hour.toString().padLeft(2, '0');
-    final mm = t.minute.toString().padLeft(2, '0');
-    final sameDay = t.year == now.year && t.month == now.month && t.day == now.day;
-    return sameDay ? '$hh:$mm' : '${t.month}月${t.day}日 $hh:$mm';
-  }
-
-  Widget _chartArtworkFallback(ChartEntry e) {
-    final name = e.artist.isNotEmpty ? e.artist : e.title;
-    final initial = name.isEmpty ? '♪' : String.fromCharCode(name.runes.first);
-    final seed = name.codeUnits.fold<int>(0, (a, c) => a + c);
-    final hues = [0xFF7F1D1D, 0xFF1E3A8A, 0xFF065F46, 0xFF713F12, 0xFF581C87, 0xFF831843];
-    final base = Color(hues[seed % hues.length]);
-    return Container(
-      width: 44,
-      height: 44,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [base, const Color(0xFF0F172A)],
-        ),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        initial,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 17,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final style = widget.state.musicUiStyle;
@@ -207,9 +112,7 @@ class _MusicScreenState extends State<MusicScreen> {
 
     return Scaffold(
       backgroundColor: tokens.background,
-      body: responsiveBody(RefreshIndicator(
-        onRefresh: () => _loadChart(_chartIndex, force: true),
-        child: CustomScrollView(
+      body: responsiveBody(CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverAppBar(
@@ -266,8 +169,44 @@ class _MusicScreenState extends State<MusicScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Charts (Apple Music / Netease official)
-                _buildCharts(tokens),
+                if (enabledPlugins == 0)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: tokens.surface,
+                        borderRadius: BorderRadius.circular(tokens.cardRadius),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '还没有音乐插件',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: tokens.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'App 不带内置音源。粘贴你自己的 Eclipse 插件链接添加后，即可在这里搜索播放；也可以先导入歌单，添加插件后再匹配。',
+                            style: TextStyle(
+                              height: 1.5,
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          FilledButton.icon(
+                            onPressed: _openPlugins,
+                            icon: const Icon(Icons.extension_rounded, size: 17),
+                            label: const Text('添加音乐插件'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
 
                 // Audio quality selector (auto = highest available)
                 Padding(
@@ -315,7 +254,7 @@ class _MusicScreenState extends State<MusicScreen> {
                     onSubmitted: _runSearch,
                     textInputAction: TextInputAction.search,
                     decoration: InputDecoration(
-                      hintText: '搜索歌曲 / 歌手（酷我 + 网易云，回车搜索）',
+                      hintText: '搜索歌曲 / 歌手（走你添加的插件，回车搜索）',
                       prefixIcon: const Icon(Icons.search_rounded, size: 20),
                       suffixIcon: _searching
                           ? const Padding(
@@ -377,7 +316,7 @@ class _MusicScreenState extends State<MusicScreen> {
                           tokens,
                           icon: Icons.hub_rounded,
                           title: '音乐插件生态',
-                          subtitle: '内置酷我/网易云 · 可添加 Eclipse',
+                          subtitle: '添加 Eclipse 插件后搜歌播放',
                           onTap: _openPlugins,
                         ),
                       ),
@@ -396,7 +335,7 @@ class _MusicScreenState extends State<MusicScreen> {
                         borderRadius: BorderRadius.circular(tokens.cardRadius),
                       ),
                       child: Text(
-                        '内置酷我 + 网易云已就绪，在上方搜索框输入歌名或歌手即可在线搜索播放；也可以导入歌单，或在插件管理里添加 Eclipse 插件。',
+                        '在插件管理里添加你自己的 Eclipse 插件后，在上方搜索框输入歌名或歌手即可在线搜索播放；也可以导入歌单。',
                         style: TextStyle(height: 1.5, color: tokens.textSecondary),
                       ),
                     ),
@@ -438,7 +377,7 @@ class _MusicScreenState extends State<MusicScreen> {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     child: Text(
-                      '还没有歌单。点「导入歌单」粘贴歌单文本或网易云歌单链接导入，导入后自动匹配酷我/网易云播放。',
+                      '还没有歌单。点「导入歌单」粘贴歌单文本或网易云/QQ 歌单链接导入，导入后用你添加的插件匹配播放。',
                       style: TextStyle(color: tokens.textSecondary, height: 1.45),
                     ),
                   )
@@ -663,11 +602,9 @@ class _MusicScreenState extends State<MusicScreen> {
             ),
           ),
         ],
-        ),
       )),
     );
   }
-
 
   Widget _buildHistoryAndFavorites(MusicThemeTokens tokens) {
     final favorites = widget.state.likedTracks;
@@ -952,192 +889,6 @@ class _MusicScreenState extends State<MusicScreen> {
           const SizedBox(height: 14),
         ],
       ],
-    );
-  }
-
-  Widget _buildCharts(MusicThemeTokens tokens) {
-    final chart = _charts[_chartIndex];
-    final entries = chart?.entries ?? const <ChartEntry>[];
-    final shown = _chartExpanded ? entries : entries.take(10).toList();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Text(
-                '排行榜',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (var i = 0; i < AppState.chartNames.length; i++)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(AppState.chartNames[i]),
-                            selected: _chartIndex == i,
-                            onSelected: (_) {
-                              setState(() {
-                                _chartIndex = i;
-                                _chartExpanded = false;
-                              });
-                              _loadChart(i);
-                            },
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (chart != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Row(
-                children: [
-                  Text(
-                    '更新于 ${_formatChartTime(chart.fetchedAt)} · 下拉可刷新',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: tokens.textSecondary,
-                    ),
-                  ),
-                  const Spacer(),
-                  TextButton.icon(
-                    onPressed: _chartLoading
-                        ? null
-                        : () => _loadChart(_chartIndex, force: true),
-                    icon: const Icon(Icons.refresh_rounded, size: 14),
-                    label: const Text('刷新', style: TextStyle(fontSize: 11.5)),
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: 8),
-          if (_chartLoading && chart == null)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else if (_chartError != null && chart == null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _chartError!,
-                      style: TextStyle(
-                        color: AppPalette.warningText,
-                        height: 1.45,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => _loadChart(_chartIndex, force: true),
-                    child: const Text('重试'),
-                  ),
-                ],
-              ),
-            )
-          else ...[
-            ...shown.map((e) {
-              final key = '${e.rank}_${e.title}';
-              final matching = _matchingChartKey == key;
-              return ListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                onTap: matching ? null : () => _playChartEntry(e),
-                leading: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 26,
-                      child: Text(
-                        '${e.rank}',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w900,
-                          color: e.rank <= 3
-                              ? tokens.accent
-                              : tokens.textSecondary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: CachedArtworkImage(
-                        url: e.artworkUrl,
-                        width: 44,
-                        height: 44,
-                        fit: BoxFit.cover,
-                        cacheWidth: 132,
-                        fallback: _chartArtworkFallback(e),
-                      ),
-                    ),
-                  ],
-                ),
-                title: Text(
-                  e.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                subtitle: Text(
-                  e.artist,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: tokens.textSecondary,
-                  ),
-                ),
-                trailing: matching
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.play_arrow_rounded, size: 20),
-                onLongPress: e.neteaseId != null
-                    ? () => showTrackDownloadMenu(
-                        context,
-                        widget.state,
-                        e.toNeteaseTrack(),
-                      )
-                    : null,
-              );
-            }),
-            if (entries.length > 10)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: () =>
-                      setState(() => _chartExpanded = !_chartExpanded),
-                  child: Text(
-                    _chartExpanded ? '收起' : '查看全部 ${entries.length} 首',
-                  ),
-                ),
-              ),
-          ],
-        ],
-      ),
     );
   }
 

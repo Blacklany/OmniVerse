@@ -539,7 +539,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                                   ? '正在搜索…'
                                   : _searchResults != null
                                   ? '没有搜到相关影片，换个关键词或英文原名试试'
-                                  : '片库为空。点右上角插件图标，在插件中心添加 Stremio 插件或 TVBox 配置，或重新加载 Cinemeta 片库。'),
+                                  : '片库为空。App 不带内置源，点右上角插件图标，在插件中心粘贴 manifest 链接添加你自己的 Stremio 插件，或添加 TVBox / WeBox / 猫爪源。'),
                           textAlign: TextAlign.center,
                           style: TextStyle(color: AppPalette.textSecondary),
                         ),

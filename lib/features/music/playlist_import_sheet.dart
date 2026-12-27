@@ -39,8 +39,7 @@ class _PlaylistImportSheetState extends State<PlaylistImportSheet> {
           await widget.state.playlistImportService.parseInput(text);
       final matched = await widget.state.playlistImportService.matchOnline(
         rawItems,
-        kuwoEnabled: widget.state.kuwoEnabled,
-        neteaseEnabled: widget.state.neteaseEnabled,
+        search: widget.state.searchMusic,
       );
       if (!mounted) return;
       setState(() {
@@ -74,7 +73,7 @@ class _PlaylistImportSheetState extends State<PlaylistImportSheet> {
         paletteEnd: 0xFF0F172A,
         sourcePluginName: '导入歌单',
         codec: 'MP3',
-        bitrateLabel: '播放时匹配酷我/网易云',
+        bitrateLabel: '未匹配音源',
       );
     }).toList();
 
@@ -133,7 +132,7 @@ class _PlaylistImportSheetState extends State<PlaylistImportSheet> {
                     style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
                   ),
                   Text(
-                    '网易云公开歌单链接可直接导入；其他平台请粘贴歌单文本/M3U/CSV/JSON，导入后自动匹配酷我/网易云播放',
+                    '网易云/QQ 公开歌单链接可直接导入；其他平台请粘贴歌单文本/M3U/CSV/JSON，导入后用你添加的音乐插件匹配播放，没加插件则按无源保存',
                     style: TextStyle(fontSize: 11.5, color: AppPalette.textSecondary),
                   ),
                 ],
@@ -203,7 +202,7 @@ class _PlaylistImportSheetState extends State<PlaylistImportSheet> {
                               )
                             : const Icon(Icons.auto_fix_high_rounded),
                         label: const Text(
-                          '解析并匹配酷我/网易云',
+                          '解析并匹配我的插件音源',
                           style: TextStyle(fontWeight: FontWeight.w800),
                         ),
                       ),
@@ -251,7 +250,7 @@ class _PlaylistImportSheetState extends State<PlaylistImportSheet> {
                       subtitle: Text(
                         c.matchedTrack != null
                             ? '${c.rawArtist}  →  已匹配${c.matchedTrack!.sourcePluginName}'
-                            : '${c.rawArtist}  ·  未匹配到，播放时会再试酷我/网易云',
+                            : '${c.rawArtist}  ·  未匹配到音源，将按无源导入（添加插件后重新导入可匹配）',
                         style: TextStyle(
                           fontSize: 11.5,
                           color: c.matchedTrack != null

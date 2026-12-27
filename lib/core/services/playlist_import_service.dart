@@ -7,12 +7,17 @@ import 'music_source_service.dart';
 /// QQ音乐, 网易云音乐, Tidal, Spotify, 酷我, 酷狗, Apple Music,
 /// YouTube Music, 波点音乐, 汽水音乐, plus M3U/M3U8, CSV, JSON, and plain text.
 class PlaylistImportService {
-  PlaylistImportService({http.Client? client, BuiltinMusicService? musicService})
-    : _client = client ?? http.Client(),
-      _musicService = musicService ?? BuiltinMusicService();
+  PlaylistImportService({http.Client? client})
+    : _client = client ?? http.Client();
 
   final http.Client _client;
-  final BuiltinMusicService _musicService;
+
+  static const Map<String, String> _neteaseHeaders = {
+    'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+        '(KHTML, like Gecko) Chrome/120.0 Safari/537.36',
+    'Referer': 'https://music.163.com/',
+  };
 
   PlaylistImportPlatform detectPlatform(String input) {
     final lower = input.toLowerCase();
@@ -156,7 +161,7 @@ class PlaylistImportService {
           final res = await _client
               .get(
                 Uri.parse('https://music.163.com/api/playlist/detail?id=$pid'),
-                headers: BuiltinMusicService.neteaseHeaders,
+                headers: _neteaseHeaders,
               )
               .timeout(const Duration(seconds: 10));
           if (res.statusCode == 200) {
@@ -245,7 +250,7 @@ class PlaylistImportService {
       throw FormatException(
         '${platform.label} 歌单链接暂时无法直接解析（平台需要登录或未开放接口）。'
         '请在原平台导出/复制歌单文本（每行「歌名 - 歌手」）、M3U、CSV 或 JSON 后粘贴导入，'
-        '导入后会自动用酷我/网易云匹配播放。网易云/QQ 公开歌单链接可直接导入。',
+        '导入后会用你自己添加的音乐插件匹配播放（没加插件则先按无源保存）。网易云/QQ 公开歌单链接可直接导入。',
       );
     }
     throw const FormatException(
@@ -253,34 +258,30 @@ class PlaylistImportService {
     );
   }
 
-  /// Matches imported candidates online: Kuwo strict match first,
-  /// then Netease strict match. Unmatched stay unmatched (no fake track).
+  /// Matches imported candidates against the user's own music
+  /// plugins via [search] (AppState.searchMusic). No builtin source
+  /// is consulted; with no plugin added, or when nothing strict-
+  /// matches, candidates stay unmatched (no fake track) and are
+  /// imported as source-less entries.
   Future<List<ImportedTrackCandidate>> matchOnline(
     List<ImportedTrackCandidate> candidates, {
-    bool kuwoEnabled = true,
-    bool neteaseEnabled = true,
+    required Future<List<MusicTrack>> Function(String keyword) search,
   }) async {
     final out = <ImportedTrackCandidate>[];
+    var searchUnavailable = false;
     for (final c in candidates.take(100)) {
       MusicTrack? match;
-      final keyword = '${c.rawTitle} ${c.rawArtist}'.trim();
-      if (kuwoEnabled) {
+      if (!searchUnavailable) {
+        final keyword = '${c.rawTitle} ${c.rawArtist}'.trim();
         try {
-          match = BuiltinMusicService.strictMatch(
-            await _musicService.searchKuwo(keyword),
-            c.rawTitle,
-            c.rawArtist,
-          );
-        } catch (_) {}
-      }
-      if (match == null && neteaseEnabled) {
-        try {
-          match = BuiltinMusicService.strictMatch(
-            await _musicService.searchNetease(keyword),
-            c.rawTitle,
-            c.rawArtist,
-          );
-        } catch (_) {}
+          match = strictMatch(await search(keyword), c.rawTitle, c.rawArtist);
+        } catch (e) {
+          // No enabled plugin: further searches will fail the same
+          // way, stop hammering and import the rest source-less.
+          if ('$e'.contains('还没有启用的音乐插件')) {
+            searchUnavailable = true;
+          }
+        }
       }
       out.add(
         c.copyWith(
@@ -289,6 +290,8 @@ class PlaylistImportService {
         ),
       );
     }
+    // Candidates beyond the match cap stay unmatched, not dropped.
+    out.addAll(candidates.skip(100));
     return out;
   }
 

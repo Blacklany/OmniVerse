@@ -870,7 +870,7 @@ class _GlobalSearchSheetState extends State<_GlobalSearchSheet> {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 24),
                     child: Text(
-                      '输入关键词后回车：影视走 Cinemeta 等片库插件在线搜索，音乐走酷我/网易云在线搜索；书架与 IPTV 频道搜本地已添加内容。',
+                      '输入关键词后回车：影视走你添加的片库插件在线搜索，音乐走你添加的音乐插件在线搜索；书架与 IPTV 频道搜本地已添加内容。没加插件时先到各页插件管理添加。',
                       style: TextStyle(color: AppPalette.textSecondary, height: 1.55),
                     ),
                   ),

@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/media_models.dart';
 
-/// Third-party music plugins: Eclipse Addon HTTP protocol
+/// User-added music plugins: Eclipse Addon HTTP protocol
 /// (/manifest.json, /search, /stream/{id}) and SpotiFLAC registry import.
-/// Builtin Kuwo/Netease live in BuiltinMusicService, not here.
+/// The app ships no builtin music source.
 /// All failures throw readable reasons — no fake health, no silent empty.
 class MusicPluginService {
   MusicPluginService({http.Client? client}) : _client = client ?? http.Client();
@@ -77,7 +77,7 @@ class MusicPluginService {
         format: MusicPluginFormat.spotiflac,
         description:
             first['description']?.toString() ??
-            'SpotiFLAC 扩展清单已导入；扩展本体为脚本，App 内暂不支持直接执行搜索，播放请用内置酷我/网易云',
+            'SpotiFLAC 扩展清单已导入；扩展本体为脚本，App 内暂不支持直接执行搜索，播放请添加 Eclipse 插件',
         resources: const ['metadata'],
         healthy: true,
       );
@@ -147,7 +147,7 @@ class MusicPluginService {
           url: url,
           format: MusicPluginFormat.spine8,
           description: encoded
-              ? '已添加。8SM1 加密模块的解码引擎待支持（公开渠道无解码算法），当前还不能用它搜歌，播放请用内置酷我/网易云。'
+              ? '已添加。8SM1 加密模块的解码引擎待支持（公开渠道无解码算法），当前还不能用它搜歌，播放请添加 Eclipse 插件。'
               : '已添加。JS 执行引擎待支持，当前还不能用它搜歌。',
           resources: const ['metadata'],
           enabled: true,
@@ -162,7 +162,7 @@ class MusicPluginService {
           url: url,
           format: MusicPluginFormat.spine8,
           description:
-              '已添加。JS 执行引擎待支持，当前还不能用它搜歌，播放请用内置酷我/网易云。',
+              '已添加。JS 执行引擎待支持，当前还不能用它搜歌，播放请添加 Eclipse 插件。',
           resources: const ['metadata'],
           enabled: true,
           healthy: true,
@@ -203,7 +203,7 @@ class MusicPluginService {
         url: url,
         format: MusicPluginFormat.spine8,
         description:
-            '已添加。包含：$names 等。模块为 JS/8SM1 编码，解码/执行引擎待支持，当前还不能用它们搜歌，播放请用内置酷我/网易云。',
+            '已添加。包含：$names 等。模块为 JS/8SM1 编码，解码/执行引擎待支持，当前还不能用它们搜歌，播放请添加 Eclipse 插件。',
         resources: const ['metadata'],
         enabled: true,
         healthy: true,
@@ -327,7 +327,6 @@ class MusicPluginService {
   }
 
   Future<(bool, int)> healthCheck(MusicPlugin plugin) async {
-    if (plugin.isBuiltin) return (true, 0);
     final sw = Stopwatch()..start();
     try {
       final res = await _client

@@ -20,9 +20,11 @@ void main() {
 
     await tester.tap(find.text('音乐').last);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.textContaining('酷我'), findsWidgets);
-    expect(find.text('排行榜'), findsWidgets);
-    expect(find.text('Apple Music 热门'), findsOneWidget);
+    // No builtin source: music page guides adding a plugin, no charts.
+    expect(find.text('还没有音乐插件'), findsOneWidget);
+    expect(find.text('添加音乐插件'), findsOneWidget);
+    expect(find.text('排行榜'), findsNothing);
+    expect(find.textContaining('酷我'), findsNothing);
 
     await tester.tap(find.text('小说').last);
     await tester.pump(const Duration(milliseconds: 300));
@@ -73,13 +75,14 @@ void main() {
     expect(find.text('添加 TVBox 配置'), findsOneWidget);
     expect(find.textContaining('还没有 TVBox 配置'), findsOneWidget);
 
-    // Back to Stremio tab: install + restore-default entries still there.
+    // Back to Stremio tab: install entry there, no restore-default.
     await tester.tap(find.text('Stremio').last);
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(find.text('安装'), findsOneWidget);
-    expect(find.text('恢复默认插件'), findsOneWidget);
+    expect(find.text('恢复默认插件'), findsNothing);
+    expect(find.textContaining('还没有插件'), findsOneWidget);
     state.dispose();
   });
 
@@ -125,15 +128,15 @@ void main() {
       (tester) async {
     final state = AppState();
     state.activeTrack = const MusicTrack(
-      id: 'kuwo:mini',
+      id: 'my.plugin:mini',
       title: '迷你条测试歌',
       artist: '测试歌手',
       album: '',
       durationSeconds: 200,
       paletteStart: 0xFF111111,
       paletteEnd: 0xFF222222,
-      source: 'kuwo',
-      sourcePluginName: '酷我',
+      source: 'my.plugin',
+      sourcePluginName: '我的插件',
     );
     await tester.pumpWidget(OmniVerseApp(state: state));
     await tester.pump(const Duration(milliseconds: 300));

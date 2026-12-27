@@ -92,7 +92,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
       if (remote.isEmpty) {
         _streamHint = _hasStreamAddon
             ? '已安装的插件没有返回这部影片的播放流，换个插件或稍后再试。'
-            : '还没有带播放流的插件。默认带 Torrentio（种子流）；配 debrid 后添加其 manifest 链接可直链播放，也可添加其他带 stream 资源的 Stremio 插件。';
+            : '还没有带播放流的插件。App 不带内置源，请在插件中心粘贴 manifest 链接添加带 stream 资源的 Stremio 插件（种子流插件配 debrid 后带直链可直接播放，未配可在 App 内 P2P 边下边播）。';
       }
     });
   }
@@ -124,7 +124,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
         _selectedSub = results.isNotEmpty ? results.first : null;
         _subStatus = results.isEmpty
             ? '没有找到字幕${detailed.errors.isEmpty ? '' : '：${detailed.errors.join('；')}'}。'
-                  'OpenSubtitles 按 IMDb ID 匹配；也可以在插件中心填自己的射手网/SubDL Key 后再搜，'
+                  'App 不带内置字幕源，在插件中心字幕库填自己的射手网/SubDL Key 后再搜，'
                   '或播放时在字幕面板粘贴字幕链接导入。'
             : zh == 0
             ? '共 ${results.length} 条字幕，但没有中文字幕，已默认选中${results.first.language}，可在播放时换轨'

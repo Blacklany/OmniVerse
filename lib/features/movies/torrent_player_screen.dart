@@ -13,7 +13,7 @@ import '../../core/stream_ranking.dart';
 import '../../widgets/search_history_bar.dart';
 import 'subtitle_panel.dart';
 
-/// P2P playback for Torrentio infoHash streams: libtorrent downloads
+/// P2P playback for infoHash seed streams: libtorrent downloads
 /// pieces and serves them over a local HTTP stream; media_kit (mpv)
 /// plays it, including MKV/x265 that AVPlayer cannot handle.
 class TorrentPlayerScreen extends StatefulWidget {

@@ -44,7 +44,8 @@ class MovieSearchOutcome {
   final String? error;
 }
 
-/// Seed/demo identifiers shipped in v1.0.0; migration strips them from
+/// Seed/demo identifiers shipped in v1.0.0, plus the builtin sources
+/// removed in the open-source build; migration strips them from
 /// persisted data while keeping anything the user added themselves.
 class SeedMigration {
   static const seedAddonIds = {'com.omniverse.publicdomain'};
@@ -55,7 +56,22 @@ class SeedMigration {
   };
   static const seedPlaylistIds = {'pl_daily', 'pl_apple', 'pl_tidal', 'pl_cn'};
   static const seedTrackIds = {'trk_1', 'trk_2', 'trk_3', 'trk_4', 'trk_5', 'trk_6'};
-  static const seedSubtitleIds = {'zimuku', 'subhd'};
+  static const seedSubtitleIds = {'zimuku', 'subhd', 'opensubtitles_v3'};
+
+  /// Former builtin Stremio defaults (id -> original manifest URL).
+  /// Only the exact former-default entries are stripped on upgrade;
+  /// the same addon re-added by the user with a different URL (e.g. a
+  /// Torrentio debrid manifest) is theirs and stays.
+  static const formerDefaultAddonUrls = {
+    'com.linvo.cinemeta': 'https://v3-cinemeta.strem.io/manifest.json',
+    'org.stremio.opensubtitlesv3':
+        'https://opensubtitles-v3.strem.io/manifest.json',
+    'com.stremio.torrentio.addon': 'https://torrentio.strem.fun/manifest.json',
+  };
+
+  /// Former builtin music sources, stripped on upgrade.
+  static const formerBuiltinPluginIds = {'builtin.kuwo', 'builtin.netease'};
+
   static bool isFakeUrl(String url) =>
       url.contains('.local') ||
       url.contains('.invalid') ||
@@ -63,49 +79,31 @@ class SeedMigration {
       url.contains('example.local') ||
       url.startsWith('builtin://omniverse');
 
-  /// [restoreDefaults] is true only for first install / v1 migration.
-  /// After that, a default addon the user deleted must stay deleted
-  /// across restarts; the UI offers an explicit restore action instead.
-  static List<StremioAddon> cleanAddons(
-    List<StremioAddon> input, {
-    bool restoreDefaults = true,
-  }) {
-    final kept = input
-        .where((a) => !seedAddonIds.contains(a.id) && !isFakeUrl(a.manifestUrl))
+  static bool isFormerDefaultAddon(StremioAddon a) =>
+      formerDefaultAddonUrls[a.id] == a.manifestUrl;
+
+  /// No builtin addons ship anymore; user-added addons all stay.
+  static List<StremioAddon> cleanAddons(List<StremioAddon> input) {
+    return input
+        .where(
+          (a) =>
+              !seedAddonIds.contains(a.id) &&
+              !isFakeUrl(a.manifestUrl) &&
+              !isFormerDefaultAddon(a),
+        )
         .toList();
-    if (restoreDefaults) {
-      for (final d in AppDefaults.defaultStremioAddons()) {
-        if (!kept.any((a) => a.id == d.id)) kept.add(d);
-      }
-    }
-    return kept;
   }
 
-  static List<MusicPlugin> cleanPlugins(
-    List<MusicPlugin> input, {
-    bool restoreDefaults = true,
-  }) {
+  /// No builtin music sources ship anymore; user-added plugins stay.
+  static List<MusicPlugin> cleanPlugins(List<MusicPlugin> input) {
     final kept = input
         .where(
           (p) =>
               !seedPluginIds.contains(p.id) &&
-              !(isFakeUrl(p.url) && !p.url.startsWith('builtin://')),
+              !formerBuiltinPluginIds.contains(p.id) &&
+              !isFakeUrl(p.url),
         )
         .toList();
-    for (final d in AppDefaults.defaultMusicPlugins()) {
-      final i = kept.indexWhere((p) => p.id == d.id);
-      if (i == -1) {
-        if (restoreDefaults) kept.add(d);
-      } else {
-        // Refresh builtin definition, keep the user's on/off choice,
-        // default-playback flag and every settings value they set.
-        kept[i] = d.copyWith(
-          enabled: kept[i].enabled,
-          isDefaultPlayback: kept[i].isDefaultPlayback,
-          settingsValues: kept[i].settingsValues,
-        );
-      }
-    }
     kept.sort((a, b) => a.priority.compareTo(b.priority));
     return kept;
   }
@@ -131,9 +129,10 @@ class SeedMigration {
         .toList();
   }
 
-  /// [restoreDefaults] false = a default library the user deleted
-  /// stays deleted (backup restore / normal restart). Only first
-  /// install / v1 migration re-adds missing defaults.
+  /// [restoreDefaults] false = a shell the user deleted stays deleted
+  /// (backup restore / normal restart). Only first install / v1
+  /// migration re-adds the missing Assrt/SubDL key shells. The former
+  /// OpenSubtitles provider is always stripped.
   static List<SubtitleProvider> cleanSubtitleProviders(
     List<SubtitleProvider> input, {
     bool restoreDefaults = true,
@@ -151,10 +150,7 @@ class SeedMigration {
           endpoint: d.endpoint,
           description: d.description,
           languages: d.languages,
-          // Keyless providers (OpenSubtitles) are always on: a stale
-          // persisted enabled=false from an old version must not leave
-          // the player with no subtitle source at all.
-          enabled: d.requiresKey ? kept[i].enabled : true,
+          enabled: kept[i].enabled,
           requiresKey: d.requiresKey,
           apiKey: kept[i].apiKey,
           priority: d.priority,
@@ -441,12 +437,12 @@ BackupData _parseBackupRaw(String raw) {
   final addons = listOf(
     'stremioAddons',
     StremioAddon.fromJson,
-    (l) => SeedMigration.cleanAddons(l, restoreDefaults: false),
+    SeedMigration.cleanAddons,
   );
   final plugins = listOf(
     'musicPlugins',
     MusicPlugin.fromJson,
-    (l) => SeedMigration.cleanPlugins(l, restoreDefaults: false),
+    SeedMigration.cleanPlugins,
   );
   final subtitles = listOf(
     'subtitleProviders',
@@ -709,15 +705,13 @@ BackupData _parseBackupRaw(String raw) {
 
 class AppState extends ChangeNotifier {
   static const String appVersion = '1.2.1';
-  static const int appBuildNumber = 28;
+  static const int appBuildNumber = 29;
 
   AppState({
-    BuiltinMusicService? musicService,
     MusicPluginService? pluginService,
     StremioService? stremio,
     http.Client? httpClient,
-  }) : musicSourceService = musicService ?? BuiltinMusicService(),
-       musicPluginService = pluginService ?? MusicPluginService(),
+  }) : musicPluginService = pluginService ?? MusicPluginService(),
        stremioService = stremio ?? StremioService(),
        _http = httpClient ?? http.Client() {
     _initDefaults();
@@ -729,7 +723,6 @@ class AppState extends ChangeNotifier {
   final CatpawService catpawService = CatpawService();
   final SubtitleService subtitleService = SubtitleService();
   final MusicPluginService musicPluginService;
-  final BuiltinMusicService musicSourceService;
   final PlaylistImportService playlistImportService = PlaylistImportService();
   final MusicDownloadService musicDownloadService = MusicDownloadService();
   final NovelChartService novelChartService = NovelChartService();
@@ -847,7 +840,6 @@ class AppState extends ChangeNotifier {
   StreamSubscription<PlayerState>? _stateSub;
   Timer? _sleepTimer;
   int _playGeneration = 0;
-  bool _fallbackTried = false;
   int _musicSecondsAccum = 0;
   int _videoSecondsAccum = 0;
   bool _disposed = false;
@@ -1093,13 +1085,6 @@ class AppState extends ChangeNotifier {
   String webDavUrl = '';
   String webDavUser = '';
 
-  bool get kuwoEnabled => musicPlugins.any(
-    (p) => p.id == AppDefaults.kuwoPluginId && p.enabled,
-  );
-  bool get neteaseEnabled => musicPlugins.any(
-    (p) => p.id == AppDefaults.neteasePluginId && p.enabled,
-  );
-
   void _initDefaults() {
     stremioAddons = AppDefaults.defaultStremioAddons();
     subtitleProviders = AppDefaults.defaultSubtitleProviders();
@@ -1192,16 +1177,15 @@ class AppState extends ChangeNotifier {
       await prefs.remove('danmaku_enabled');
 
       // data_version < 2 means v1.0.0 seed data may be present: clean it
-      // and (re)add real defaults once. From v2 on, deletions of default
-      // plugins/sources are user choices and must survive restarts.
+      // and (re)add the subtitle key shells once. The clean* functions
+      // also strip the former builtin sources on every upgrade, while
+      // everything the user added themselves stays.
       final isMigration = (prefs.getInt('data_version') ?? 0) < 2;
       stremioAddons = SeedMigration.cleanAddons(
         _decodeList(prefs.getString('stremio_addons'), StremioAddon.fromJson),
-        restoreDefaults: isMigration,
       );
       musicPlugins = SeedMigration.cleanPlugins(
         _decodeList(prefs.getString('music_plugins'), MusicPlugin.fromJson),
-        restoreDefaults: isMigration,
       );
       playlists = SeedMigration.cleanPlaylists(
         _decodeList(prefs.getString('music_playlists'), MusicPlaylist.fromJson),
@@ -1724,9 +1708,6 @@ class AppState extends ChangeNotifier {
     unawaited(loadMovieCatalog(force: true));
   }
 
-  /// Every addon can be deleted, including defaults. Deleted defaults
-  /// stay deleted across restarts; [restoreDefaultStremioAddons] adds
-  /// back whichever defaults are missing.
   void removeStremioAddon(String id) {
     stremioAddons.removeWhere((a) => a.id == id);
     _persist();
@@ -1734,27 +1715,20 @@ class AppState extends ChangeNotifier {
     unawaited(loadMovieCatalog(force: true));
   }
 
-  int restoreDefaultStremioAddons() {
-    var added = 0;
-    for (final d in AppDefaults.defaultStremioAddons()) {
-      if (!stremioAddons.any((a) => a.id == d.id)) {
-        stremioAddons.add(d);
-        added++;
-      }
-    }
-    if (added > 0) {
-      _persist();
-      notifyListeners();
-      unawaited(loadMovieCatalog(force: true));
-    }
-    return added;
-  }
-
   void updateSubtitleProvider(String id, {bool? enabled, String? apiKey}) {
     subtitleProviders = subtitleProviders
         .map(
           (p) => p.id == id
-              ? p.copyWith(enabled: enabled ?? p.enabled, apiKey: apiKey ?? p.apiKey)
+              ? p.copyWith(
+                  // Filling in a key turns the shell on; clearing it
+                  // leaves the toggle as the user set it.
+                  enabled:
+                      enabled ??
+                      ((apiKey != null && apiKey.trim().isNotEmpty)
+                          ? true
+                          : p.enabled),
+                  apiKey: apiKey ?? p.apiKey,
+                )
               : p,
         )
         .toList();
@@ -1768,8 +1742,8 @@ class AppState extends ChangeNotifier {
   }
 
   /// Identity for history dedupe. The same song played from different
-  /// sources (Kuwo vs Netease) has different track ids, so music entries
-  /// dedupe on normalized title + artist (subtitle is "artist · source").
+  /// plugin sources has different track ids, so music entries dedupe
+  /// on normalized title + artist (subtitle is "artist · source").
   static String historyKey(HistoryItem h) {
     if (h.section == AppSection.music) {
       final artist = h.subtitle.split('·').first.trim().toLowerCase();
@@ -1927,28 +1901,10 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Builtin sources can be deleted too; [restoreDefaultMusicPlugins]
-  /// brings back whichever builtin sources are missing.
   void removeMusicPlugin(String id) {
     musicPlugins.removeWhere((p) => p.id == id);
     _persist();
     notifyListeners();
-  }
-
-  int restoreDefaultMusicPlugins() {
-    var added = 0;
-    for (final d in AppDefaults.defaultMusicPlugins()) {
-      if (!musicPlugins.any((p) => p.id == d.id)) {
-        musicPlugins.add(d);
-        added++;
-      }
-    }
-    if (added > 0) {
-      musicPlugins.sort((a, b) => a.priority.compareTo(b.priority));
-      _persist();
-      notifyListeners();
-    }
-    return added;
   }
 
   void toggleMusicPlugin(String id) {
@@ -1999,64 +1955,16 @@ class AppState extends ChangeNotifier {
   }
 
 
-  /// Online search: builtin Kuwo/Netease (if enabled) merged with any
-  /// enabled Eclipse plugins. Throws with a readable reason when every
-  /// enabled source failed; returns [] when sources answered with nothing.
-  /// Charts: Apple Music CN most-played, Netease hot, QQ Music hot and
-  /// Kugou TOP500 — four different sources. QQ/Kugou are chart data
-  /// only; playback still matches Kuwo/Netease strictly.
-  /// (Spotify charts need OAuth, intentionally not integrated.)
-  Future<MusicChart> fetchChart(int index) => switch (index) {
-    1 => musicSourceService.fetchNeteaseChart('3778678', '热歌榜'),
-    2 => musicSourceService.fetchQqChart(),
-    3 => musicSourceService.fetchKugouChart(),
-    _ => musicSourceService.fetchAppleChart(),
-  };
-
-  static const chartNames = [
-    'Apple Music 热门',
-    '网易云热歌榜',
-    'QQ音乐热歌榜',
-    '酷狗 TOP500',
-  ];
-
-  /// Plays a chart entry: Netease entries directly, other entries via
-  /// strict title+artist match on Kuwo/Netease. Returns an error
-  /// message when nothing matched, null on success.
-  Future<String?> playChartEntry(
-    ChartEntry entry, {
-    List<ChartEntry>? chartEntries,
-  }) async {
-    // Whole chart becomes the queue so finishing a song auto-advances
-    // to the next chart entry instead of stopping after one track.
-    final queue = (chartEntries ?? [entry])
-        .map((e) => e.toQueueTrack())
-        .toList();
-    final target = entry.toQueueTrack();
-    final ok = await playTrack(target, queue: queue);
-    return ok ? null : (musicError ?? '播放失败');
-  }
-
+  /// Online search across the user's own enabled Eclipse plugins.
+  /// No builtin source ships with the app. Throws with a readable
+  /// reason when no plugin is enabled or every plugin failed; returns
+  /// [] when plugins answered with nothing.
   Future<List<MusicTrack>> searchMusic(String query) async {
     final q = query.trim();
     if (q.isEmpty) return const [];
     final merged = <MusicTrack>[];
     final errors = <String>[];
     var anySource = false;
-    if (kuwoEnabled || neteaseEnabled) {
-      anySource = true;
-      try {
-        merged.addAll(
-          await musicSourceService.searchAll(
-            q,
-            kuwoEnabled: kuwoEnabled,
-            neteaseEnabled: neteaseEnabled,
-          ),
-        );
-      } catch (e) {
-        errors.add('$e');
-      }
-    }
     for (final plugin in musicPlugins.where(
       (p) => p.enabled && p.format == MusicPluginFormat.eclipse,
     )) {
@@ -2068,7 +1976,10 @@ class AppState extends ChangeNotifier {
       }
     }
     if (!anySource) {
-      throw Exception('没有启用的音源，请在插件管理里打开酷我/网易云或添加插件');
+      throw Exception(
+        '还没有启用的音乐插件：App 不带内置音源，请在音乐页插件管理里'
+        '粘贴 Eclipse 插件链接添加后再搜索',
+      );
     }
     if (merged.isEmpty && errors.isNotEmpty) {
       throw Exception(errors.join('；'));
@@ -2076,83 +1987,65 @@ class AppState extends ChangeNotifier {
     return merged;
   }
 
-  Future<ResolvedAudio?> _resolveTrackAudio(
-    MusicTrack track, {
-    MusicQuality? quality,
-  }) async {
-    final q = quality ?? musicQuality;
-    switch (track.source) {
-      case 'local':
-        // Downloaded file on disk: streamUrl holds the absolute path.
-        if (track.streamUrl == null || track.streamUrl!.isEmpty) return null;
-        return ResolvedAudio(
-          url: track.streamUrl!,
-          qualityLabel: track.bitrateLabel,
-          format: track.codec.toLowerCase(),
-          degraded: false,
-        );
-      case 'kuwo':
-        return musicSourceService.resolveKuwoQuality(
-          track.sourceTrackId,
-          quality: q,
-        );
-      case 'netease':
-        return musicSourceService.resolveNeteaseQuality(
-          track.sourceTrackId,
-          quality: q,
-        );
-      default:
-        if (track.streamUrl != null && track.streamUrl!.startsWith('http')) {
-          return ResolvedAudio(
-            url: track.streamUrl!,
-            qualityLabel: '直链音源',
-            format: audioFormatFromUrl(track.streamUrl!),
-            degraded: false,
-          );
-        }
-        final plugin = musicPlugins.where((p) => p.id == track.source).firstOrNull;
-        if (plugin != null) {
-          final url = await musicPluginService.resolveStreamUrl(plugin, track.id);
-          if (url == null || url.isEmpty) return null;
-          return ResolvedAudio(
-            url: url,
-            qualityLabel: '插件音源',
-            format: audioFormatFromUrl(url),
-            degraded: false,
-          );
-        }
-        // Imported track without a source: strict-match on Kuwo first.
-        if (kuwoEnabled) {
-          final found = await musicSourceService.searchKuwo(
-            '${track.title} ${track.artist}',
-          );
-          final match = BuiltinMusicService.strictMatch(
-            found,
-            track.title,
-            track.artist,
-          );
-          if (match != null) {
-            return musicSourceService.resolveKuwoQuality(
-              match.sourceTrackId,
-              quality: q,
-            );
-          }
-        }
-        return null;
+  /// True for tracks saved by older versions from the removed
+  /// builtin sources (or the removed chart placeholders).
+  static bool isRemovedBuiltinTrack(MusicTrack track) =>
+      track.source == 'kuwo' ||
+      track.source == 'netease' ||
+      track.source == 'chart';
+
+  static const removedBuiltinMessage =
+      '这首歌来自已移除的内置音源，音源已移除，请添加插件后重新搜索';
+
+  /// Why a track has no playable source, in user words.
+  String noSourceMessage(MusicTrack track) {
+    if (isRemovedBuiltinTrack(track)) return removedBuiltinMessage;
+    if (track.source.isNotEmpty &&
+        !musicPlugins.any((p) => p.id == track.source)) {
+      return '这首歌的插件音源已不在插件列表里，请重新添加插件后重新搜索';
     }
+    return '这首歌还没有可用音源，请添加音乐插件后重新搜索匹配';
+  }
+
+  Future<ResolvedAudio?> _resolveTrackAudio(MusicTrack track) async {
+    if (track.source == 'local') {
+      // Downloaded file on disk: streamUrl holds the absolute path.
+      if (track.streamUrl == null || track.streamUrl!.isEmpty) return null;
+      return ResolvedAudio(
+        url: track.streamUrl!,
+        qualityLabel: track.bitrateLabel,
+        format: track.codec.toLowerCase(),
+        degraded: false,
+      );
+    }
+    if (isRemovedBuiltinTrack(track)) return null;
+    if (track.streamUrl != null && track.streamUrl!.startsWith('http')) {
+      return ResolvedAudio(
+        url: track.streamUrl!,
+        qualityLabel: '直链音源',
+        format: audioFormatFromUrl(track.streamUrl!),
+        degraded: false,
+      );
+    }
+    final plugin = musicPlugins.where((p) => p.id == track.source).firstOrNull;
+    if (plugin != null) {
+      final url = await musicPluginService.resolveStreamUrl(plugin, track.id);
+      if (url == null || url.isEmpty) return null;
+      return ResolvedAudio(
+        url: url,
+        qualityLabel: '插件音源',
+        format: audioFormatFromUrl(url),
+        degraded: false,
+      );
+    }
+    // Imported track without a source: no builtin matching anymore.
+    return null;
   }
 
   AudioSource _audioSourceFor(String url, MusicTrack track) =>
       url.startsWith('http')
-      ? AudioSource.uri(Uri.parse(url), headers: _headersFor(track))
+      ? AudioSource.uri(Uri.parse(url))
       : AudioSource.file(url);
-
-  Map<String, String>? _headersFor(MusicTrack track) =>
-      track.source == 'kuwo'
-      ? BuiltinMusicService.kuwoHeaders
-      : track.source == 'netease'
-      ? BuiltinMusicService.neteaseHeaders
-      : null;
 
   /// Changes quality, persists it, and re-resolves the playing track
   /// keeping the current position.
@@ -2170,14 +2063,14 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     ResolvedAudio? audio;
     try {
-      audio = await _resolveTrackAudio(track, quality: quality);
+      audio = await _resolveTrackAudio(track);
     } catch (e) {
       musicError = '切换音质取链失败：$e';
     }
     if (generation != _playGeneration) return;
     isResolvingTrack = false;
     if (audio == null) {
-      musicError = '切换音质失败：当前音源没有可用链接，已保持原音质播放';
+      musicError = '切换音质失败：${noSourceMessage(track)}，已保持原音质播放';
       notifyListeners();
       return;
     }
@@ -2204,9 +2097,8 @@ class AppState extends ChangeNotifier {
         : null;
   }
 
-  /// Downloads a track at the selected quality (auto = highest
-  /// available), with the same Kuwo -> Netease fallback as playback.
-  /// Returns the record, or null with [downloadErrors] explaining why.
+  /// Downloads a track from its plugin/direct source. Returns the
+  /// record, or null with [downloadErrors] explaining why.
   Future<DownloadedTrack?> downloadTrack(MusicTrack track) async {
     final existing = downloadedTracks[track.id];
     if (existing != null) {
@@ -2221,44 +2113,32 @@ class AppState extends ChangeNotifier {
     downloadProgress[track.id] = 0;
     downloadErrors.remove(track.id);
     notifyListeners();
-    Object? lastError;
-    final attempts = <MusicTrack>[track];
-    for (var i = 0; i < attempts.length; i++) {
-      final attempt = attempts[i];
-      try {
-        final audio = await _resolveTrackAudio(attempt);
-        if (audio == null) {
-          throw Exception('当前音源没有可用下载链接');
-        }
-        final downloaded = await musicDownloadService.download(
-          track: track,
-          audio: audio,
-          headers: _headersFor(attempt),
-          onProgress: (progress) {
-            downloadProgress[track.id] = progress;
-            notifyListeners();
-          },
-        );
-        downloadedTracks[track.id] = downloaded;
-        downloadStatuses[track.id] = TrackDownloadStatus.done;
-        downloadProgress.remove(track.id);
-        _persist();
-        notifyListeners();
-        return downloaded;
-      } catch (e) {
-        lastError = e;
-        if (i == 0 && (track.source == 'kuwo' || track.source == 'netease')) {
-          final fallback = await _oppositeFallbackTrack(track);
-          if (fallback != null) attempts.add(fallback);
-        }
+    try {
+      final audio = await _resolveTrackAudio(track);
+      if (audio == null) {
+        throw Exception(noSourceMessage(track));
       }
+      final downloaded = await musicDownloadService.download(
+        track: track,
+        audio: audio,
+        onProgress: (progress) {
+          downloadProgress[track.id] = progress;
+          notifyListeners();
+        },
+      );
+      downloadedTracks[track.id] = downloaded;
+      downloadStatuses[track.id] = TrackDownloadStatus.done;
+      downloadProgress.remove(track.id);
+      _persist();
+      notifyListeners();
+      return downloaded;
+    } catch (e) {
+      downloadStatuses[track.id] = TrackDownloadStatus.failed;
+      downloadProgress.remove(track.id);
+      downloadErrors[track.id] = '下载失败：$e';
+      notifyListeners();
+      return null;
     }
-    downloadStatuses[track.id] = TrackDownloadStatus.failed;
-    downloadProgress.remove(track.id);
-    downloadErrors[track.id] = '下载失败：$lastError'
-        '${attempts.length > 1 ? '（已尝试另一音源兜底）' : ''}';
-    notifyListeners();
-    return null;
   }
 
   Future<void> deleteDownload(String trackId) async {
@@ -2336,24 +2216,6 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<MusicTrack?> _kuwoFallbackTrack(MusicTrack track) async {
-    if (!kuwoEnabled || track.source == 'kuwo') return null;
-    try {
-      final found = await musicSourceService.searchKuwo(
-        '${track.title} ${track.artist}',
-      );
-      return BuiltinMusicService.strictMatch(found, track.title, track.artist);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// Opposite-source strict-match fallback (kuwo <-> netease).
-  Future<MusicTrack?> _oppositeFallbackTrack(MusicTrack track) =>
-      track.source == 'netease'
-          ? _kuwoFallbackTrack(track)
-          : _neteaseFallbackTrack(track);
-
   static String humanizePlaybackError(Object error) {
     final text = '$error';
     if (text.contains('-11850') || text.contains('-11828')) {
@@ -2366,18 +2228,6 @@ class AppState extends ChangeNotifier {
     if (text.contains('404')) return '这首歌在该音源不存在或已下架';
     if (text.toLowerCase().contains('timeout')) return '连接音源超时';
     return '播放失败，请换一首或稍后再试';
-  }
-
-  Future<MusicTrack?> _neteaseFallbackTrack(MusicTrack track) async {
-    if (!neteaseEnabled || track.source == 'netease') return null;
-    try {
-      final found = await musicSourceService.searchNetease(
-        '${track.title} ${track.artist}',
-      );
-      return BuiltinMusicService.strictMatch(found, track.title, track.artist);
-    } catch (_) {
-      return null;
-    }
   }
 
   void _ensurePlayer() {
@@ -2440,12 +2290,13 @@ class AppState extends ChangeNotifier {
     });
   }
 
-  /// Real playback via just_audio. Kuwo first; on resolve/play failure
-  /// falls back to a strict-matched Netease track. Returns success.
+  /// Real playback via just_audio from the track's own source
+  /// (user plugin / direct link / downloaded file). Tracks saved from
+  /// the removed builtin sources fail with an explicit message
+  /// instead of crashing or silently doing nothing. Returns success.
   Future<bool> playTrack(MusicTrack track, {List<MusicTrack>? queue}) async {
     await stopAudiobook();
     final generation = ++_playGeneration;
-    _fallbackTried = false;
     if (queue != null && queue.isNotEmpty) tracks = List.of(queue);
     if (!tracks.any((t) => t.id == track.id)) tracks = [track, ...tracks];
     queueIndex = tracks.indexWhere((t) => t.id == track.id);
@@ -2454,8 +2305,15 @@ class AppState extends ChangeNotifier {
     musicPosition = Duration.zero;
     musicDuration = Duration(seconds: track.durationSeconds);
     musicError = null;
-    isResolvingTrack = true;
     currentLyrics = track.lyrics;
+    if (isRemovedBuiltinTrack(track)) {
+      isResolvingTrack = false;
+      isMusicPlaying = false;
+      musicError = removedBuiltinMessage;
+      notifyListeners();
+      return false;
+    }
+    isResolvingTrack = true;
     recordHistory(
       HistoryItem(
         id: track.id,
@@ -2470,44 +2328,7 @@ class AppState extends ChangeNotifier {
     );
     recordMusicHistoryTrack(track);
     notifyListeners();
-    unawaited(_loadLyrics(track, generation));
-
-    var toPlay = track;
-    if (track.source == 'chart') {
-      // Chart placeholder: strict-match to a real Kuwo/Netease track.
-      try {
-        final candidates = await musicSourceService.searchAll(
-          '${track.title} ${track.artist}',
-          kuwoEnabled: kuwoEnabled,
-          neteaseEnabled: neteaseEnabled,
-        );
-        final match = BuiltinMusicService.strictMatch(
-          candidates,
-          track.title,
-          track.artist,
-        );
-        if (match == null) {
-          if (generation == _playGeneration) {
-            musicError = '酷我/网易云没匹配到《${track.title}》- ${track.artist}';
-            isResolvingTrack = false;
-            notifyListeners();
-          }
-          return false;
-        }
-        toPlay = match;
-        activeTrack = match;
-        musicDuration = Duration(seconds: match.durationSeconds);
-        unawaited(_loadLyrics(match, generation));
-      } catch (e) {
-        if (generation == _playGeneration) {
-          musicError = '匹配音源失败：$e';
-          isResolvingTrack = false;
-          notifyListeners();
-        }
-        return false;
-      }
-    }
-    final ok = await _playResolved(toPlay, generation);
+    final ok = await _playResolved(track, generation);
     if (generation == _playGeneration) {
       isResolvingTrack = false;
       notifyListeners();
@@ -2515,19 +2336,13 @@ class AppState extends ChangeNotifier {
     return ok;
   }
 
-  Future<void> _loadLyrics(MusicTrack track, int generation) async {
-    List<MusicLyricLine> lyrics = const [];
-    try {
-      if (track.source == 'kuwo') {
-        lyrics = await musicSourceService.lyricsKuwo(track.sourceTrackId);
-      } else if (track.source == 'netease') {
-        lyrics = await musicSourceService.lyricsNetease(track.sourceTrackId);
-      }
-    } catch (_) {}
-    if (generation == _playGeneration && activeTrack?.id == track.id) {
-      currentLyrics = lyrics;
+  bool _failPlayback(MusicTrack track, int generation, String reason) {
+    if (generation == _playGeneration) {
+      isMusicPlaying = false;
+      musicError = reason;
       notifyListeners();
     }
+    return false;
   }
 
   Future<bool> _playResolved(MusicTrack track, int generation) async {
@@ -2536,11 +2351,12 @@ class AppState extends ChangeNotifier {
     try {
       audio = await _resolveTrackAudio(track);
     } catch (e) {
-      musicError = '取链失败：${humanizePlaybackError(e)}';
+      if (generation != _playGeneration) return false;
+      return _failPlayback(track, generation, '取链失败：${humanizePlaybackError(e)}');
     }
     if (generation != _playGeneration) return false;
     if (audio == null || audio.url.isEmpty) {
-      return _tryFallback(track, generation, '当前音源没有可用播放链接');
+      return _failPlayback(track, generation, noSourceMessage(track));
     }
     final url = audio.url;
     try {
@@ -2569,33 +2385,8 @@ class AppState extends ChangeNotifier {
       return true;
     } catch (e) {
       if (generation != _playGeneration) return false;
-      return _tryFallback(track, generation, humanizePlaybackError(e));
+      return _failPlayback(track, generation, humanizePlaybackError(e));
     }
-  }
-
-  Future<bool> _tryFallback(
-    MusicTrack track,
-    int generation,
-    String reason,
-  ) async {
-    if (!_fallbackTried) {
-      _fallbackTried = true;
-      final fallback = await _oppositeFallbackTrack(track);
-      if (fallback != null && generation == _playGeneration) {
-        activeTrack = fallback;
-        musicDuration = Duration(seconds: fallback.durationSeconds);
-        notifyListeners();
-        unawaited(_loadLyrics(fallback, generation));
-        final ok = await _playResolved(fallback, generation);
-        if (ok) return true;
-      }
-    }
-    if (generation == _playGeneration) {
-      isMusicPlaying = false;
-      musicError = '$reason（已尝试另一音源兜底，仍失败）';
-      notifyListeners();
-    }
-    return false;
   }
 
   Future<void> toggleMusicPlayPause() async {

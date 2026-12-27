@@ -39,7 +39,7 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('删除插件「${addon.name}」？'),
-        content: const Text('删除后立即生效，重启也不会回来。默认插件可通过「恢复默认插件」加回。'),
+        content: const Text('删除后立即生效，重启也不会回来。需要时重新粘贴 manifest 链接添加。'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('删除')),
@@ -208,30 +208,15 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
         ),
         const SizedBox(height: 10),
         Text(
-          'Cinemeta 提供片库与详情，OpenSubtitles 提供字幕，Torrentio 提供种子流。Torrentio 未配 debrid 时是 infoHash 种子流（可复制 magnet）；在 torrentio.strem.fun/configure 配好 RealDebrid/TorBox 等后，把生成的 manifest 链接粘贴到这里安装，带直链的流就能直接播放。所有插件都可删除，默认插件可一键恢复。',
+          'App 不带任何内置插件，片库、播放流都来自你自己添加的 Stremio 插件：把插件的 manifest 链接粘贴到上方安装即可（带 catalog 资源的提供片库与详情，带 stream 资源的提供播放流；种子流插件未配 debrid 时是 infoHash，可在 App 内 P2P 边下边播或复制 magnet，配好 debrid 的 manifest 带直链可直接播放）。所有插件都可删除。',
           style: TextStyle(color: AppPalette.textSecondary, fontSize: 12, height: 1.45),
         ),
         const SizedBox(height: 16),
         if (widget.state.stremioAddons.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 24),
-            child: Text('还没有插件，粘贴 manifest 链接安装，或恢复默认插件。', style: TextStyle(color: AppPalette.textSecondary)),
+            child: Text('还没有插件。粘贴你自己的 Stremio 插件 manifest 链接安装，片库和播放流都来自你添加的插件。', style: TextStyle(color: AppPalette.textSecondary, height: 1.5)),
           ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton.icon(
-            onPressed: () {
-              final n = widget.state.restoreDefaultStremioAddons();
-              setState(() {});
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(n > 0 ? '已恢复 $n 个默认插件' : '默认插件都在，无需恢复')),
-              );
-            },
-            icon: const Icon(Icons.restore_rounded, size: 17),
-            label: const Text('恢复默认插件'),
-          ),
-        ),
-        const SizedBox(height: 12),
         ...widget.state.stremioAddons.map(
           (addon) => Card(
             color: AppPalette.elevated,
@@ -738,6 +723,11 @@ class _MoviePluginsSheetState extends State<MoviePluginsSheet> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
       children: [
+        Text(
+          'App 不带内置字幕源。填入你自己的 Assrt Token / SubDL API Key 后自动启用，播放时按片名搜索字幕；也可以在播放页粘贴字幕直链导入。',
+          style: TextStyle(color: AppPalette.textSecondary, fontSize: 12, height: 1.45),
+        ),
+        const SizedBox(height: 8),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('搜索结果优先排序简体/繁体/双语中文字幕'),

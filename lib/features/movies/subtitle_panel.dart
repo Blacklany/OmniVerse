@@ -4,7 +4,7 @@ import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
 
 /// Shared subtitle state for every player (Stremio direct, TVBox, IPTV,
-/// Torrentio P2P). Default-on: on player open it picks the best track
+/// P2P). Default-on: on player open it picks the best track
 /// already known (Chinese first), otherwise searches online by title,
 /// then loads cues — with a visible status at every step so the
 /// subtitle button never looks like a dead switch.

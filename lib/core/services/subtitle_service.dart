@@ -3,9 +3,9 @@ import 'package:enough_convert/enough_convert.dart';
 import 'package:http/http.dart' as http;
 import '../models/media_models.dart';
 
-/// Outcome of a by-title online subtitle search (Cinemeta match ->
-/// OpenSubtitles / Assrt / SubDL), with a human-readable status so the
-/// player panel never looks like a dead switch.
+/// Outcome of a by-title online subtitle search (Assrt / SubDL with
+/// the user's own key), with a human-readable status so the player
+/// panel never looks like a dead switch.
 class SubtitleSearchOutcome {
   const SubtitleSearchOutcome({
     required this.items,
@@ -32,8 +32,9 @@ class SubtitleSearchOutcome {
       items.where((i) => i.language.contains('中文')).length;
 }
 
-/// Real subtitle lookup: OpenSubtitles v3 (Stremio protocol, no key),
-/// Assrt / SubDL when the user supplies their own key.
+/// Real subtitle lookup via providers the user configured (Assrt /
+/// SubDL shells, enabled by filling in their own key). No builtin
+/// subtitle source ships with the app.
 /// No results means an empty list — never fabricated cues.
 class SubtitleService {
   SubtitleService({http.Client? client}) : _client = client ?? http.Client();
@@ -41,8 +42,8 @@ class SubtitleService {
   final http.Client _client;
   static const Duration _timeout = Duration(seconds: 12);
 
-  /// OpenSubtitles v3 rejects some default UAs (Python-urllib gets 403);
-  /// a browser UA is accepted everywhere, so always send one.
+  /// Some subtitle APIs reject default UAs; a browser UA is accepted
+  /// everywhere, so always send one.
   static const Map<String, String> browserHeaders = {
     'User-Agent':
         'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) '
@@ -61,10 +62,9 @@ class SubtitleService {
   }
 
   /// Chinese first, then English, then the rest. Sorting MUST happen
-  /// before any truncation: OpenSubtitles returns subtitles grouped by
-  /// language with Chinese near the end (verified: Dune Part Two has
-  /// 299 subs, first Chinese at index 239), so take(40) before sorting
-  /// dropped every Chinese subtitle.
+  /// before any truncation: providers may return subtitles grouped by
+  /// language with Chinese near the end, so take(40) before sorting
+  /// would drop every Chinese subtitle.
   static List<SubtitleItem> sortAndCap(
     List<SubtitleItem> items, {
     bool preferChinese = true,
@@ -478,8 +478,8 @@ class SubtitleService {
 
   // ---------------------------------------------------- by-title search
 
-  /// Strips episode/quality decorations from a player title so it can be
-  /// matched against Cinemeta: "流浪地球 · 第1集" -> "流浪地球",
+  /// Strips episode/quality decorations from a player title for
+  /// subtitle search: "流浪地球 · 第1集" -> "流浪地球",
   /// "Dune: Part Two · S01E02 xxx" -> "Dune: Part Two".
   static String cleanTitleForSearch(String raw) {
     var t = raw.split(' · ').first.trim();
@@ -508,14 +508,6 @@ class SubtitleService {
     return null;
   }
 
-  static String _normalizeTitle(String s) => s
-      .toLowerCase()
-      .replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
-
-  /// Scores Cinemeta candidates against the cleaned title. Exact match
-  /// wins; otherwise containment with a length-ratio guard so a short
-  /// query does not match a long unrelated title. Returns null when
-  /// nothing is close enough (caller must say so, not guess).
   /// "简体 2 · 繁体 2 · English 34 · 其他 75" style per-language counts.
   static String _langSummary(List<SubtitleItem> items) {
     int count(bool Function(SubtitleItem) t) => items.where(t).length;
@@ -539,99 +531,6 @@ class SubtitleService {
     return parts.isEmpty ? '无' : parts.join(' · ');
   }
 
-  static bool _hasCjk(String s) =>
-      RegExp(r'[\u4e00-\u9fff\u3400-\u4dbf]').hasMatch(s);
-
-  static ({String id, String name, String type, int year})? matchCinemeta(
-    List<({String id, String name, String type, int year})> candidates,
-    String query, {
-    int year = 0,
-  }) {
-    final q = _normalizeTitle(query);
-    if (q.isEmpty) return null;
-    final valid = candidates.where((c) => c.id.startsWith('tt')).toList();
-    if (valid.isEmpty) return null;
-    // Cinemeta search is alias-aware: a Chinese query returns the
-    // correct entry under its English/original name (verified
-    // 2026-12-23: 肖申克的救赎 -> The Shawshank Redemption tt0111161,
-    // 盗梦空间 -> Inception, 流浪地球 -> The Wandering Earth,
-    // 寄生虫 -> Parasite, all ranked first). Scoring the Chinese
-    // query against the English name always yields 0, which used to
-    // discard the match and report "not found" for every Chinese
-    // title. Trust the search ranking for CJK queries instead,
-    // preferring an exact year match when the title carried one.
-    if (_hasCjk(query)) {
-      if (year > 0) {
-        for (final c in valid.take(5)) {
-          if (c.year == year) return c;
-        }
-      }
-      return valid.first;
-    }
-    ({String id, String name, String type, int year})? best;
-    var bestScore = 0;
-    for (final c in candidates) {
-      if (!c.id.startsWith('tt')) continue;
-      final n = _normalizeTitle(c.name);
-      if (n.isEmpty) continue;
-      var score = 0;
-      if (n == q) {
-        score = 100;
-      } else if (n.startsWith(q) || q.startsWith(n)) {
-        score = 80;
-      } else if (n.contains(q) || q.contains(n)) {
-        final ratio = (n.length < q.length ? n.length : q.length) /
-            (n.length > q.length ? n.length : q.length);
-        score = ratio >= 0.5 ? 60 : 30;
-      }
-      // Prefer movies on ties (TVBox/IPTV titles are usually films).
-      if (score > 0 && c.type == 'movie') score += 1;
-      if (score > 0 && year > 0 && c.year == year) score += 5;
-      if (score > bestScore) {
-        bestScore = score;
-        best = c;
-      }
-    }
-    return bestScore >= 60 ? best : null;
-  }
-
-  Future<List<({String id, String name, String type, int year})>>
-  _cinemetaSearch(String query) async {
-    final out = <({String id, String name, String type, int year})>[];
-    for (final type in const ['movie', 'series']) {
-      try {
-        final uri = Uri.parse(
-          'https://v3-cinemeta.strem.io/catalog/$type/top/'
-          'search=${Uri.encodeComponent(query)}.json',
-        );
-        final res = await _client
-            .get(uri, headers: browserHeaders)
-            .timeout(_timeout);
-        if (res.statusCode != 200) continue;
-        final data =
-            jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-        final metas =
-            (data['metas'] as List?)?.whereType<Map<String, dynamic>>() ??
-            const [];
-        for (final m in metas) {
-          final yearRaw = '${m['year'] ?? m['releaseInfo'] ?? ''}';
-          out.add((
-            id: m['id']?.toString() ?? '',
-            name: m['name']?.toString() ?? '',
-            type: m['type']?.toString() ?? type,
-            year: int.tryParse(
-                  RegExp(r'\d{4}').firstMatch(yearRaw)?.group(0) ?? '',
-                ) ??
-                0,
-          ));
-        }
-      } catch (_) {
-        continue;
-      }
-    }
-    return out;
-  }
-
   static String _countsSummary(Map<String, int> counts) => counts.isEmpty
       ? '无可用字幕源'
       : counts.entries.map((e) => '${e.key} ${e.value} 条').join(' · ');
@@ -644,19 +543,21 @@ class SubtitleService {
   ) {
     final skippedNote = skipped.isEmpty
         ? ''
-        : '；未查询：${skipped.join('、')}（填 Key 后可多源合并搜索）';
+        : '；未查询：${skipped.join('、')}（在插件中心字幕库填自己的 Key 后启用）';
     if (errors.isNotEmpty) {
       return '$prefix，字幕查询失败/超时：${errors.join('；')}。'
           '这不代表没有字幕，可稍后点「在线搜索字幕」重试$skippedNote';
     }
     return '$prefix，字幕库暂无这部片的字幕（新片常见）$skippedNote。'
-        '可换带内嵌字幕的线路、手动输入英文原名/IMDb ID、粘贴字幕链接导入，或过几天再试';
+        '可换带内嵌字幕的线路、手动输入英文原名、粘贴字幕链接导入，或过几天再试';
   }
 
-  /// Full by-title chain used by every player entry (Stremio / TVBox /
-  /// IPTV / torrent): clean title -> Cinemeta match -> IMDb id ->
-  /// OpenSubtitles; Assrt/SubDL (when the user filled a key) search by
-  /// title regardless of the IMDb match.
+  /// By-title chain used by every player entry (Stremio / TVBox /
+  /// IPTV / torrent): clean title -> search the user's configured
+  /// subtitle providers (Assrt / SubDL with their own key). A manual
+  /// IMDb id ("tt0111161") is passed through for providers that
+  /// support it. With no key filled in, the message says so instead
+  /// of pretending a builtin source was queried.
   Future<SubtitleSearchOutcome> searchOnlineByTitle({
     required String rawTitle,
     required List<SubtitleProvider> providers,
@@ -669,81 +570,41 @@ class SubtitleService {
         message: '无法从当前标题提取片名，可手动输入片名或 IMDb ID 搜索',
       );
     }
-    // Manual IMDb id entry: "tt0111161" goes straight to
-    // OpenSubtitles, no Cinemeta matching involved.
     final imdbMatch = RegExp(r'^tt\d{7,}$').firstMatch(query);
-    if (imdbMatch != null) {
-      final detailed = await searchSubtitlesDetailed(
-        query: query,
-        mediaId: query,
-        mediaType: 'movie',
-        providers: providers,
-        preferChinese: preferChinese,
-      );
-      return SubtitleSearchOutcome(
-        items: detailed.items,
-        message: detailed.items.isEmpty
-            ? _emptyMessage(
-                'IMDb $query',
-                detailed.errors,
-                detailed.skippedProviders,
-              )
-            : 'IMDb $query 共 ${detailed.items.length} 条字幕'
-                  '（${_langSummary(detailed.items)}；${_countsSummary(detailed.providerCounts)}）',
-        imdbId: query,
-        errors: detailed.errors,
-        providerCounts: detailed.providerCounts,
-        skippedProviders: detailed.skippedProviders,
-      );
-    }
     final year =
         int.tryParse(
           RegExp(r'\((\d{4})\)').firstMatch(rawTitle)?.group(1) ?? '',
         ) ??
         0;
-    final candidates = await _cinemetaSearch(query);
-    final match = matchCinemeta(candidates, query, year: year);
-    final episode = parseEpisode(rawTitle);
-    final mediaId = match == null
-        ? ''
-        : (match.type == 'series' && episode != null
-              ? '${match.id}:${episode.season}:${episode.episode}'
-              : match.id);
     final detailed = await searchSubtitlesDetailed(
       query: query,
-      mediaId: mediaId,
-      mediaType: match?.type ?? 'movie',
+      mediaId: imdbMatch != null ? query : '',
+      mediaType: 'movie',
       providers: providers,
       preferChinese: preferChinese,
-      year: year > 0 ? year : (match?.year ?? 0),
+      year: year,
     );
     final zh = detailed.items.where((i) => i.language.contains('中文')).length;
     final summary = _langSummary(detailed.items);
     final String message;
-    if (match == null) {
-      message = detailed.items.isEmpty
-          ? '没在 Cinemeta 匹配到「$query」，无法按 IMDb 拉 OpenSubtitles 字幕；'
-                '可手动输入英文原名或 IMDb ID（如 tt0111161）再搜，或粘贴字幕链接导入'
-          : '没在 Cinemeta 匹配到「$query」，已按片名从字幕库搜到 ${detailed.items.length} 条（$summary）';
-    } else if (detailed.items.isEmpty) {
+    if (detailed.items.isEmpty) {
       message = _emptyMessage(
-        '已匹配《${match.name}》(${match.id})',
+        '「$query」',
         detailed.errors,
         detailed.skippedProviders,
       );
     } else if (zh == 0) {
-      message = '已匹配《${match.name}》，共 ${detailed.items.length} 条字幕（$summary；'
+      message = '「$query」共 ${detailed.items.length} 条字幕（$summary；'
           '${_countsSummary(detailed.providerCounts)}），'
           '没有中文字幕，已默认英文，可在下方按语言切换';
     } else {
-      message = '已匹配《${match.name}》，共 ${detailed.items.length} 条字幕（$summary，中文优先；'
+      message = '「$query」共 ${detailed.items.length} 条字幕（$summary，中文优先；'
           '${_countsSummary(detailed.providerCounts)}）';
     }
     return SubtitleSearchOutcome(
       items: detailed.items,
       message: message,
-      matchedName: match?.name,
-      imdbId: match?.id,
+      imdbId: imdbMatch != null ? query : null,
       errors: detailed.errors,
       providerCounts: detailed.providerCounts,
       skippedProviders: detailed.skippedProviders,

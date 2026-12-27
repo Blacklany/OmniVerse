@@ -221,7 +221,7 @@ void main() {
       state.dispose();
     });
 
-    test('deleted default subtitle library stays deleted on restore',
+    test('backup restore strips former OpenSubtitles, keeps keyed shell',
         () async {
       SharedPreferences.setMockInitialValues({});
       final state = AppState();
@@ -239,38 +239,55 @@ void main() {
               'enabled': true,
               'priority': 1,
             },
+            {
+              'id': 'assrt',
+              'name': 'Assrt 射手网',
+              'type': 'assrt',
+              'endpoint': 'https://api.assrt.net/v1/sub/search',
+              'description': '',
+              'enabled': true,
+              'requiresKey': true,
+              'apiKey': 'user-token',
+              'priority': 2,
+            },
           ],
         }),
       );
       await state.applyBackup(data);
-      expect(state.subtitleProviders.length, 1);
-      expect(
-        state.subtitleProviders.any((p) => p.id == 'assrt'),
-        isFalse,
-      );
+      // Former builtin provider gone; deleted SubDL shell not resurrected.
+      expect(state.subtitleProviders.map((p) => p.id), ['assrt']);
+      expect(state.subtitleProviders.single.apiKey, 'user-token');
       state.dispose();
     });
 
-    test('builtin plugin restore keeps settingsValues', () {
-      final cleaned = SeedMigration.cleanPlugins(
-        [
-          const MusicPlugin(
-            id: AppDefaults.kuwoPluginId,
-            name: '酷我音乐（内置）',
-            version: '1.0',
-            url: 'builtin://kuwo',
-            format: MusicPluginFormat.builtin,
-            description: '',
-            enabled: false,
-            isBuiltin: true,
-            settingsValues: {'quality': 'flac'},
-          ),
-        ],
-        restoreDefaults: false,
-      );
-      final kuwo = cleaned.single;
-      expect(kuwo.enabled, isFalse);
-      expect(kuwo.settingsValues['quality'], 'flac');
+    test('former builtin plugins stripped, user plugin settings kept', () {
+      final cleaned = SeedMigration.cleanPlugins([
+        const MusicPlugin(
+          id: 'builtin.kuwo',
+          name: '酷我音乐（内置）',
+          version: '1.0',
+          url: 'builtin://kuwo',
+          format: MusicPluginFormat.builtin,
+          description: '',
+          enabled: false,
+          isBuiltin: true,
+          settingsValues: {'quality': 'flac'},
+        ),
+        const MusicPlugin(
+          id: 'my.plugin',
+          name: 'mine',
+          version: '1',
+          url: 'https://mine.test/manifest.json',
+          format: MusicPluginFormat.eclipse,
+          description: '',
+          enabled: false,
+          settingsValues: {'quality': 'flac'},
+        ),
+      ]);
+      final mine = cleaned.single;
+      expect(mine.id, 'my.plugin');
+      expect(mine.enabled, isFalse);
+      expect(mine.settingsValues['quality'], 'flac');
     });
 
     test('settings, stats, history round-trip', () async {
@@ -455,19 +472,27 @@ void main() {
   });
 
   group('subtitle fallback & p2p cache', () {
+    List<SubtitleProvider> keyedProviders() => [
+          for (final p in AppDefaults.defaultSubtitleProviders())
+            p.copyWith(enabled: true, apiKey: 'user-key'),
+        ];
+
     test('providers queried concurrently, counts and skipped reported',
         () async {
       final client = MockClient((req) async {
-        if (req.url.host.contains('opensubtitles')) {
+        if (req.url.host == 'api.assrt.net') {
           return http.Response(
             jsonEncode({
-              'subtitles': [
-                {
-                  'id': 'os1',
-                  'lang': 'eng',
-                  'url': 'https://dl.test/a.srt',
-                },
-              ],
+              'sub': {
+                'subs': [
+                  {
+                    'id': 1,
+                    'native_name': 'Ray Gunn 简体',
+                    'lang': {'desc': '简体中文'},
+                    'subtype': 'srt',
+                  },
+                ],
+              },
             }),
             200,
           );
@@ -475,29 +500,34 @@ void main() {
         return http.Response('{}', 404);
       });
       final svc = SubtitleService(client: client);
+      final providers = keyedProviders();
+      providers[1] = providers[1].copyWith(enabled: false, apiKey: '');
       final detailed = await svc.searchSubtitlesDetailed(
         query: 'Ray Gunn',
         mediaId: 'tt18270542',
         mediaType: 'movie',
-        providers: AppDefaults.defaultSubtitleProviders(),
+        providers: providers,
         year: 2026,
       );
       expect(detailed.items.length, 1);
       expect(detailed.providerCounts.values.single, 1);
-      // ASSRT/SubDL have no key: skipped, not silently zero.
-      expect(detailed.skippedProviders.length, 2);
+      // SubDL disabled/no key: skipped, not silently zero.
+      expect(detailed.skippedProviders.length, 1);
       expect(detailed.errors, isEmpty);
     });
 
     test('empty library vs query failure wording', () async {
       final emptySvc = SubtitleService(
-        client: MockClient(
-          (_) async => http.Response('{"subtitles":[]}', 200),
-        ),
+        client: MockClient((req) async => http.Response(
+              req.url.host == 'api.assrt.net'
+                  ? '{"sub":{"subs":[]}}'
+                  : '{"subtitles":[]}',
+              200,
+            )),
       );
       final empty = await emptySvc.searchOnlineByTitle(
         rawTitle: 'tt18270542',
-        providers: AppDefaults.defaultSubtitleProviders(),
+        providers: keyedProviders(),
       );
       expect(empty.message, contains('字幕库暂无'));
       expect(empty.message, contains('内嵌字幕'));
@@ -507,7 +537,7 @@ void main() {
       );
       final failed = await failSvc.searchOnlineByTitle(
         rawTitle: 'tt18270542',
-        providers: AppDefaults.defaultSubtitleProviders(),
+        providers: keyedProviders(),
       );
       expect(failed.message, contains('查询失败/超时'));
       expect(failed.message, contains('不代表没有字幕'));

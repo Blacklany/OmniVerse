@@ -190,7 +190,7 @@ class StremioService {
   }
 
   /// Similar titles: same-genre catalog from a catalog-capable addon
-  /// (Cinemeta supports the genre extra). Returns empty when the
+  /// (some catalog addons support the genre extra). Returns empty when the
   /// title has no genre or no addon answers — the UI then simply
   /// does not show the section instead of inventing recommendations.
   Future<List<MediaTitle>> fetchSimilar(

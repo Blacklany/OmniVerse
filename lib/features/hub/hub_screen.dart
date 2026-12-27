@@ -479,8 +479,8 @@ class HubScreen extends StatelessWidget {
                   title: Text('OmniVerse'),
                   subtitle: Text(
                     '版本 ${AppState.appVersion} (${AppState.appBuildNumber})\n'
-                    '影视 / 音乐 / 小说 / IPTV 四合一：Stremio 与 TVBox 线路、'
-                    '酷我/网易云音乐、Legado 书源、M3U/Xtream 直播，'
+                    '影视 / 音乐 / 小说 / IPTV 四合一，不带任何内置源：Stremio 与 TVBox 线路、'
+                    'Eclipse 音乐插件、Legado 书源、M3U/Xtream 直播都由你自己添加，'
                     'P2P 边下边播与 WebDAV 备份。',
                     style: TextStyle(height: 1.5, fontSize: 12),
                   ),
@@ -825,26 +825,6 @@ class HubScreen extends StatelessWidget {
                                               title: '跨媒体全局搜索',
                                               subtitle: '影视/音乐/小说/直播',
                                               onTap: onOpenSearch,
-                                            ),
-                      const Divider(height: 1, indent: 62),
-                      _toolCard(
-                                              icon: Icons.restore_rounded,
-                                              color: AppPalette.netflixRed,
-                                              title: '恢复默认插件/音源',
-                                              subtitle: 'Cinemeta/Torrentio/酷我/网易云',
-                                              onTap: () {
-                                                final a = state.restoreDefaultStremioAddons();
-                                                final m = state.restoreDefaultMusicPlugins();
-                                                ScaffoldMessenger.of(context).showSnackBar(
-                                                  SnackBar(
-                                                    content: Text(
-                                                      (a + m) > 0
-                                                          ? '已恢复 $a 个影视插件、$m 个音源'
-                                                          : '默认插件与音源都在，无需恢复',
-                                                    ),
-                                                  ),
-                                                );
-                                              },
                                             ),
                       const Divider(height: 1, indent: 62),
                       _toolCard(

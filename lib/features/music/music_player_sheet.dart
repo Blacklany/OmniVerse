@@ -563,7 +563,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
     if (lines.isEmpty) {
       return Center(
         child: Text(
-          '暂无歌词\n酷我/网易云歌词会自动拉取，没有就是这首歌暂无歌词',
+          '暂无歌词\n当前音源没有提供这首歌的歌词',
           textAlign: TextAlign.center,
           style: TextStyle(color: tokens.textSecondary),
         ),

@@ -59,7 +59,7 @@ enum ReaderThemeMode {
 }
 
 enum MusicPluginFormat {
-  builtin('内置音源', '酷我 / 网易云内置'),
+  builtin('旧版内置音源', '已移除，仅兼容旧数据'),
   eclipse('Eclipse Addon', 'HTTP 协议插件'),
   spotiflac('SpotiFLAC Ext', '.spotiflac-ext 扩展'),
   subsonic('Subsonic / Navidrome', '自建音乐库'),
@@ -268,7 +268,7 @@ class StremioStream {
     'udp://open.demonii.com:1337/announce',
   ];
 
-  /// Magnet link for infoHash streams (Torrentio without debrid).
+  /// Magnet link for infoHash streams (seed streams without debrid).
   String? get magnetUrl {
     if (!isTorrent) return null;
     final seen = <String>{};
@@ -309,7 +309,7 @@ class MediaTitle {
     this.isSeries = false,
     this.streams = const [],
     this.episodes = const [],
-    this.sourceAddon = 'Cinemeta',
+    this.sourceAddon = '',
   });
 
   final String id;
@@ -417,7 +417,7 @@ class MediaTitle {
     maturityRating: j['maturityRating']?.toString() ?? 'PG-13',
     progress: (j['progress'] as num?)?.toDouble() ?? 0,
     isSeries: j['isSeries'] == true,
-    sourceAddon: j['sourceAddon']?.toString() ?? 'Cinemeta',
+    sourceAddon: j['sourceAddon']?.toString() ?? '',
   );
 }
 
@@ -818,7 +818,7 @@ class MusicTrack {
   final int bitDepth;
   final String bitrateLabel;
   final String sourcePluginName;
-  final String source; // kuwo | netease | plugin id | '' (direct/imported)
+  final String source; // plugin id | 'local' | '' (direct/imported); legacy kuwo/netease/chart = removed builtin
   final bool explicit;
   final List<MusicLyricLine> lyrics;
 

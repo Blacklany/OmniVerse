@@ -9,7 +9,7 @@ import 'models/media_models.dart';
 /// applied to the bottom grid. This organizer is pure and unit-tested;
 /// the screen only renders what it returns.
 class CatalogOrganizer {
-  /// Dedupe key: IMDb id when present (same film from Cinemeta and a
+  /// Dedupe key: IMDb id when present (same film from two addons and a
   /// community addon often differs in prefix/suffix), else type:id,
   /// else normalized title+year.
   static String dedupeKey(MediaTitle m) {
