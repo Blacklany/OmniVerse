@@ -455,36 +455,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
                       },
                     ),
                   ),
-                if (_sourceTags.length > 1)
-                  SizedBox(
-                    height: 40,
-                    child: ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _sourceTags.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 8),
-                      itemBuilder: (_, idx) {
-                        final source = _sourceTags[idx];
-                        final selected = source == _selectedSource;
-                        return ChoiceChip(
-                          avatar: const Icon(Icons.extension_rounded, size: 14),
-                          label: Text(source),
-                          selected: selected,
-                          selectedColor: AppPalette.iptvAccent,
-                          labelStyle: TextStyle(
-                            color: selected ? Colors.black : null,
-                            fontWeight: selected
-                                ? FontWeight.w800
-                                : FontWeight.w500,
-                            fontSize: 12.5,
-                          ),
-                          onSelected: (_) => setState(
-                            () => _selectedSource = selected ? null : source,
-                          ),
-                        );
-                      },
-                    ),
-                  ),
                 SearchHistoryBar(
                   history: widget.state.movieSearchHistory,
                   accent: AppPalette.netflixRed,
