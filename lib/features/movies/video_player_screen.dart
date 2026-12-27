@@ -419,6 +419,13 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       return '这条线路的服务器不支持断点播放，换播放器也没播起来。'
           '请换一条线路（右下角画质按钮）';
     }
+    if (all.contains('audio-only') ||
+        all.contains('codec') ||
+        all.contains('dolby') ||
+        all.contains('hevc') ||
+        all.contains('av1')) {
+      return '该片编码暂不支持（可能是杜比视界/10bit/AV1），已尝试换播放器/软解仍无画面，请换一条线路';
+    }
     if (all.contains('certificate') || all.contains('ssl') ||
         all.contains('tls')) {
       return '这条线路的证书有问题，换播放器也没播起来，请换一条线路';
@@ -473,6 +480,24 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         await ctrl.dispose();
         return;
       }
+      // Audio-only under AVPlayer (HEVC/Dolby Vision/AV1 it cannot
+      // decode): duration present but no video size. Hand to mpv
+      // instead of playing sound over a black screen.
+      if (ctrl.value.duration > Duration.zero &&
+          ctrl.value.size.width == 0) {
+        _lastAvError = 'audio-only: no video track decoded';
+        await ctrl.dispose();
+        if (_controller == ctrl) _controller = null;
+        final ok = await _initMpv(stream, generation);
+        if (!ok && mounted && generation == _generation) {
+          setState(() {
+            _videoReady = false;
+            _isPlaying = false;
+            _error = _classifyPlaybackError();
+          });
+        }
+        return;
+      }
       ctrl.addListener(_onVideoTick);
       await ctrl.setPlaybackSpeed(_speed);
       await ctrl.play();
@@ -511,7 +536,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     await mpv?.dispose();
   }
 
-  Future<bool> _initMpv(StremioStream stream, int generation) async {
+  Future<bool> _initMpv(
+    StremioStream stream,
+    int generation, {
+    bool softDecode = false,
+  }) async {
     final url = stream.url;
     if (url == null || !url.startsWith('http')) return false;
     try {
@@ -537,6 +566,35 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         });
         _maybeSkipIntro();
         _playStartedAt ??= DateTime.now();
+        // Audio-only watchdog: playing with a moving position but
+        // no video dimensions after a few seconds means the video
+        // codec failed to decode. Retry once in software decode.
+        if (!softDecode) {
+          Future<void>.delayed(const Duration(seconds: 5), () async {
+            if (!mounted || generation != _generation || !_usingMpv) {
+              return;
+            }
+            final vp = player.state.videoParams;
+            final hasVideo = (vp.dw ?? 0) > 0 || (vp.w ?? 0) > 0;
+            if (hasVideo || _position <= Duration.zero) return;
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('该片编码（可能是杜比视界/10bit/AV1）硬解无画面，已切换软解重试'),
+                duration: Duration(seconds: 4),
+              ),
+            );
+            final pos = _position;
+            final ok = await _initMpv(stream, generation, softDecode: true);
+            if (ok && pos > Duration.zero) {
+              await _mpv?.seek(pos);
+            } else if (!ok && mounted && generation == _generation) {
+              setState(() {
+                _error = '该片编码暂不支持（可能是杜比视界/AV1），软解也没出画面，请换一条线路';
+              });
+            }
+          });
+        }
       }
       _mpvSubs.add(
         player.stream.duration.listen((d) {
@@ -591,6 +649,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           await platform.setProperty('demuxer-readahead-secs', '60');
           await platform.setProperty('demuxer-max-bytes', '268435456');
           await platform.setProperty('demuxer-max-back-bytes', '67108864');
+          // Hardware decode via VideoToolbox; the soft retry turns
+          // it off for codecs VT mishandles (Dolby Vision profile 5,
+          // 10-bit HEVC variants, AV1 on older chips) which
+          // otherwise play audio over a black/green picture.
+          await platform.setProperty(
+            'hwdec',
+            softDecode ? 'no' : 'videotoolbox',
+          );
+          await platform.setProperty('vo', 'gpu');
         }
       } catch (_) {}
       await player.open(
