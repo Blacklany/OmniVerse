@@ -44,7 +44,7 @@ Future<CatpawSource?> showCatpawImportDialog(
                 controller: addressCtrl,
                 maxLines: 3,
                 decoration: const InputDecoration(
-                  hintText: '粘贴 index.js.md5 地址（或同目录 index.js 地址）',
+                  hintText: '粘贴 index.js.md5 地址',
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -52,7 +52,7 @@ Future<CatpawSource?> showCatpawImportDialog(
               TextField(
                 controller: nameCtrl,
                 decoration: const InputDecoration(
-                  hintText: '名称（可选，留空按地址生成）',
+                  hintText: '名称',
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),
@@ -1485,7 +1485,7 @@ class _CatpawScreenState extends State<CatpawScreen> {
                   controller: _searchCtrl,
                   focusNode: _searchFocus,
                   decoration: InputDecoration(
-                    hintText: _aggregateSearch ? '聚合搜索（可搜索站点）' : '在当前站内搜索',
+                    hintText: _aggregateSearch ? '聚合搜索' : '在当前站内搜索',
                     border: const OutlineInputBorder(),
                     isDense: true,
                     suffixIcon: _searchMode

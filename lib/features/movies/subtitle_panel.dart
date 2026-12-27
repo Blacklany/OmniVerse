@@ -442,7 +442,7 @@ class _SubtitlePanelSheetState extends State<SubtitlePanelSheet> {
                         child: TextField(
                           controller: _manualCtrl,
                           decoration: InputDecoration(
-                            hintText: '搜不到？输入英文原名或 IMDb ID（如 tt0111161）',
+                            hintText: '输入英文原名或 IMDb ID',
                             isDense: true,
                             filled: true,
                             fillColor: const Color(0xFF1F1F28),
@@ -469,7 +469,7 @@ class _SubtitlePanelSheetState extends State<SubtitlePanelSheet> {
                         child: TextField(
                           controller: _urlCtrl,
                           decoration: InputDecoration(
-                            hintText: '粘贴字幕链接（SRT/VTT/ASS 直链）',
+                            hintText: '粘贴字幕链接',
                             isDense: true,
                             filled: true,
                             fillColor: const Color(0xFF1F1F28),

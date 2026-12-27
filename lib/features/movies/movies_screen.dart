@@ -405,7 +405,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                     onSubmitted: (v) => _runSearch(v, record: true),
                     textInputAction: TextInputAction.search,
                     decoration: InputDecoration(
-                      hintText: '搜索电影 / 剧集（输入即搜）',
+                      hintText: '搜索电影 / 剧集',
                       prefixIcon: const Icon(Icons.search_rounded, size: 20),
                       suffixIcon: _searching
                           ? const Padding(

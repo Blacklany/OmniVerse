@@ -700,7 +700,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
                             child: TextField(
                               controller: _searchCtrl,
                               decoration: const InputDecoration(
-                                hintText: '聚合搜索（采集站 + JS 站点）',
+                                hintText: '聚合搜索',
                                 border: OutlineInputBorder(),
                                 isDense: true,
                               ),

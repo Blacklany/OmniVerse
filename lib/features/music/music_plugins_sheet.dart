@@ -98,7 +98,7 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
           controller: ctrl,
           maxLines: 10,
           decoration: const InputDecoration(
-            hintText: '粘贴 JS 插件脚本（manifest + search/resolve）',
+            hintText: '粘贴 JS 插件脚本',
             border: OutlineInputBorder(),
           ),
         ),

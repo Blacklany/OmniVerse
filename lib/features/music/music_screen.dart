@@ -254,7 +254,7 @@ class _MusicScreenState extends State<MusicScreen> {
                     onSubmitted: _runSearch,
                     textInputAction: TextInputAction.search,
                     decoration: InputDecoration(
-                      hintText: '搜索歌曲 / 歌手（走你添加的插件，回车搜索）',
+                      hintText: '搜索歌曲 / 歌手',
                       prefixIcon: const Icon(Icons.search_rounded, size: 20),
                       suffixIcon: _searching
                           ? const Padding(

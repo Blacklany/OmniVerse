@@ -744,7 +744,7 @@ class _IptvScreenState extends State<IptvScreen> {
                   child: TextField(
                     onChanged: (v) => setState(() => _query = v),
                     decoration: InputDecoration(
-                      hintText: '搜索频道名、分组或节目名（节目单）',
+                      hintText: '搜索频道 / 节目',
                       prefixIcon: const Icon(Icons.search_rounded, size: 20),
                       isDense: true,
                       filled: true,

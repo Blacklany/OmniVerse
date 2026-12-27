@@ -44,6 +44,15 @@ class MusicPluginService {
 
   Future<MusicPlugin> installFromUrl(String rawUrl) async {
     final url = _normalize(rawUrl);
+    // JS script plugin link (iMusic-style .js): fetch and install
+    // as a local script plugin, not an Eclipse HTTP addon.
+    if (url.toLowerCase().split('?').first.endsWith('.js')) {
+      final res = await _client.get(Uri.parse(url)).timeout(_timeout);
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw Exception('HTTP ${res.statusCode}：无法下载 JS 插件脚本');
+      }
+      return installFromScript(utf8.decode(res.bodyBytes));
+    }
 
     if (url.contains('.spotiflac-ext') ||
         url.toLowerCase().contains('registry.json')) {

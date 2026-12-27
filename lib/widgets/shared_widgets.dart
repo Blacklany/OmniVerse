@@ -962,7 +962,7 @@ class _GlobalSearchSheetState extends State<_GlobalSearchSheet> {
               onSubmitted: (_) => _searchOnline(),
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
-                hintText: '搜索影视/音乐（在线）与书架/频道（本地），回车在线搜索…',
+                hintText: '搜索影视 / 音乐 / 书架 / 频道',
                 prefixIcon: const Icon(Icons.search_rounded),
                 filled: true,
                 fillColor: AppPalette.inputFill,
