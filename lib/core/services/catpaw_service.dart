@@ -1433,8 +1433,7 @@ class CatpawService {
         // by retrying; only transient transport/5xx/403 do.
         final transient = msg.contains('连接中断') ||
             msg.contains('拒绝访问') ||
-            msg.contains('内部出错') ||
-            msg.contains('请求超时');
+            msg.contains('内部出错');
         if (!retryable || !transient) rethrow;
       }
     }
@@ -1682,7 +1681,7 @@ class CatpawService {
           final page = await search(
             site,
             keyword,
-            timeout: const Duration(seconds: 20),
+            timeout: const Duration(seconds: 12),
           );
           if (page.vods.isNotEmpty) {
             vods.addAll(page.vods);
