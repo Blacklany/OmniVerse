@@ -1966,7 +1966,9 @@ class AppState extends ChangeNotifier {
     final errors = <String>[];
     var anySource = false;
     for (final plugin in musicPlugins.where(
-      (p) => p.enabled && p.format == MusicPluginFormat.eclipse,
+      (p) => p.enabled &&
+          (p.format == MusicPluginFormat.eclipse ||
+              p.format == MusicPluginFormat.script),
     )) {
       anySource = true;
       try {

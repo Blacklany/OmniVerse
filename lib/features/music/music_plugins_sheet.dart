@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
@@ -58,6 +59,81 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
       );
     } finally {
       if (mounted) setState(() => _installing = false);
+    }
+  }
+
+
+  Future<void> _installScript(String code) async {
+    setState(() => _installing = true);
+    try {
+      final plugin =
+          await widget.state.musicPluginService.installFromScript(code);
+      widget.state.addMusicPlugin(plugin);
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.pop(context);
+      messenger.showSnackBar(
+        SnackBar(content: Text('已安装 JS 脚本插件：${plugin.name}')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('添加失败：${'$e'.replaceFirst('Exception: ', '')}'),
+          duration: const Duration(seconds: 6),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _installing = false);
+    }
+  }
+
+  Future<void> _pasteScript() async {
+    final ctrl = TextEditingController();
+    final code = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('粘贴脚本内容'),
+        content: TextField(
+          controller: ctrl,
+          maxLines: 10,
+          decoration: const InputDecoration(
+            hintText: '粘贴 JS 插件脚本（manifest + search/resolve）',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text('添加'),
+          ),
+        ],
+      ),
+    );
+    if (code != null && code.isNotEmpty) await _installScript(code);
+  }
+
+  Future<void> _pickScriptFile() async {
+    try {
+      final picked = await const MethodChannel(
+        'omniverse/file_pick',
+      ).invokeMethod<String>('pickTextFile');
+      if (picked == null || picked.trim().isEmpty) return;
+      await _installScript(picked);
+    } on MissingPluginException {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('当前版本不支持选文件，请粘贴脚本内容')),
+      );
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('选文件失败：${e.message ?? e.code}')),
+      );
     }
   }
 
@@ -240,6 +316,24 @@ class _MusicPluginsSheetState extends State<MusicPluginsSheet> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Text('添加'),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 2, 18, 6),
+            child: Row(
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _installing ? null : _pasteScript,
+                  icon: const Icon(Icons.content_paste_rounded, size: 16),
+                  label: const Text('粘贴脚本'),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: _installing ? null : _pickScriptFile,
+                  icon: const Icon(Icons.folder_open_rounded, size: 16),
+                  label: const Text('选文件'),
                 ),
               ],
             ),

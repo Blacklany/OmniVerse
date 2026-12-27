@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/services.dart';
+import 'js_spider_prelude.dart';
 import 'package:http/http.dart' as http;
 import '../models/media_models.dart';
 
@@ -326,8 +329,84 @@ class MusicPluginService {
     return const ['search', 'stream'];
   }
 
+  static const _jsChannel = MethodChannel('omniverse/js_spider');
+  static const scriptKey = '__script';
+
+  /// Install a JS script plugin from pasted/file content
+  /// (iMusic-style: var manifest={...}; search/resolve/lyric
+  /// functions using sync $http.get/post). Runs in the JSC
+  /// sandbox; nothing is bundled with the app.
+  Future<MusicPlugin> installFromScript(String script) async {
+    final code = script.trim();
+    if (code.isEmpty) throw const FormatException('脚本内容为空');
+    if (code.length > 512 * 1024) {
+      throw const FormatException('脚本超过 512KB，已拒绝');
+    }
+    if (!code.contains('search')) {
+      throw const FormatException('脚本里没有 search 函数，不是音乐插件脚本');
+    }
+    final out = await _runScript(code, 'manifest');
+    final m = out is Map ? out : const {};
+    final name = m['name']?.toString() ?? 'JS 脚本插件';
+    final id = 'script_${m['id']?.toString() ?? name.hashCode}';
+    return MusicPlugin(
+      id: id,
+      name: name,
+      version: m['version']?.toString() ?? '1.0',
+      url: '',
+      format: MusicPluginFormat.script,
+      description: m['description']?.toString() ?? '用户导入的 JS 脚本插件',
+      settingsValues: {scriptKey: code},
+    );
+  }
+
+  Future<Object?> _runScript(
+    String code,
+    String action, [
+    List<Object?> args = const [],
+  ]) async {
+    final driver =
+        '$jsSpiderPrelude\n'
+        'globalThis.\$http = {\n'
+        '  get: function(url, headers) { var r = req(url, {headers: headers || {}}); return {status: r.status, body: r.content, headers: r.headers}; },\n'
+        "  post: function(url, body, headers) { var r = req(url, {method: 'POST', headers: headers || {}, body: typeof body === 'string' ? body : JSON.stringify(body || {})}); return {status: r.status, body: r.content, headers: r.headers}; }\n"
+        '};\n'
+        '$code\n'
+        'var __out;\n'
+        'try {\n'
+        '  var __action = ${jsonEncode(action)};\n'
+        "  if (__action === 'manifest') __out = (typeof manifest !== 'undefined') ? manifest : null;\n"
+        "  else if (__action === 'search') __out = search.apply(null, ${jsonEncode(args)});\n"
+        "  else if (__action === 'resolve') __out = resolve.apply(null, ${jsonEncode(args)});\n"
+        "  else if (__action === 'lyric') __out = (typeof lyric === 'function') ? lyric.apply(null, ${jsonEncode(args)}) : null;\n"
+        '} catch (e) { __out = {__error: String(e && e.message || e)}; }\n'
+        'JSON.stringify(__out == null ? null : __out);';
+    try {
+      final result = await _jsChannel
+          .invokeMethod<String>('run', {'script': driver, 'timeoutMs': 30000})
+          .timeout(const Duration(seconds: 35));
+      final decoded = jsonDecode(result ?? 'null');
+      if (decoded is Map && decoded['__error'] != null) {
+        throw Exception('脚本执行失败：${decoded['__error']}');
+      }
+      return decoded;
+    } on MissingPluginException {
+      throw Exception('JS 引擎只在 iOS 版可用');
+    } on TimeoutException {
+      throw Exception('脚本执行超时，已熔断');
+    } on PlatformException catch (e) {
+      throw Exception('JS 引擎执行失败：${e.message ?? e.code}');
+    }
+  }
+
+  String _scriptOf(MusicPlugin plugin) =>
+      plugin.settingsValues[scriptKey]?.toString() ?? '';
+
   Future<(bool, int)> healthCheck(MusicPlugin plugin) async {
     final sw = Stopwatch()..start();
+    if (plugin.format == MusicPluginFormat.script) {
+      return (_scriptOf(plugin).isNotEmpty, 0);
+    }
     try {
       final res = await _client
           .get(Uri.parse(plugin.url))
@@ -341,6 +420,25 @@ class MusicPluginService {
 
   Future<List<MusicTrack>> searchTracks(MusicPlugin plugin, String query) async {
     if (!plugin.enabled) return const [];
+    if (plugin.format == MusicPluginFormat.script) {
+      final out = await _runScript(_scriptOf(plugin), 'search', [query]);
+      final list = out is List ? out : const [];
+      return list.whereType<Map>().map((t) {
+        return MusicTrack(
+          id: '${plugin.id}:${t['id']}',
+          title: (t['title'] ?? t['name'] ?? '未知曲目').toString(),
+          artist: t['artist']?.toString() ?? '未知艺人',
+          album: t['album']?.toString() ?? '',
+          durationSeconds:
+              int.tryParse('${t['duration'] ?? t['durationSeconds'] ?? 0}') ?? 0,
+          paletteStart: 0xFF1E293B,
+          paletteEnd: 0xFF09090B,
+          artworkUrl: (t['picUrl'] ?? t['artworkUrl'] ?? t['cover'])?.toString(),
+          sourcePluginName: plugin.name,
+          source: plugin.id,
+        );
+      }).toList();
+    }
     if (plugin.format != MusicPluginFormat.eclipse) {
       throw Exception('${plugin.name} 暂不支持 App 内直接搜索');
     }
@@ -411,6 +509,12 @@ class MusicPluginService {
     final trackId = rawTrackId.contains(':')
         ? rawTrackId.substring(rawTrackId.indexOf(':') + 1)
         : rawTrackId;
+    if (plugin.format == MusicPluginFormat.script) {
+      final out = await _runScript(_scriptOf(plugin), 'resolve', [trackId, '320']);
+      if (out is Map) return out['url']?.toString();
+      if (out is String && out.startsWith('http')) return out;
+      return null;
+    }
     final params = <String, String>{
       for (final entry in plugin.settingsValues.entries)
         if (entry.value != null && '${entry.value}'.isNotEmpty)

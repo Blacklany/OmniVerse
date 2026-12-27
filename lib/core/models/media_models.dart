@@ -65,7 +65,8 @@ enum MusicPluginFormat {
   subsonic('Subsonic / Navidrome', '自建音乐库'),
   jellyfin('Jellyfin / Emby', '媒体服务器'),
   plex('Plex Media', '个人云音乐'),
-  spine8('8SPINE 模块', 'JS 模块源（执行待下一期）');
+  spine8('8SPINE 模块', 'JS 模块源（执行待下一期）'),
+  script('JS 脚本插件', '粘贴/选文件导入，本地沙箱运行');
 
   const MusicPluginFormat(this.label, this.description);
   final String label;
