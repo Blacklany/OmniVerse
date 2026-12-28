@@ -1,5 +1,5 @@
 {
- "date": "2026-12-25",
+ "date": "2026-12-28",
  "regions": [
   {
    "code": "US",
@@ -2735,21 +2735,21 @@
  ],
  "deals": [
   {
-   "title": "澳区超市 20 倍积分",
+   "title": "澳区 Coles 20 倍积分（12/30–1/5）",
    "region": "AU",
-   "desc": "Coles / Woolworths / BIG W 节点 20x 积分，约 10% 返还，澳区最划算的正规打法。",
-   "note": "活动周期短，以门店/App 公告为准"
+   "desc": "Coles 门店 2026-12-30 至 2027-01-05 买 Apple Gift Card 得 20x Flybuys 积分，约 10% 返还；Woolworths / BIG W 同类活动轮换出现，澳区最划算的正规打法。",
+   "note": "仅 Coles 门店（不含线上/Express），须刷 Flybuys，每人每天限 5 张、最高 50,000 分；实体卡付款前拆开检查兑换码防篡改"
   },
   {
    "title": "日区乐天/Amazon 返点",
    "region": "JP",
-   "desc": "乐天认定店、Amazon.co.jp 活动返点 5%–10%。",
+   "desc": "乐天认定店、Amazon.co.jp 活动返点 5%–10%（乐天大感谢祭 12/19–12/24 已结束，蹲下轮购物马拉松/大感谢祭）。",
    "note": "认准认定店与自营 listing"
   },
   {
    "title": "美区买 $100 送 $15 券",
    "region": "US",
-   "desc": "Target / Best Buy / Amazon 黑五等节点「买 $100 Apple 卡送 $15 本店券」。",
+   "desc": "Target / Best Buy / Amazon 黑五等节点「买 $100 Apple 卡送 $15 本店券」（2026 黑五轮次已结束，蹲下个节点）。",
    "note": "节点促销，非长期；券为本店券"
   },
   {
@@ -2773,7 +2773,7 @@
   {
    "title": "Loaded 美区卡略低于面值但售罄",
    "region": "US",
-   "desc": "类目 14 件全部 Sold Out，可蹲补货。",
+   "desc": "类目 14 件全部 Sold Out（2026-12-28 复查仍全售罄），可蹲补货。",
    "note": "有类目≠有货"
   },
   {
