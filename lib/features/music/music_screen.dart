@@ -6,7 +6,6 @@ import '../../core/theme/app_themes.dart';
 import '../../widgets/search_history_bar.dart';
 import '../../widgets/shared_widgets.dart';
 import '../../core/services/music_download_service.dart';
-import '../../core/services/music_source_service.dart';
 import 'downloads_sheet.dart';
 import 'music_download_actions.dart';
 import 'music_player_sheet.dart';
@@ -207,43 +206,6 @@ class _MusicScreenState extends State<MusicScreen> {
                       ),
                     ),
                   ),
-
-                // Audio quality selector (auto = highest available)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                  child: Row(
-                    children: [
-                      const Text(
-                        '音质',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: MusicQuality.values.map((q) {
-                              final selected =
-                                  widget.state.musicQuality == q;
-                              return Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: ChoiceChip(
-                                  label: Text(q.label),
-                                  selected: selected,
-                                  onSelected: (_) =>
-                                      widget.state.setMusicQuality(q),
-                                ),
-                              );
-                            }).toList(),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
 
                 // Quick Search & Actions Bar
                 Padding(
