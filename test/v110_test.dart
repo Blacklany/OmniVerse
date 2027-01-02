@@ -592,7 +592,7 @@ void responsiveTests() {
 
   for (final (size, cols) in [
     (const Size(820, 1180), 5),
-    (const Size(1180, 820), 8),
+    (const Size(1180, 820), 6),
     (const Size(390, 844), 3),
   ]) {
     testWidgets('movie poster grid uses $cols columns at $size', (tester) async {
@@ -610,8 +610,8 @@ void responsiveTests() {
       final delegate =
           grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
       expect(delegate.crossAxisCount, cols);
-      // v1.2.1 unified PosterCard (artwork + title/subtitle lines).
-      expect(delegate.childAspectRatio, 0.58);
+      // v1.3.0 cinema wall: overlay title/rating, denser grid under large first row.
+      expect(delegate.childAspectRatio, 0.66);
       state.dispose();
     });
   }

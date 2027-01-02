@@ -50,10 +50,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     // Movies page keeps a single plugin entry; no separate TVBox icon.
-    expect(find.byTooltip('插件中心（Stremio / TVBox / WeBox / CatPawOpen）'), findsOneWidget);
+    expect(find.byTooltip('插件中心 / 配置'), findsOneWidget);
     expect(find.byTooltip('TVBox 配置'), findsNothing);
 
-    await tester.tap(find.byTooltip('插件中心（Stremio / TVBox / WeBox / CatPawOpen）'));
+    await tester.tap(find.byTooltip('插件中心 / 配置'));
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -120,7 +120,7 @@ void main() {
     // Panel is exercised via its sheet in services tests for the search
     // chain; here we assert the movies page plugin entry still renders
     // after the subtitle rework (no crash on catalog load).
-    expect(find.byTooltip('插件中心（Stremio / TVBox / WeBox / CatPawOpen）'), findsOneWidget);
+    expect(find.byTooltip('插件中心 / 配置'), findsOneWidget);
     state.dispose();
   });
 

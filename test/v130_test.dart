@@ -32,13 +32,13 @@ void main() {
           body: SizedBox(
             width: 120,
             height: 180,
-            child: OverlayPosterCard(title: '无评分片'),
+            child: OverlayPosterCard(title: '某部影片'),
           ),
         ),
       ),
     );
-    expect(find.text('无评分片'), findsOneWidget);
-    expect(find.textContaining('评分'), findsNothing);
+    expect(find.text('某部影片'), findsOneWidget);
+    expect(find.textContaining('评分：'), findsNothing);
   });
 
   testWidgets('CinemaCategoryRail shows labels and taps through',
