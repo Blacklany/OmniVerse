@@ -576,6 +576,13 @@ class _TvboxScreenState extends State<TvboxScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            ListTile(
+              leading: const Icon(Icons.live_tv_rounded),
+              title: Text(config.name),
+              subtitle: Text(
+                '可用站点 ${config.supportedSites}/${config.sites.length}',
+              ),
+            ),
             if (_site?.isJsSpider ?? false)
               ListTile(
                 leading: const Icon(Icons.refresh_rounded),
@@ -646,39 +653,25 @@ class _TvboxScreenState extends State<TvboxScreen> {
       onTap: () => _showSitePicker(config),
       borderRadius: BorderRadius.circular(8),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        padding: const EdgeInsets.symmetric(vertical: 2),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Flexible(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _site?.name ?? '选择站点',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  Text(
-                    '${config.name}（可用 ${config.supportedSites}/${config.sites.length}）',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: AppPalette.textSecondary,
-                    ),
-                  ),
-                ],
+              child: Text(
+                _site?.name ?? '选择站点',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppPalette.textSecondary,
+                ),
               ),
             ),
             Icon(
               Icons.arrow_drop_down_rounded,
-              size: 20,
+              size: 16,
               color: AppPalette.textSecondary,
             ),
           ],
@@ -722,14 +715,25 @@ class _TvboxScreenState extends State<TvboxScreen> {
               : Column(
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 6, 6, 0),
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        MediaQuery.paddingOf(context).top +
+                            (isWideShell(context) ? 62 : 2),
+                        6,
+                        0,
+                      ),
                       child: Row(
                         children: [
                           Expanded(child: _siteTitle(config)),
                           IconButton(
                             tooltip: '更多',
+                            visualDensity: VisualDensity.compact,
                             onPressed: () => _showHeaderMenu(config),
-                            icon: const Icon(Icons.more_horiz_rounded),
+                            icon: Icon(
+                              Icons.more_horiz_rounded,
+                              size: 20,
+                              color: AppPalette.textSecondary,
+                            ),
                           ),
                         ],
                       ),

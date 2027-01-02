@@ -330,74 +330,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
       drawer: _buildDrawer(ecosystem),
       drawerEdgeDragWidth: 28,
       backgroundColor: AppPalette.cinemaBg,
-      appBar: AppBar(
-        backgroundColor: AppPalette.cinemaBg,
-        title: Row(
-          children: [
-            Container(
-              width: 26,
-              height: 26,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppPalette.netflixRed,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: const Text(
-                'O',
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16),
-              ),
-            ),
-            const SizedBox(width: 8),
-            // Ecosystem switch lives in the title (v1.1.3+20): tap to
-            // pick Stremio / TVBox / WeBox, no resident segmented bar.
-            Flexible(
-              child: InkWell(
-                onTap: _openDrawer,
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('星幕影视', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          switch (ecosystem) {
-                            'tvbox' => 'TVBox',
-                            'webox' => 'WeBox',
-                            'catpaw' => 'CatPawOpen',
-                            _ => 'Stremio',
-                          },
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppPalette.textSecondary,
-                          ),
-                        ),
-                      ),
-                      Icon(
-                        Icons.arrow_drop_down_rounded,
-                        size: 20,
-                        color: AppPalette.textSecondary,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: '全局搜索',
-            onPressed: widget.onOpenSearch,
-            icon: const Icon(Icons.search_rounded),
-          ),
-        ],
-      ),
       body: IndexedStack(
               index: ecoIndex,
               children: [
@@ -407,6 +339,14 @@ class _MoviesScreenState extends State<MoviesScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Full-screen home (v1.3.0 fix): no title bar; the
+                // category rail sits right under the status bar
+                // (below the floating capsule nav on iPad). The
+                // source drawer opens from the left edge swipe.
+                SizedBox(
+                  height: MediaQuery.paddingOf(context).top +
+                      (isWideShell(context) ? 64 : 8),
+                ),
                 // Cinema category rail (v1.3.0): search first, then
                 // 推荐 / 电影 / 剧集 and the catalog's real genres,
                 // blurred-poster cards with an orange indicator.

@@ -550,6 +550,145 @@ class _CatpawScreenState extends State<CatpawScreen> {
     _loadCategory(categoryId);
   }
 
+  int _activeFilterCount(
+    List<CatpawFilterGroup> groups,
+    Map<String, String> selected,
+  ) {
+    var n = 0;
+    for (final g in groups) {
+      final v = selected[g.key] ?? '';
+      // First option is conventionally 全部/default.
+      final def = g.options.isEmpty ? '' : g.options.first.value;
+      if (v.isNotEmpty && v != def) n++;
+    }
+    return n;
+  }
+
+  Widget _filterButton(
+    List<CatpawFilterGroup> groups,
+    Map<String, String> selected,
+  ) {
+    final n = _activeFilterCount(groups, selected);
+    return OutlinedButton.icon(
+      onPressed: () => _showFilterSheet(groups, selected),
+      icon: const Icon(Icons.tune_rounded, size: 16),
+      label: Text(n == 0 ? '筛选' : '筛选 · $n'),
+      style: OutlinedButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        foregroundColor: n == 0 ? null : cinemaAccent,
+        side: n == 0 ? null : const BorderSide(color: cinemaAccent),
+      ),
+    );
+  }
+
+  /// Collapsed filters (v1.3.0 fix): 类型/地区/排序/年年代/平台
+  /// rows used to sit resident over half the screen under a
+  /// category. They now live in this sheet; pick, tap 确定,
+  /// sheet closes and the wall refreshes once.
+  void _showFilterSheet(
+    List<CatpawFilterGroup> groups,
+    Map<String, String> selected,
+  ) {
+    final pending = {...selected};
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppPalette.sheetBg,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (sheetCtx, setLocal) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.82,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 18, 20, 6),
+                  child: Text(
+                    '筛选',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 12),
+                    children: [
+                      for (final group in groups) ...[
+                        Text(
+                          cinemaCleanLabel(group.name),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final option in group.options)
+                              ChoiceChip(
+                                label: Text(
+                                  cinemaCleanLabel(option.name),
+                                ),
+                                selected:
+                                    (pending[group.key] ?? '') ==
+                                        option.value,
+                                onSelected: (_) => setLocal(
+                                  () =>
+                                      pending[group.key] = option.value,
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                      ],
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+                  child: Row(
+                    children: [
+                      OutlinedButton(
+                        onPressed: () {
+                          Navigator.pop(sheetCtx);
+                          final categoryId = _categoryId;
+                          if (categoryId == null) return;
+                          _selectedFilters[categoryId] = {};
+                          _loadCategory(categoryId);
+                        },
+                        child: const Text('重置'),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: () {
+                            Navigator.pop(sheetCtx);
+                            final categoryId = _categoryId;
+                            if (categoryId == null) return;
+                            _selectedFilters[categoryId] = pending;
+                            _loadCategory(categoryId);
+                          },
+                          child: const Text('确定'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _search({int page = 1, bool append = false}) async {
     final q = append ? _searchQuery : _searchCtrl.text.trim();
     if (q.isEmpty) return;
@@ -1236,7 +1375,13 @@ class _CatpawScreenState extends State<CatpawScreen> {
   /// 搜索 category card.
   Widget _header() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 4, 6, 0),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        MediaQuery.paddingOf(context).top +
+            (isWideShell(context) ? 62 : 2),
+        6,
+        0,
+      ),
       child: Row(
         children: [
           Expanded(
@@ -1244,7 +1389,7 @@ class _CatpawScreenState extends State<CatpawScreen> {
               onTap: _sites.isEmpty ? null : _showSitePicker,
               borderRadius: BorderRadius.circular(8),
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
+                padding: const EdgeInsets.symmetric(vertical: 2),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -1253,16 +1398,17 @@ class _CatpawScreenState extends State<CatpawScreen> {
                         _site?.name ?? '猫爪源',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppPalette.textSecondary,
                         ),
                       ),
                     ),
                     if (_sites.isNotEmpty)
                       Icon(
                         Icons.arrow_drop_down_rounded,
-                        size: 20,
+                        size: 16,
                         color: AppPalette.textSecondary,
                       ),
                   ],
@@ -1272,8 +1418,13 @@ class _CatpawScreenState extends State<CatpawScreen> {
           ),
           IconButton(
             tooltip: '更多',
+            visualDensity: VisualDensity.compact,
             onPressed: _showHeaderMenu,
-            icon: const Icon(Icons.more_horiz_rounded),
+            icon: Icon(
+              Icons.more_horiz_rounded,
+              size: 20,
+              color: AppPalette.textSecondary,
+            ),
           ),
         ],
       ),
@@ -1581,40 +1732,29 @@ class _CatpawScreenState extends State<CatpawScreen> {
         if (_vods.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 16),
-            child: CinemaSectionHeader(
-              title: _searchMode
-                  ? (_aggregateSearch ? '聚合搜索' : '搜索结果')
-                  : _categoryId == null
-                      ? '推荐'
-                      : _categories
-                              .where((c) => c.id == _categoryId)
-                              .firstOrNull
-                              ?.name ??
-                          '推荐',
-              countLabel: '${_vods.length} 部',
-            ),
-          ),
-        for (final group in filterGroups)
-          SizedBox(
-            height: 42,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Row(
               children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: Chip(label: Text(cinemaCleanLabel(group.name))),
-                ),
-                ...group.options.map(
-                  (option) => Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(cinemaCleanLabel(option.name)),
-                      selected: (selected[group.key] ?? '') == option.value,
-                      onSelected: (_) => _applyFilter(group, option.value),
+                Expanded(
+                  child: CinemaSectionHeader(
+                    title: cinemaCleanLabel(
+                      _searchMode
+                          ? (_aggregateSearch ? '聚合搜索' : '搜索结果')
+                          : _categoryId == null
+                              ? '推荐'
+                              : _categories
+                                      .where((c) => c.id == _categoryId)
+                                      .firstOrNull
+                                      ?.name ??
+                                  '推荐',
                     ),
+                    countLabel: '${_vods.length} 部',
                   ),
                 ),
+                if (filterGroups.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 16, bottom: 12),
+                    child: _filterButton(filterGroups, selected),
+                  ),
               ],
             ),
           ),

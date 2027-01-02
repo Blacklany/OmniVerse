@@ -856,16 +856,17 @@ class _WeboxScreenState extends State<WeboxScreen> {
                 current?.name ?? 'WeBox 源',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppPalette.textSecondary,
                 ),
               ),
             ),
             if (state.weboxSources.isNotEmpty)
               Icon(
                 Icons.arrow_drop_down_rounded,
-                size: 20,
+                size: 16,
                 color: AppPalette.textSecondary,
               ),
           ],
@@ -1143,13 +1144,22 @@ class _WeboxScreenState extends State<WeboxScreen> {
         final actions = <Widget>[
           IconButton(
             tooltip: '更多',
+            visualDensity: VisualDensity.compact,
             onPressed: () => _showHeaderMenu(source),
-            icon: const Icon(Icons.more_horiz_rounded),
+            icon: Icon(
+              Icons.more_horiz_rounded,
+              size: 20,
+              color: AppPalette.textSecondary,
+            ),
           ),
         ];
         if (widget.embedded) {
           return Column(
             children: [
+              SizedBox(
+                height: MediaQuery.paddingOf(context).top +
+                    (isWideShell(context) ? 62 : 2),
+              ),
               Row(
                 children: [
                   const SizedBox(width: 12),
