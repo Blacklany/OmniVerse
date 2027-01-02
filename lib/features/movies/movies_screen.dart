@@ -19,10 +19,15 @@ class MoviesScreen extends StatefulWidget {
     super.key,
     required this.state,
     required this.onOpenSearch,
+    this.onDrawerChanged,
   });
 
   final AppState state;
   final VoidCallback onOpenSearch;
+
+  /// Shell hides the bottom nav while the source drawer is open so
+  /// it never covers the drawer's fixed 插件中心 footer.
+  final ValueChanged<bool>? onDrawerChanged;
 
   @override
   State<MoviesScreen> createState() => _MoviesScreenState();
@@ -326,6 +331,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
     return Scaffold(
       key: _scaffoldKey,
       drawer: _buildDrawer(ecosystem),
+      onDrawerChanged: widget.onDrawerChanged,
       drawerEdgeDragWidth: 28,
       backgroundColor: AppPalette.cinemaBg,
       body: IndexedStack(

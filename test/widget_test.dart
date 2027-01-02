@@ -207,4 +207,47 @@ void main() {
     expect(find.textContaining('第二章正文'), findsWidgets);
     state.dispose();
   });
+
+  testWidgets('movies bottom nav hides on scroll down, returns on up',
+      (tester) async {
+    tester.view.physicalSize = const Size(440, 956);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final state = AppState();
+    state.mediaCatalog = [
+      for (var i = 0; i < 30; i++)
+        MediaTitle(
+          id: 'tt$i',
+          title: '片$i',
+          originalTitle: 'Movie $i',
+          type: 'movie',
+          year: 2024,
+          rating: 8,
+          durationLabel: '120分钟',
+          genres: const ['剧情'],
+          description: '',
+          paletteStart: 0xFF111111,
+          paletteEnd: 0xFF222222,
+          accentHex: 0xFFE50914,
+        ),
+    ];
+    await tester.pumpWidget(OmniVerseApp(state: state));
+    await tester.pump(const Duration(milliseconds: 300));
+    double navOpacity() => tester
+        .widget<AnimatedOpacity>(
+          find.ancestor(
+            of: find.byKey(const ValueKey('omni-bottom-nav-bar')),
+            matching: find.byType(AnimatedOpacity),
+          ),
+        )
+        .opacity;
+    expect(navOpacity(), 1);
+    await tester.drag(find.byType(CustomScrollView).first, const Offset(0, -500));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(navOpacity(), 0);
+    await tester.drag(find.byType(CustomScrollView).first, const Offset(0, 300));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(navOpacity(), 1);
+    state.dispose();
+  });
 }

@@ -78,9 +78,55 @@ class _OmniVerseAppState extends State<OmniVerseApp>
   }
 }
 
-class _OmniVerseShell extends StatelessWidget {
+class _OmniVerseShell extends StatefulWidget {
   const _OmniVerseShell({required this.state});
   final AppState state;
+
+  @override
+  State<_OmniVerseShell> createState() => _OmniVerseShellState();
+}
+
+class _OmniVerseShellState extends State<_OmniVerseShell> {
+  AppState get state => widget.state;
+
+  /// Movies full-screen: bottom nav (iPad top capsule) hides while
+  /// scrolling down the poster wall, returns on scroll up, at the
+  /// top, or on a bottom-edge swipe up. Other sections always show
+  /// it so the entry point is never lost. Drawer open also hides it
+  /// so it never covers the drawer's fixed 插件中心 footer.
+  bool _navVisible = true;
+  bool _movieDrawerOpen = false;
+
+  bool get _navShown =>
+      state.currentSection != AppSection.movies ||
+      (_navVisible && !_movieDrawerOpen);
+
+  void _setNavVisible(bool visible) {
+    if (_navVisible == visible || !mounted) return;
+    setState(() => _navVisible = visible);
+  }
+
+  bool _onScroll(ScrollNotification n) {
+    if (state.currentSection != AppSection.movies || _movieDrawerOpen) {
+      return false;
+    }
+    if (n is ScrollUpdateNotification && n.metrics.pixels <= 8) {
+      _setNavVisible(true);
+    } else if (n is UserScrollNotification) {
+      // reverse = heading down the list, forward = back towards top.
+      if (n.direction.name == 'reverse' && n.metrics.pixels > 80) {
+        _setNavVisible(false);
+      } else if (n.direction.name == 'forward') {
+        _setNavVisible(true);
+      }
+    }
+    return false;
+  }
+
+  void _selectSection(int idx) {
+    _setNavVisible(true);
+    state.setSection(AppSection.values[idx]);
+  }
 
   void _openGlobalSearch(BuildContext context) {
     showGlobalSearchSheet(
@@ -166,12 +212,19 @@ class _OmniVerseShell extends StatelessWidget {
           resizeToAvoidBottomInset: false,
           body: Stack(
             children: [
-              IndexedStack(
+              NotificationListener<ScrollNotification>(
+                onNotification: _onScroll,
+                child: IndexedStack(
                 index: state.currentSection.index,
                 children: [
                   MoviesScreen(
                     state: state,
                     onOpenSearch: () => _openGlobalSearch(context),
+                    onDrawerChanged: (open) {
+                      if (_movieDrawerOpen != open && mounted) {
+                        setState(() => _movieDrawerOpen = open);
+                      }
+                    },
                   ),
                   MusicScreen(
                     state: state,
@@ -191,6 +244,7 @@ class _OmniVerseShell extends StatelessWidget {
                     onNavigate: state.setSection,
                   ),
                 ],
+                ),
               ),
               if (wide)
                 Positioned(
@@ -198,11 +252,22 @@ class _OmniVerseShell extends StatelessWidget {
                   left: 0,
                   right: 0,
                   child: Center(
-                    child: OmniTopCapsuleNav(
-                      selectedIndex: state.currentSection.index,
-                      accent: activeAccent,
-                      onDestinationSelected: (idx) =>
-                          state.setSection(AppSection.values[idx]),
+                    child: AnimatedSlide(
+                      offset: _navShown ? Offset.zero : const Offset(0, -1.6),
+                      duration: const Duration(milliseconds: 260),
+                      curve: Curves.easeOutCubic,
+                      child: AnimatedOpacity(
+                        opacity: _navShown ? 1 : 0,
+                        duration: const Duration(milliseconds: 200),
+                        child: IgnorePointer(
+                          ignoring: !_navShown,
+                          child: OmniTopCapsuleNav(
+                            selectedIndex: state.currentSection.index,
+                            accent: activeAccent,
+                            onDestinationSelected: _selectSection,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -211,7 +276,19 @@ class _OmniVerseShell extends StatelessWidget {
                 left: 0,
                 right: 0,
                 bottom: wide ? MediaQuery.paddingOf(context).bottom : 0,
-                child: Column(
+                child: AnimatedSlide(
+                  // Slide the nav (and mini player column) off the
+                  // bottom on the movies wall; mini player only
+                  // shows on music/novels where nav stays visible.
+                  offset: _navShown ? Offset.zero : const Offset(0, 1.2),
+                  duration: const Duration(milliseconds: 260),
+                  curve: Curves.easeOutCubic,
+                  child: AnimatedOpacity(
+                    opacity: _navShown ? 1 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    child: IgnorePointer(
+                      ignoring: !_navShown,
+                      child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     GlobalMiniPlayer(
@@ -239,12 +316,36 @@ class _OmniVerseShell extends StatelessWidget {
                       OmniBottomNavBar(
                         selectedIndex: state.currentSection.index,
                         accent: activeAccent,
-                        onDestinationSelected: (idx) =>
-                            state.setSection(AppSection.values[idx]),
+                        onDestinationSelected: _selectSection,
                       ),
-                  ],
+                      ],
+                      ),
+                    ),
+                  ),
                 ),
               ),
+              // Bottom-edge swipe up brings the nav back while it is
+              // hidden on the movies wall (thin strip, only then).
+              if (!_navShown &&
+                  state.currentSection == AppSection.movies &&
+                  !_movieDrawerOpen)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: 28 + MediaQuery.paddingOf(context).bottom,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onVerticalDragUpdate: (d) {
+                      if (d.delta.dy < -4) _setNavVisible(true);
+                    },
+                    onVerticalDragEnd: (d) {
+                      if ((d.primaryVelocity ?? 0) < -120) {
+                        _setNavVisible(true);
+                      }
+                    },
+                  ),
+                ),
             ],
           ),
         );
