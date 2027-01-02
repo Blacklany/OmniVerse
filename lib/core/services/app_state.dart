@@ -704,7 +704,7 @@ BackupData _parseBackupRaw(String raw) {
 }
 
 class AppState extends ChangeNotifier {
-  static const String appVersion = '1.2.2';
+  static const String appVersion = '1.3.0';
   static const int appBuildNumber = 32;
 
   AppState({
@@ -1011,6 +1011,7 @@ class AppState extends ChangeNotifier {
   List<CatpawSource> catpawSources = [];
   String? activeCatpawSourceId;
   String? activeTvboxConfigId;
+  String? activeWeboxSourceId;
   List<IptvChannel> iptvChannels = [];
 
   List<HistoryItem> history = [];
@@ -1235,6 +1236,12 @@ class AppState extends ChangeNotifier {
       activeCatpawSourceId =
           catpawSources.isEmpty ? null : catpawSources.first.id;
     }
+    activeWeboxSourceId = prefs.getString('webox_active');
+    if (activeWeboxSourceId != null &&
+        !weboxSources.any((w) => w.id == activeWeboxSourceId)) {
+      activeWeboxSourceId =
+          weboxSources.isEmpty ? null : weboxSources.first.id;
+    }
     activeTvboxConfigId = prefs.getString('tvbox_active');
     if (activeTvboxConfigId != null &&
         !tvboxConfigs.any((c) => c.id == activeTvboxConfigId)) {
@@ -1351,6 +1358,7 @@ class AppState extends ChangeNotifier {
       if (want('tvbox_active')) 'tvbox_active': activeTvboxConfigId,
       if (want('webox_sources'))
         'webox_sources': enc(weboxSources, (e) => e.toJson()),
+      if (want('webox_active')) 'webox_active': activeWeboxSourceId,
       if (want('catpaw_sources'))
         'catpaw_sources': enc(catpawSources, (e) => e.toJson()),
       if (want('catpaw_active')) 'catpaw_active': activeCatpawSourceId,
@@ -2894,9 +2902,18 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setActiveWeboxSource(String id) {
+    if (!weboxSources.any((w) => w.id == id)) return;
+    if (activeWeboxSourceId == id) return;
+    activeWeboxSourceId = id;
+    _persist(only: {'webox_active'});
+    notifyListeners();
+  }
+
   void addWeboxSource(WeboxSource source) {
     weboxSources.removeWhere((w) => w.id == source.id);
     weboxSources.insert(0, source);
+    activeWeboxSourceId = source.id;
     weboxService.clearCache(source.id);
     _persist();
     notifyListeners();
@@ -2904,6 +2921,10 @@ class AppState extends ChangeNotifier {
 
   void removeWeboxSource(String id) {
     weboxSources.removeWhere((w) => w.id == id);
+    if (activeWeboxSourceId == id) {
+      activeWeboxSourceId =
+          weboxSources.isEmpty ? null : weboxSources.first.id;
+    }
     weboxService.clearCache(id);
     _persist();
     notifyListeners();

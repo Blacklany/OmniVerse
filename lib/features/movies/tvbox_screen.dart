@@ -5,6 +5,7 @@ import '../../core/responsive.dart';
 import '../../core/services/app_state.dart';
 import '../../core/services/tvbox_service.dart';
 import '../../core/theme/app_themes.dart';
+import '../../widgets/cinema_wall.dart';
 import '../../widgets/shared_widgets.dart';
 import 'tvbox_actions.dart';
 import 'video_player_screen.dart';
@@ -26,14 +27,36 @@ class _TvboxScreenState extends State<TvboxScreen> {
   bool _loading = false;
   String? _error;
   final _searchCtrl = TextEditingController();
+  final _searchFocus = FocusNode();
 
   AppState get state => widget.state;
   TvboxConfig? get _config => state.activeTvboxConfig;
 
+  String? _configId;
+
   @override
   void initState() {
     super.initState();
+    _configId = state.activeTvboxConfigId;
+    state.addListener(_onStateChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _initSite());
+  }
+
+  @override
+  void dispose() {
+    state.removeListener(_onStateChanged);
+    _searchCtrl.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  /// Config picked in the cinema source drawer (v1.3.0): reload
+  /// the first supported site of the new config.
+  void _onStateChanged() {
+    if (!mounted) return;
+    if (state.activeTvboxConfigId == _configId) return;
+    _configId = state.activeTvboxConfigId;
+    _initSite();
   }
 
   void _initSite() {
@@ -699,6 +722,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
                           Expanded(
                             child: TextField(
                               controller: _searchCtrl,
+                              focusNode: _searchFocus,
                               decoration: const InputDecoration(
                                 hintText: '聚合搜索',
                                 border: OutlineInputBorder(),
@@ -712,32 +736,47 @@ class _TvboxScreenState extends State<TvboxScreen> {
                         ],
                       ),
                     ),
-                    if (_categories.isNotEmpty)
-                      SizedBox(
-                        height: 42,
-                        child: ListView(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: ChoiceChip(
-                                label: const Text('全部'),
-                                selected: _categoryId == null,
-                                onSelected: (_) => _loadCategory(null),
-                              ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: CinemaCategoryRail(
+                        items: [
+                          CinemaCategory(
+                            label: '搜索',
+                            selected: false,
+                            imageUrl: _vods.isEmpty ? null : _vods.first.pic,
+                            onTap: () => _searchFocus.requestFocus(),
+                          ),
+                          CinemaCategory(
+                            label: '全部',
+                            selected: _categoryId == null,
+                            imageUrl: _vods.isEmpty ? null : _vods.first.pic,
+                            onTap: () => _loadCategory(null),
+                          ),
+                          for (final cat in _categories)
+                            CinemaCategory(
+                              label: cat.name,
+                              selected: _categoryId == cat.id,
+                              imageUrl: _categoryId == cat.id &&
+                                      _vods.isNotEmpty
+                                  ? _vods.first.pic
+                                  : null,
+                              onTap: () => _loadCategory(cat.id),
                             ),
-                            ..._categories.map(
-                              (cat) => Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: ChoiceChip(
-                                  label: Text(cat.name),
-                                  selected: _categoryId == cat.id,
-                                  onSelected: (_) => _loadCategory(cat.id),
-                                ),
-                              ),
-                            ),
-                          ],
+                        ],
+                      ),
+                    ),
+                    if (_vods.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: CinemaSectionHeader(
+                          title: _categoryId == null
+                              ? '全部'
+                              : _categories
+                                      .where((c) => c.id == _categoryId)
+                                      .firstOrNull
+                                      ?.name ??
+                                  '全部',
+                          countLabel: '${_vods.length} 部',
                         ),
                       ),
                     Expanded(
@@ -761,39 +800,35 @@ class _TvboxScreenState extends State<TvboxScreen> {
                                         style: TextStyle(color: AppPalette.textSecondary),
                                       ),
                                     )
-                                  : GridView.builder(
-                                      padding: EdgeInsets.fromLTRB(
-                                        16,
-                                        14,
-                                        16,
-                                        shellBottomContentInset(context, state),
+                                  : CustomScrollView(
+                                      slivers: cinemaWallSlivers(
+                                        context: context,
+                                        itemCount: _vods.length,
+                                        bottomInset: shellBottomContentInset(
+                                            context, state),
+                                        builder: (i, large) {
+                                          final vod = _vods[i];
+                                          final tag = 'tvbox-$i-${vod.id}';
+                                          return FadeSlideIn(
+                                            index: i,
+                                            child: OverlayPosterCard(
+                                              title: vod.name,
+                                              subtitle: [
+                                                vod.remarks,
+                                                vod.year,
+                                              ]
+                                                  .where((e) => e.isNotEmpty)
+                                                  .join(' · '),
+                                              imageUrl: vod.pic,
+                                              badgeLabel: vod.siteName,
+                                              heroTag: tag,
+                                              large: large,
+                                              onTap: () =>
+                                                  _openVod(vod, heroTag: tag),
+                                            ),
+                                          );
+                                        },
                                       ),
-                                      gridDelegate:
-                                          SliverGridDelegateWithFixedCrossAxisCount(
-                                        crossAxisCount: posterColumns(
-                                            MediaQuery.sizeOf(context).width),
-                                        mainAxisSpacing: 16,
-                                        crossAxisSpacing: 10,
-                                        childAspectRatio: 0.58,
-                                      ),
-                                      itemCount: _vods.length,
-                                      itemBuilder: (context, i) {
-                                        final vod = _vods[i];
-                                        final tag = 'tvbox-$i-${vod.id}';
-                                        return FadeSlideIn(
-                                          index: i,
-                                          child: PosterCard(
-                                          title: vod.name,
-                                          subtitle: [vod.siteName, vod.remarks]
-                                              .where((e) => e.isNotEmpty)
-                                              .join(' · '),
-                                          imageUrl: vod.pic,
-                                          heroTag: tag,
-                                          onTap: () =>
-                                              _openVod(vod, heroTag: tag),
-                                          ),
-                                        );
-                                      },
                                     ),
                     ),
                   ],

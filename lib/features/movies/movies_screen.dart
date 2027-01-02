@@ -1,12 +1,11 @@
 import 'dart:async';
-import '../../widgets/cached_artwork_image.dart';
 
 import 'package:material_ui/material_ui.dart';
 import '../../core/catalog_organizer.dart';
 import '../../core/models/media_models.dart';
-import '../../core/responsive.dart';
 import '../../core/services/app_state.dart';
 import '../../core/theme/app_themes.dart';
+import '../../widgets/cinema_wall.dart';
 import '../../widgets/search_history_bar.dart';
 import '../../widgets/shared_widgets.dart';
 import 'catpaw_screen.dart';
@@ -43,28 +42,10 @@ class _MoviesScreenState extends State<MoviesScreen> {
   Timer? _debounce;
   int _searchGeneration = 0;
   final Set<String> _visitedEcosystems = {'stremio'};
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
-  // Hero carousel (v1.1.1): auto-advance + manual swipe + dots.
-  final PageController _heroCtrl = PageController();
-  Timer? _heroTimer;
-  int _heroIndex = 0;
-
-  void _startHeroTimer() {
-    _heroTimer?.cancel();
-    _heroTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (!mounted || _isFiltering || !_heroCtrl.hasClients) return;
-      final count = CatalogOrganizer.heroCarousel(
-        widget.state.mediaCatalog,
-      ).length;
-      if (count < 2) return;
-      final next = (_heroIndex + 1) % count;
-      _heroCtrl.animateToPage(
-        next,
-        duration: const Duration(milliseconds: 450),
-        curve: Curves.easeOutCubic,
-      );
-    });
-  }
+  bool _searchExpanded = false;
+  final FocusNode _searchFocus = FocusNode();
 
   @override
   void initState() {
@@ -72,14 +53,12 @@ class _MoviesScreenState extends State<MoviesScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       widget.state.loadMovieCatalog();
     });
-    _startHeroTimer();
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
-    _heroTimer?.cancel();
-    _heroCtrl.dispose();
+    _searchFocus.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -138,9 +117,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
     _searchResults ?? widget.state.mediaCatalog,
   );
 
-  List<String> get _sourceTags =>
-      CatalogOrganizer.sources(widget.state.mediaCatalog);
-
   bool get _isFiltering =>
       _searchResults != null ||
       _selectedCategory != '全部' ||
@@ -181,50 +157,137 @@ class _MoviesScreenState extends State<MoviesScreen> {
     );
   }
 
-  void _showEcosystemPicker(String ecosystem) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppPalette.sheetBg,
-      builder: (sheetCtx) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 18, 20, 6),
-              child: Text(
-                '切换源生态',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+  void _openDrawer() => _scaffoldKey.currentState?.openDrawer();
+
+  void _closeDrawer() => _scaffoldKey.currentState?.closeDrawer();
+
+  /// Hidden source drawer (v1.3.0): ecosystem switch + the current
+  /// ecosystem's sources, current entry orange-highlighted.
+  /// Site-level switching stays on the site name inside TVBox /
+  /// CatPaw (a different level), source management in the plugin
+  /// centre.
+  Widget _buildDrawer(String ecosystem) {
+    final state = widget.state;
+    CinemaDrawerEntry eco(String value, String label, String desc) =>
+        CinemaDrawerEntry(
+          label: label,
+          subtitle: desc,
+          selected: ecosystem == value,
+          onTap: () {
+            _closeDrawer();
+            if (ecosystem != value) state.setMovieEcosystem(value);
+          },
+        );
+    final sourceEntries = switch (ecosystem) {
+      'tvbox' => [
+          for (final c in state.tvboxConfigs)
+            CinemaDrawerEntry(
+              label: c.name,
+              subtitle: '可用站点 ${c.supportedSites}/${c.sites.length}',
+              selected: state.activeTvboxConfig?.id == c.id,
+              onTap: () {
+                _closeDrawer();
+                state.setActiveTvboxConfig(c.id);
+              },
+            ),
+        ],
+      'webox' => [
+          for (final w in state.weboxSources)
+            CinemaDrawerEntry(
+              label: w.needsCompute ? '${w.name}（WASM）' : w.name,
+              selected: state.activeWeboxSourceId == w.id,
+              onTap: () {
+                _closeDrawer();
+                state.setActiveWeboxSource(w.id);
+              },
+            ),
+        ],
+      'catpaw' => [
+          for (final c in state.catpawSources)
+            CinemaDrawerEntry(
+              label: c.name,
+              subtitle: state.catpawService.needsRestartFor(c)
+                  ? '重启 App 后生效'
+                  : null,
+              selected: state.activeCatpawSourceId == c.id,
+              onTap: () {
+                _closeDrawer();
+                if (state.activeCatpawSourceId != c.id) {
+                  setCatpawActiveWithNotice(context, state, c);
+                }
+              },
+            ),
+        ],
+      _ => [
+          CinemaDrawerEntry(
+            label: '全部插件',
+            selected: _selectedSource == null,
+            onTap: () {
+              _closeDrawer();
+              setState(() => _selectedSource = null);
+            },
+          ),
+          for (final a in state.stremioAddons)
+            CinemaDrawerEntry(
+              label: a.name,
+              subtitle: a.enabled ? null : '已停用',
+              selected: _selectedSource == a.name,
+              onTap: () {
+                _closeDrawer();
+                setState(() => _selectedSource = a.name);
+              },
+            ),
+        ],
+    };
+    return CinemaSourceDrawer(
+      sections: [
+        (
+          '生态',
+          [
+            eco('stremio', 'Stremio', '插件片库与聚合搜索'),
+            eco('tvbox', 'TVBox', '配置站点的分类与列表'),
+            eco('webox', 'WeBox', '已导入明文源的分类与列表'),
+            eco('catpaw', 'CatPawOpen', '猫爪源与网盘搜索'),
+          ],
+        ),
+        (
+          switch (ecosystem) {
+            'tvbox' => 'TVBox 配置',
+            'webox' => 'WeBox 源',
+            'catpaw' => '猫爪源',
+            _ => 'Stremio 插件',
+          },
+          sourceEntries,
+        ),
+      ],
+      footer: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
+        child: Material(
+          color: Colors.white.withValues(alpha: 0.07),
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () {
+              _closeDrawer();
+              _openPlugins();
+            },
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+              child: Row(
+                children: [
+                  Icon(Icons.extension_rounded, color: Colors.white, size: 22),
+                  SizedBox(width: 12),
+                  Text(
+                    '插件中心 / 配置',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
             ),
-            for (final (value, label, desc) in const [
-              ('stremio', 'Stremio', '插件片库与聚合搜索'),
-              ('tvbox', 'TVBox', '配置站点的分类与列表'),
-              ('webox', 'WeBox', '已导入明文源的分类与列表'),
-              ('catpaw', 'CatPawOpen', '猫爪源与网盘搜索'),
-            ])
-              ListTile(
-                leading: Icon(
-                  ecosystem == value
-                      ? Icons.check_circle_rounded
-                      : Icons.circle_outlined,
-                  color: ecosystem == value
-                      ? AppPalette.netflixRed
-                      : AppPalette.textSecondary,
-                ),
-                title: Text(label),
-                subtitle: Text(desc),
-                onTap: () {
-                  Navigator.pop(sheetCtx);
-                  if (ecosystem != value) {
-                    widget.state.setMovieEcosystem(value);
-                  }
-                },
-              ),
-            const SizedBox(height: 8),
-          ],
           ),
         ),
       ),
@@ -243,13 +306,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
   @override
   Widget build(BuildContext context) {
     final items = _filteredCatalog;
-    final hero = _isFiltering
-        ? (items.isNotEmpty ? items.first : null)
-        : CatalogOrganizer.heroPick(widget.state.mediaCatalog);
-    final historyIds = widget.state.history
-        .where((h) => h.section == AppSection.movies)
-        .map((h) => h.id)
-        .toSet();
     // Continue watching in history-recency order, then aggregated
     // by title (v1.2.2): same show from several sources stacks
     // into one card instead of repeating across the row.
@@ -271,6 +327,9 @@ class _MoviesScreenState extends State<MoviesScreen> {
       _ => 0,
     };
     return Scaffold(
+      key: _scaffoldKey,
+      drawer: _buildDrawer(ecosystem),
+      drawerEdgeDragWidth: 28,
       backgroundColor: AppPalette.cinemaBg,
       appBar: AppBar(
         backgroundColor: AppPalette.cinemaBg,
@@ -294,7 +353,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
             // pick Stremio / TVBox / WeBox, no resident segmented bar.
             Flexible(
               child: InkWell(
-                onTap: () => _showEcosystemPicker(ecosystem),
+                onTap: _openDrawer,
                 borderRadius: BorderRadius.circular(8),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
@@ -334,18 +393,16 @@ class _MoviesScreenState extends State<MoviesScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: '插件中心（Stremio / TVBox / WeBox / CatPawOpen）',
-            onPressed: _openPlugins,
-            icon: const Icon(Icons.extension_rounded),
-          ),
-          IconButton(
             tooltip: '全局搜索',
             onPressed: widget.onOpenSearch,
             icon: const Icon(Icons.search_rounded),
           ),
         ],
       ),
-      body: IndexedStack(
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: IndexedStack(
               index: ecoIndex,
               children: [
                 CustomScrollView(
@@ -354,107 +411,102 @@ class _MoviesScreenState extends State<MoviesScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Category chips (Netflix style)
-                SizedBox(
-                  height: 38,
-                  child: ListView.separated(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    scrollDirection: Axis.horizontal,
-                    itemCount: _categories.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (_, idx) {
-                      final cat = _categories[idx];
-                      final selected = cat == _selectedCategory;
-                      return GestureDetector(
-                        onTap: () => setState(() => _selectedCategory = cat),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: selected
-                                ? AppPalette.textPrimary
-                                : AppPalette.card,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: selected
-                                  ? AppPalette.textPrimary
-                                  : AppPalette.hairline,
-                            ),
-                          ),
-                          child: Text(
-                            cat,
-                            style: TextStyle(
-                              color: selected ? AppPalette.cinemaBg : AppPalette.textPrimary,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 12),
-
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: TextField(
-                    controller: _searchCtrl,
-                    onChanged: _onSearchChanged,
-                    onSubmitted: (v) => _runSearch(v, record: true),
-                    textInputAction: TextInputAction.search,
-                    decoration: InputDecoration(
-                      hintText: '搜索电影 / 剧集',
-                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                      suffixIcon: _searching
-                          ? const Padding(
-                              padding: EdgeInsets.all(12),
-                              child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                            )
-                          : IconButton(
-                              icon: const Icon(Icons.arrow_forward_rounded),
-                              onPressed: () => _runSearch(_searchText, record: true),
-                            ),
-                      isDense: true,
-                      filled: true,
-                      fillColor: AppPalette.inputFill,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                  ),
-                ),
-                if (_genreTags.isNotEmpty)
-                  SizedBox(
-                    height: 40,
-                    child: ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _genreTags.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 8),
-                      itemBuilder: (_, idx) {
-                        final tag = _genreTags[idx];
-                        final selected = tag == _selectedGenre;
-                        return ChoiceChip(
-                          label: Text(CatalogOrganizer.genreLabel(tag)),
-                          selected: selected,
-                          selectedColor: AppPalette.netflixRed,
-                          labelStyle: TextStyle(
-                            color: selected ? Colors.white : null,
-                            fontWeight: selected
-                                ? FontWeight.w800
-                                : FontWeight.w500,
-                            fontSize: 12.5,
-                          ),
-                          onSelected: (_) => setState(
-                            () => _selectedGenre = selected ? null : tag,
-                          ),
+                // Cinema category rail (v1.3.0): search first, then
+                // 推荐 / 电影 / 剧集 and the catalog's real genres,
+                // blurred-poster cards with an orange indicator.
+                CinemaCategoryRail(
+                  items: [
+                    CinemaCategory(
+                      label: '搜索',
+                      selected: _searchResults != null,
+                      imageUrl: _railImage(null),
+                      onTap: () {
+                        setState(() => _searchExpanded = true);
+                        WidgetsBinding.instance.addPostFrameCallback(
+                          (_) => _searchFocus.requestFocus(),
                         );
                       },
                     ),
+                    CinemaCategory(
+                      label: '推荐',
+                      selected: !_isFiltering,
+                      imageUrl: _railImage(null),
+                      onTap: () => setState(() {
+                        _selectedCategory = '全部';
+                        _selectedGenre = null;
+                        _selectedSource = null;
+                      }),
+                    ),
+                    CinemaCategory(
+                      label: '电影',
+                      selected: _selectedCategory == '电影' &&
+                          _selectedGenre == null,
+                      imageUrl: _railImage('movie'),
+                      onTap: () => setState(() {
+                        _selectedCategory = '电影';
+                        _selectedGenre = null;
+                      }),
+                    ),
+                    CinemaCategory(
+                      label: '剧集',
+                      selected: _selectedCategory == '剧集' &&
+                          _selectedGenre == null,
+                      imageUrl: _railImage('series'),
+                      onTap: () => setState(() {
+                        _selectedCategory = '剧集';
+                        _selectedGenre = null;
+                      }),
+                    ),
+                    for (final tag in _genreTags)
+                      CinemaCategory(
+                        label: CatalogOrganizer.genreLabel(tag),
+                        selected: _selectedGenre == tag,
+                        imageUrl: _genreImage(tag),
+                        onTap: () => setState(
+                          () => _selectedGenre =
+                              _selectedGenre == tag ? null : tag,
+                        ),
+                      ),
+                  ],
+                ),
+                if (_searchExpanded || _searchResults != null) ...[
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: TextField(
+                      controller: _searchCtrl,
+                      focusNode: _searchFocus,
+                      onChanged: _onSearchChanged,
+                      onSubmitted: (v) => _runSearch(v, record: true),
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        hintText: '搜索电影 / 剧集',
+                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                        suffixIcon: _searching
+                            ? const Padding(
+                                padding: EdgeInsets.all(12),
+                                child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                              )
+                            : IconButton(
+                                icon: const Icon(Icons.close_rounded),
+                                onPressed: () {
+                                  _searchCtrl.clear();
+                                  _onSearchChanged('');
+                                  setState(() => _searchExpanded = false);
+                                },
+                              ),
+                        isDense: true,
+                        filled: true,
+                        fillColor: AppPalette.inputFill,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
                   ),
+                ],
+                if (_searchExpanded)
                 SearchHistoryBar(
                   history: widget.state.movieSearchHistory,
                   accent: AppPalette.netflixRed,
@@ -491,7 +543,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Container(
-                          height: 440,
+                          height: 300,
                           decoration: BoxDecoration(
                             color: AppPalette.card,
                             borderRadius: BorderRadius.circular(16),
@@ -509,7 +561,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                       ],
                     ),
                   )
-                else if (hero == null)
+                else if (items.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 32),
                     child: Column(
@@ -534,10 +586,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
                       ],
                     ),
                   )
-                else if (_isFiltering)
-                  _buildHeroCard(hero)
-                else
-                  _buildHeroCarousel(),
                 const SizedBox(height: 20),
 
                 // Continue Watching
@@ -545,9 +593,9 @@ class _MoviesScreenState extends State<MoviesScreen> {
                   Row(
                     children: [
                       Expanded(
-                        child: _sectionHeader(
-                          '继续观看',
-                          '同名已聚合堆叠 · 长按卡片删除该片记录',
+                        child: CinemaSectionHeader(
+                          title: '继续观看',
+                          countLabel: '${continueGroups.length} 部',
                         ),
                       ),
                       TextButton.icon(
@@ -597,128 +645,29 @@ class _MoviesScreenState extends State<MoviesScreen> {
                   const SizedBox(height: 24),
                 ],
 
-                // Organized rows (only when not filtering/searching):
-                // rating-ranked Top 10, movies and series in separate
-                // rows, then one row per addon source. Any category /
-                // genre / source selection switches to a single
-                // filtered grid below so the filter truly applies.
-                if (!_isFiltering &&
-                    widget.state.mediaCatalog.isNotEmpty) ...[
-                  // 为你推荐: genre-weighted from watch history;
-                  // hidden entirely when there is no history.
-                  if (CatalogOrganizer.recommendations(
-                    widget.state.mediaCatalog,
-                    historyIds,
-                  ).isNotEmpty)
-                    ..._catalogRow(
-                      '为你推荐',
-                      CatalogOrganizer.recommendations(
-                        widget.state.mediaCatalog,
-                        historyIds,
-                      ),
-                      subtitle: '按你看过的类型推荐',
-                    ),
-                  if (CatalogOrganizer.topRated(
-                    widget.state.mediaCatalog,
-                  ).isNotEmpty) ...[
-                    _sectionHeader(
-                      '热门排行',
-                      '按 IMDb 评分排序 · Top 10',
-                      onViewAll: () => setState(() {
-                        _selectedCategory = '全部';
-                        _selectedGenre = null;
-                        _selectedSource = null;
-                      }),
-                    ),
-                    SizedBox(
-                      height: 185,
-                      child: ListView.separated(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        scrollDirection: Axis.horizontal,
-                        itemCount: CatalogOrganizer.topRated(
-                          widget.state.mediaCatalog,
-                        ).length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 10),
-                        itemBuilder: (_, i) => _buildTopTenCard(
-                          CatalogOrganizer.topRated(
-                            widget.state.mediaCatalog,
-                          )[i],
-                          i + 1,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                  ],
-                  ..._catalogRow(
-                    '电影',
-                    CatalogOrganizer.byType(widget.state.mediaCatalog, 'movie'),
-                    onViewAll: () => setState(() {
-                      _selectedCategory = '电影';
-                      _selectedGenre = null;
-                      _selectedSource = null;
-                    }),
+                if (items.isNotEmpty)
+                  CinemaSectionHeader(
+                    title: _searchResults != null
+                        ? '搜索结果'
+                        : _selectedGenre != null
+                            ? CatalogOrganizer.genreLabel(_selectedGenre!)
+                            : _selectedSource != null
+                                ? _selectedSource!
+                                : _selectedCategory == '全部'
+                                    ? '推荐'
+                                    : _selectedCategory,
+                    countLabel: '${items.length} 部',
                   ),
-                  ..._catalogRow(
-                    '剧集',
-                    CatalogOrganizer.byType(
-                      widget.state.mediaCatalog,
-                      'series',
-                    ),
-                    onViewAll: () => setState(() {
-                      _selectedCategory = '剧集';
-                      _selectedGenre = null;
-                      _selectedSource = null;
-                    }),
-                  ),
-                  if (_sourceTags.length > 1)
-                    for (final group in CatalogOrganizer.bySource(
-                      widget.state.mediaCatalog,
-                    ))
-                      ..._catalogRow(
-                        group.source,
-                        group.items,
-                        subtitle: '来自 ${group.source} 的片库',
-                        onViewAll: () => setState(() {
-                          _selectedCategory = '全部';
-                          _selectedGenre = null;
-                          _selectedSource = group.source;
-                        }),
-                      ),
-                ],
-                _sectionHeader(
-                  _searchResults != null
-                      ? '搜索结果'
-                      : _isFiltering
-                          ? [
-                              if (_selectedCategory != '全部') _selectedCategory,
-                              if (_selectedGenre != null)
-                                CatalogOrganizer.genreLabel(_selectedGenre!),
-                              if (_selectedSource != null) _selectedSource!,
-                            ].join(' · ')
-                          : '全部片库',
-                  '${items.length} 部影片',
-                ),
               ],
             ),
           ),
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverGrid.builder(
-              itemCount: items.length,
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount:
-                    posterColumns(MediaQuery.sizeOf(context).width),
-                mainAxisSpacing: 16,
-                crossAxisSpacing: 10,
-                childAspectRatio: 0.58,
-              ),
-              itemBuilder: (_, i) =>
-                  FadeSlideIn(index: i, child: _buildPosterCard(items[i])),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height: shellBottomContentInset(context, widget.state),
+          ...cinemaWallSlivers(
+            context: context,
+            itemCount: items.length,
+            bottomInset: shellBottomContentInset(context, widget.state),
+            builder: (i, large) => FadeSlideIn(
+              index: i,
+              child: _buildPosterCard(items[i], large: large),
             ),
           ),
                   ],
@@ -752,6 +701,32 @@ class _MoviesScreenState extends State<MoviesScreen> {
                 else
                   CatpawScreen(state: widget.state, embedded: true),
               ],
+            ),
+          ),
+          // Floating round buttons (v1.3.0): source drawer + plugin
+          // centre, above the existing bottom navigation.
+          Positioned(
+            left: 16,
+            bottom: isWideShell(context)
+                ? MediaQuery.paddingOf(context).bottom + 16
+                : 64 + MediaQuery.paddingOf(context).bottom + 14,
+            child: Row(
+              children: [
+                CinemaRoundButton(
+                  icon: Icons.folder_copy_outlined,
+                  tooltip: '来源',
+                  onTap: _openDrawer,
+                ),
+                const SizedBox(width: 12),
+                CinemaRoundButton(
+                  icon: Icons.settings_rounded,
+                  tooltip: '插件中心 / 配置',
+                  onTap: _openPlugins,
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -773,220 +748,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
             const SizedBox(height: 16),
             FilledButton(onPressed: _openPlugins, child: const Text('去插件中心导入')),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeroCarousel() {
-    final heroes = CatalogOrganizer.heroCarousel(widget.state.mediaCatalog);
-    if (heroes.isEmpty) return const SizedBox.shrink();
-    if (heroes.length == 1) {
-      return _buildHeroCard(heroes.first);
-    }
-    final index = _heroIndex.clamp(0, heroes.length - 1);
-    return Column(
-      children: [
-        SizedBox(
-          height: 440,
-          child: PageView.builder(
-            controller: _heroCtrl,
-            physics: const BouncingScrollPhysics(),
-            itemCount: heroes.length,
-            onPageChanged: (i) {
-              setState(() => _heroIndex = i);
-              // Manual swipe resets the auto-advance clock.
-              _startHeroTimer();
-            },
-            itemBuilder: (_, i) => _buildHeroCard(heroes[i]),
-          ),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            for (var i = 0; i < heroes.length; i++)
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                width: i == index ? 18 : 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: i == index
-                      ? AppPalette.netflixRed
-                      : AppPalette.textSecondary.withValues(alpha: 0.35),
-                  borderRadius: BorderRadius.circular(99),
-                ),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildHeroCard(MediaTitle hero) {
-    final inList = widget.state.movieWatchlist.contains(hero.id);
-    return GestureDetector(
-      onTap: () => _openDetail(hero, heroTag: 'hero-${hero.id}'),
-      child: Hero(
-        tag: 'hero-${hero.id}',
-        child: Container(
-        height: 440,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(hero.paletteStart), Color(hero.paletteEnd)],
-          ),
-        ),
-        child: Stack(
-          children: [
-            if (hero.backdropUrl != null || hero.posterUrl != null)
-              Positioned.fill(
-                child: CachedArtworkImage(
-                  url: hero.backdropUrl ?? hero.posterUrl,
-                  fit: BoxFit.cover,
-                  cacheWidth: 900,
-                  fallback: const SizedBox.shrink(),
-                ),
-              ),
-            // Shared bottom gradient: lands on near-black in both
-            // themes so the white overlay text stays readable.
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.transparent,
-                      Colors.black.withValues(alpha: 0.35),
-                      const Color(0xF20A0A0C),
-                    ],
-                    stops: const [0.35, 0.72, 1.0],
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: 20,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      QualityBadge(
-                        label: hero.sourceAddon,
-                        color: AppPalette.netflixRed,
-                        filled: true,
-                      ),
-                      const SizedBox(width: 8),
-                      QualityBadge(label: '★ ${hero.rating}', color: Colors.amber),
-                      const SizedBox(width: 8),
-                      QualityBadge(
-                        label: hero.maturityRating,
-                        color: Colors.white70,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    hero.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w900,
-                      height: 1.15,
-                      letterSpacing: -0.4,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '${hero.genres.join(" • ")} • ${hero.durationLabel}',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.8),
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    hero.description,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.72),
-                      fontSize: 12.5,
-                      height: 1.35,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: Colors.black,
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                          onPressed: () => _openDetail(hero, heroTag: 'hero-${hero.id}'),
-                          icon: const Icon(Icons.play_arrow_rounded, size: 22),
-                          label: const Text(
-                            '立即播放',
-                            style: TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            side: BorderSide(
-                              color: Colors.white.withValues(alpha: 0.35),
-                            ),
-                            backgroundColor: Colors.white.withValues(alpha: 0.1),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                          onPressed: () {
-                            widget.state.toggleWatchlist(hero.id);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  inList ? '已从片单移除' : '已加入我的片单',
-                                ),
-                              ),
-                            );
-                          },
-                          icon: Icon(
-                            inList ? Icons.check_rounded : Icons.add_rounded,
-                            size: 20,
-                          ),
-                          label: Text(
-                            inList ? '已在片单' : '我的片单',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
         ),
       ),
     );
@@ -1152,167 +913,40 @@ class _MoviesScreenState extends State<MoviesScreen> {
     );
   }
 
-  Widget _buildPosterCard(MediaTitle m, {String? heroTag}) {
-    final tag = heroTag ?? 'grid-${m.id}';
-    return PosterCard(
+  String? _railImage(String? type) {
+    for (final m in widget.state.mediaCatalog) {
+      if (type != null && m.type != type) continue;
+      if (m.posterUrl != null && m.posterUrl!.startsWith('http')) {
+        return m.posterUrl;
+      }
+    }
+    return null;
+  }
+
+  String? _genreImage(String genre) {
+    for (final m in widget.state.mediaCatalog) {
+      if (!m.genres.contains(genre)) continue;
+      if (m.posterUrl != null && m.posterUrl!.startsWith('http')) {
+        return m.posterUrl;
+      }
+    }
+    return null;
+  }
+
+  Widget _buildPosterCard(MediaTitle m, {bool large = false}) {
+    final tag = 'wall-${m.id}';
+    return OverlayPosterCard(
       title: m.title,
-      subtitle: [
-        if (m.year > 0) '${m.year}',
-        if (m.rating > 0) '★ ${m.rating}',
-      ].join(' · '),
+      subtitle: m.rating > 0
+          ? '评分： ${m.rating}'
+          : m.year > 0
+              ? '${m.year}'
+              : '',
       imageUrl: m.posterUrl,
-      paletteStart: m.paletteStart,
-      paletteEnd: m.paletteEnd,
-      accentHex: m.accentHex,
-      badgeLabel: m.isSeries ? '剧集' : '电影',
       heroTag: tag,
+      large: large,
       onTap: () => _openDetail(m, heroTag: tag),
     );
   }
 
-  List<Widget> _catalogRow(
-    String title,
-    List<MediaTitle> rowItems, {
-    String? subtitle,
-    VoidCallback? onViewAll,
-  }) {
-    if (rowItems.isEmpty) return const [];
-    return [
-      _sectionHeader(
-        title,
-        subtitle ?? '${rowItems.length} 部',
-        onViewAll: onViewAll,
-      ),
-      SizedBox(
-        height: 196,
-        child: ListView.separated(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          scrollDirection: Axis.horizontal,
-          itemCount: rowItems.length > 30 ? 30 : rowItems.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 10),
-          itemBuilder: (_, i) => FadeSlideIn(
-            index: i,
-            child: SizedBox(
-              width: 112,
-              child: _buildPosterCard(
-                rowItems[i],
-                heroTag: 'row-$title-${rowItems[i].id}',
-              ),
-            ),
-          ),
-        ),
-      ),
-      const SizedBox(height: 24),
-    ];
-  }
-
-  Widget _buildTopTenCard(MediaTitle m, int rank) {
-    return PressScale(
-      child: GestureDetector(
-        onTap: () => _openDetail(m, heroTag: 'top10-${m.id}'),
-      child: SizedBox(
-        width: 148,
-        child: Stack(
-          children: [
-            Positioned(
-              left: 0,
-              bottom: 0,
-              child: Text(
-                '$rank',
-                style: TextStyle(
-                  fontSize: 96,
-                  fontWeight: FontWeight.w900,
-                  height: 0.85,
-                  color: AppPalette.textPrimary.withValues(alpha: 0.14),
-                ),
-              ),
-            ),
-            Positioned(
-              right: 0,
-              top: 0,
-              bottom: 6,
-              width: 112,
-              child: Hero(
-                tag: 'top10-${m.id}',
-                child: ProceduralArtwork(
-                  title: m.title,
-                  subtitle: m.genres.isEmpty ? '${m.year}' : m.genres.first,
-                  paletteStart: m.paletteStart,
-                  paletteEnd: m.paletteEnd,
-                  accentHex: m.accentHex,
-                  imageUrl: m.posterUrl,
-                  borderRadius: PosterCard.radius,
-                ),
-              ),
-            ),
-          ],
-        ),
-        ),
-      ),
-    );
-  }
-
-  Widget _sectionHeader(
-    String title,
-    String subtitle, {
-    VoidCallback? onViewAll,
-  }) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Container(
-          width: 4,
-          height: 20,
-          margin: const EdgeInsets.only(right: 8, bottom: 1),
-          decoration: BoxDecoration(
-            color: AppPalette.netflixRed,
-            borderRadius: BorderRadius.circular(2),
-          ),
-        ),
-        Text(
-          title,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 11.5,
-              color: AppPalette.textSecondary,
-            ),
-          ),
-        ),
-        if (onViewAll != null)
-          InkWell(
-            onTap: onViewAll,
-            borderRadius: BorderRadius.circular(6),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '查看全部',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppPalette.textSecondary,
-                    ),
-                  ),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 16,
-                    color: AppPalette.textSecondary,
-                  ),
-                ],
-              ),
-            ),
-          ),
-      ],
-    ),
-  );
 }

@@ -6,6 +6,7 @@ import '../../core/responsive.dart';
 import '../../core/services/app_state.dart';
 import '../../core/services/webox_service.dart';
 import '../../core/theme/app_themes.dart';
+import '../../widgets/cinema_wall.dart';
 import '../../widgets/shared_widgets.dart';
 import 'video_player_screen.dart';
 
@@ -33,15 +34,39 @@ class _WeboxScreenState extends State<WeboxScreen> {
   String? _error;
   bool _searchMode = false;
   final _searchCtrl = TextEditingController();
+  final _searchFocus = FocusNode();
 
   AppState get state => widget.state;
 
   @override
   void initState() {
     super.initState();
+    state.addListener(_onStateChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (state.weboxSources.isNotEmpty) _selectSource(state.weboxSources.first);
+      final active = state.weboxSources
+          .where((w) => w.id == state.activeWeboxSourceId)
+          .firstOrNull;
+      final first = active ??
+          (state.weboxSources.isEmpty ? null : state.weboxSources.first);
+      if (first != null) _selectSource(first);
     });
+  }
+
+  @override
+  void dispose() {
+    state.removeListener(_onStateChanged);
+    _searchCtrl.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  /// Source picked in the cinema source drawer (v1.3.0).
+  void _onStateChanged() {
+    if (!mounted) return;
+    final id = state.activeWeboxSourceId;
+    if (id == null || id == _source?.id) return;
+    final next = state.weboxSources.where((w) => w.id == id).firstOrNull;
+    if (next != null) _selectSource(next);
   }
 
   void _toast(String msg) {
@@ -58,6 +83,9 @@ class _WeboxScreenState extends State<WeboxScreen> {
     final current =
         state.weboxSources.where((w) => w.id == source.id).firstOrNull ??
         source;
+    if (state.activeWeboxSourceId != current.id) {
+      state.activeWeboxSourceId = current.id;
+    }
     setState(() {
       _source = current;
       _items = [];
@@ -723,6 +751,7 @@ class _WeboxScreenState extends State<WeboxScreen> {
                           Expanded(
                             child: TextField(
                               controller: _searchCtrl,
+                              focusNode: _searchFocus,
                               decoration: const InputDecoration(
                                 hintText: '在当前源内搜索',
                                 border: OutlineInputBorder(),
@@ -739,35 +768,117 @@ class _WeboxScreenState extends State<WeboxScreen> {
                         ],
                       ),
                     ),
-                    for (final field in _filterFields)
-                      if (field.visibleFor(
-                        _filterValues.map((k, v) => MapEntry(k, v)),
-                      ))
-                        SizedBox(
-                          height: 42,
-                          child: ListView(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 4,
-                            ),
-                            children: [
-                              ...field.options.map(
-                                (o) => Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: ChoiceChip(
-                                    label: Text(o.label),
-                                    selected:
-                                        (_filterValues[field.key] ?? '') ==
-                                        o.value,
-                                    onSelected: (_) =>
-                                        _applyFilter(field, o.value),
+                    Builder(
+                      builder: (context) {
+                        final visible = _filterFields
+                            .where(
+                              (f) => f.visibleFor(
+                                _filterValues.map((k, v) => MapEntry(k, v)),
+                              ),
+                            )
+                            .toList();
+                        final railField =
+                            visible.isEmpty ? null : visible.first;
+                        return Column(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: CinemaCategoryRail(
+                                items: [
+                                  CinemaCategory(
+                                    label: '搜索',
+                                    selected: _searchMode,
+                                    imageUrl: _items.isEmpty
+                                        ? null
+                                        : _items.first.poster,
+                                    onTap: () =>
+                                        _searchFocus.requestFocus(),
                                   ),
+                                  if (railField == null)
+                                    CinemaCategory(
+                                      label: '推荐',
+                                      selected: !_searchMode,
+                                      imageUrl: _items.isEmpty
+                                          ? null
+                                          : _items.first.poster,
+                                      onTap: () {},
+                                    )
+                                  else
+                                    for (final o in railField.options)
+                                      CinemaCategory(
+                                        label: o.label,
+                                        selected: !_searchMode &&
+                                            (_filterValues[railField.key] ??
+                                                    '') ==
+                                                o.value,
+                                        imageUrl: (_filterValues[
+                                                        railField.key] ??
+                                                    '') ==
+                                                o.value &&
+                                            _items.isNotEmpty
+                                            ? _items.first.poster
+                                            : null,
+                                        onTap: () =>
+                                            _applyFilter(railField, o.value),
+                                      ),
+                                ],
+                              ),
+                            ),
+                            for (final field in visible.skip(1))
+                              SizedBox(
+                                height: 42,
+                                child: ListView(
+                                  scrollDirection: Axis.horizontal,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 4,
+                                  ),
+                                  children: [
+                                    ...field.options.map(
+                                      (o) => Padding(
+                                        padding:
+                                            const EdgeInsets.only(right: 8),
+                                        child: ChoiceChip(
+                                          label: Text(o.label),
+                                          selected:
+                                              (_filterValues[field.key] ??
+                                                      '') ==
+                                                  o.value,
+                                          onSelected: (_) =>
+                                              _applyFilter(field, o.value),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
+                            if (_items.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 16),
+                                child: CinemaSectionHeader(
+                                  title: _searchMode
+                                      ? '搜索结果'
+                                      : railField == null
+                                          ? '推荐'
+                                          : railField.options
+                                                  .where(
+                                                    (o) =>
+                                                        o.value ==
+                                                        (_filterValues[
+                                                                railField
+                                                                    .key] ??
+                                                            ''),
+                                                  )
+                                                  .firstOrNull
+                                                  ?.label ??
+                                              '推荐',
+                                  countLabel: '${_items.length} 部',
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
                     Expanded(
                       child: _loading
                           ? const Center(child: CircularProgressIndicator())
@@ -809,51 +920,44 @@ class _WeboxScreenState extends State<WeboxScreen> {
                                 ),
                               ),
                             )
-                          : GridView.builder(
-                              padding: EdgeInsets.fromLTRB(
-                                16,
-                                14,
-                                16,
-                                shellBottomContentInset(context, state),
-                              ),
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: posterColumns(
-                                      MediaQuery.sizeOf(context).width,
+                          : CustomScrollView(
+                              slivers: cinemaWallSlivers(
+                                context: context,
+                                itemCount: _items.length,
+                                bottomInset:
+                                    shellBottomContentInset(context, state),
+                                footer: _nextCursor == null
+                                    ? null
+                                    : Center(
+                                        child: _loadingMore
+                                            ? const CircularProgressIndicator()
+                                            : OutlinedButton(
+                                                onPressed: _loadMore,
+                                                child: const Text('加载更多'),
+                                              ),
+                                      ),
+                                builder: (i, large) {
+                                  final item = _items[i];
+                                  final tag = 'webox-$i-${item.id}';
+                                  return FadeSlideIn(
+                                    index: i,
+                                    child: OverlayPosterCard(
+                                      title: item.title,
+                                      subtitle: [
+                                        item.ratingLabel,
+                                        item.subtitle,
+                                      ]
+                                          .where((e) => e.isNotEmpty)
+                                          .join(' · '),
+                                      imageUrl: item.poster,
+                                      heroTag: tag,
+                                      large: large,
+                                      onTap: () =>
+                                          _openItem(item, heroTag: tag),
                                     ),
-                                    mainAxisSpacing: 16,
-                                    crossAxisSpacing: 10,
-                                    childAspectRatio: 0.58,
-                                  ),
-                              itemCount:
-                                  _items.length + (_nextCursor != null ? 1 : 0),
-                              itemBuilder: (context, i) {
-                                if (i >= _items.length) {
-                                  return Center(
-                                    child: _loadingMore
-                                        ? const CircularProgressIndicator()
-                                        : OutlinedButton(
-                                            onPressed: _loadMore,
-                                            child: const Text('加载更多'),
-                                          ),
                                   );
-                                }
-                                final item = _items[i];
-                                final tag = 'webox-$i-${item.id}';
-                                return FadeSlideIn(
-                                  index: i,
-                                  child: PosterCard(
-                                  title: item.title,
-                                  subtitle: [item.subtitle, item.ratingLabel]
-                                      .where((e) => e.isNotEmpty)
-                                      .join(' · '),
-                                  imageUrl: item.poster,
-                                  heroTag: tag,
-                                  onTap: () =>
-                                      _openItem(item, heroTag: tag),
-                                  ),
-                                );
-                              },
+                                },
+                              ),
                             ),
                     ),
                   ],

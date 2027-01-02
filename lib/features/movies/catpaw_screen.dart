@@ -7,6 +7,7 @@ import '../../core/responsive.dart';
 import '../../core/services/app_state.dart';
 import '../../core/services/catpaw_service.dart';
 import '../../core/theme/app_themes.dart';
+import '../../widgets/cinema_wall.dart';
 import '../../widgets/shared_widgets.dart';
 import 'video_player_screen.dart';
 
@@ -1545,40 +1546,62 @@ class _CatpawScreenState extends State<CatpawScreen> {
           ),
         ),
         ],
-        if (!_searchMode && (_categories.isNotEmpty || _homeVods.isNotEmpty))
-          SizedBox(
-            height: 42,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: [
-                if (_homeVods.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: const Text('推荐'),
-                      selected: _categoryId == null,
-                      onSelected: (_) => setState(() {
-                        _gen++;
-                        _categoryId = null;
-                        _vods = _homeVods;
-                        _page = 1;
-                        _pageCount = 1;
-                        _error = null;
-                      }),
-                    ),
-                  ),
-                ..._categories.map(
-                  (cat) => Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(cat.name),
-                      selected: _categoryId == cat.id,
-                      onSelected: (_) => _loadCategory(cat.id),
-                    ),
-                  ),
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: CinemaCategoryRail(
+            items: [
+              CinemaCategory(
+                label: '搜索',
+                selected: _searchMode,
+                imageUrl: _vods.isEmpty ? null : _vods.first.pic,
+                onTap: () {
+                  setState(() => _searchExpanded = true);
+                  WidgetsBinding.instance.addPostFrameCallback(
+                    (_) => _searchFocus.requestFocus(),
+                  );
+                },
+              ),
+              if (_homeVods.isNotEmpty)
+                CinemaCategory(
+                  label: '推荐',
+                  selected: !_searchMode && _categoryId == null,
+                  imageUrl: _homeVods.first.pic,
+                  onTap: () => setState(() {
+                    _gen++;
+                    _searchMode = false;
+                    _categoryId = null;
+                    _vods = _homeVods;
+                    _page = 1;
+                    _pageCount = 1;
+                    _error = null;
+                  }),
                 ),
-              ],
+              for (final cat in _categories)
+                CinemaCategory(
+                  label: cat.name,
+                  selected: !_searchMode && _categoryId == cat.id,
+                  imageUrl: _categoryId == cat.id && _vods.isNotEmpty
+                      ? _vods.first.pic
+                      : null,
+                  onTap: () => _loadCategory(cat.id),
+                ),
+            ],
+          ),
+        ),
+        if (_vods.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: CinemaSectionHeader(
+              title: _searchMode
+                  ? (_aggregateSearch ? '聚合搜索' : '搜索结果')
+                  : _categoryId == null
+                      ? '推荐'
+                      : _categories
+                              .where((c) => c.id == _categoryId)
+                              .firstOrNull
+                              ?.name ??
+                          '推荐',
+              countLabel: '${_vods.length} 部',
             ),
           ),
         for (final group in filterGroups)
@@ -1639,54 +1662,42 @@ class _CatpawScreenState extends State<CatpawScreen> {
                     }
                     return false;
                   },
-                  child: GridView.builder(
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    14,
-                    16,
-                    shellBottomContentInset(context, state),
-                  ),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: posterColumns(
-                      MediaQuery.sizeOf(context).width,
+                  child: CustomScrollView(
+                    slivers: cinemaWallSlivers(
+                      context: context,
+                      itemCount: _vods.length,
+                      bottomInset: shellBottomContentInset(context, state),
+                      footer: _page >= _pageCount
+                          ? null
+                          : Center(
+                              child: _loadingMore
+                                  ? const CircularProgressIndicator()
+                                  : OutlinedButton(
+                                      onPressed: _loadMore,
+                                      child: const Text('加载更多'),
+                                    ),
+                            ),
+                      builder: (i, large) {
+                        final vod = _vods[i];
+                        final tag = 'catpaw-$i-${vod.id}';
+                        return FadeSlideIn(
+                          index: i,
+                          child: OverlayPosterCard(
+                            title: vod.name,
+                            subtitle: [vod.remarks, vod.year]
+                                .where((e) => e.isNotEmpty)
+                                .join(' · '),
+                            imageUrl: vod.pic,
+                            badgeLabel: _searchMode && _aggregateSearch
+                                ? vod.siteName
+                                : null,
+                            heroTag: tag,
+                            large: large,
+                            onTap: () => _openVod(vod, heroTag: tag),
+                          ),
+                        );
+                      },
                     ),
-                    mainAxisSpacing: 16,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 0.58,
-                  ),
-                  itemCount: _vods.length + (_page < _pageCount ? 1 : 0),
-                  itemBuilder: (context, i) {
-                    if (i >= _vods.length) {
-                      return Center(
-                        child: _loadingMore
-                            ? const CircularProgressIndicator()
-                            : OutlinedButton(
-                                onPressed: _loadMore,
-                                child: const Text('加载更多'),
-                              ),
-                      );
-                    }
-                    final vod = _vods[i];
-                    final tag = 'catpaw-$i-${vod.id}';
-                    return FadeSlideIn(
-                      index: i,
-                      child: PosterCard(
-                      title: vod.name,
-                      subtitle: [vod.remarks, vod.year]
-                          .where((e) => e.isNotEmpty)
-                          .join(' · '),
-                      imageUrl: vod.pic,
-                      // Aggregate results carry a site label badge
-                      // (MiraPlay-style); current-site lists don't
-                      // need it repeated on every card.
-                      badgeLabel: _searchMode && _aggregateSearch
-                          ? vod.siteName
-                          : null,
-                      heroTag: tag,
-                      onTap: () => _openVod(vod, heroTag: tag),
-                      ),
-                    );
-                  },
                   ),
                 ),
         ),
