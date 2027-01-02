@@ -274,10 +274,10 @@ class _MoviesScreenState extends State<MoviesScreen> {
               padding: EdgeInsets.symmetric(horizontal: 14, vertical: 13),
               child: Row(
                 children: [
-                  Icon(Icons.extension_rounded, color: Colors.white, size: 22),
+                  Icon(Icons.settings_rounded, color: Colors.white, size: 22),
                   SizedBox(width: 12),
                   Text(
-                    '插件中心 / 配置',
+                    '插件中心',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 15.5,
@@ -398,10 +398,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
           ),
         ],
       ),
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: IndexedStack(
+      body: IndexedStack(
               index: ecoIndex,
               children: [
                 CustomScrollView(
@@ -429,7 +426,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                     CinemaCategory(
                       label: '推荐',
                       selected: !_isFiltering,
-                      imageUrl: _railImage(null),
+                      imageUrl: _railImage(null, skip: 1),
                       onTap: () => setState(() {
                         _selectedCategory = '全部';
                         _selectedGenre = null;
@@ -440,7 +437,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                       label: '电影',
                       selected: _selectedCategory == '电影' &&
                           _selectedGenre == null,
-                      imageUrl: _railImage('movie'),
+                      imageUrl: _railImage('movie', skip: 2),
                       onTap: () => setState(() {
                         _selectedCategory = '电影';
                         _selectedGenre = null;
@@ -450,7 +447,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                       label: '剧集',
                       selected: _selectedCategory == '剧集' &&
                           _selectedGenre == null,
-                      imageUrl: _railImage('series'),
+                      imageUrl: _railImage('series', skip: 3),
                       onTap: () => setState(() {
                         _selectedCategory = '剧集';
                         _selectedGenre = null;
@@ -573,7 +570,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                                   ? '正在搜索…'
                                   : _searchResults != null
                                   ? '没有搜到相关影片，换个关键词或英文原名试试'
-                                  : '片库为空。App 不带内置源，点右上角插件图标，在插件中心粘贴 manifest 链接添加你自己的 Stremio 插件，或添加 TVBox / WeBox / 猫爪源。'),
+                                  : '片库为空。App 不带内置源，左滑打开来源抽屉，点底部「插件中心」粘贴 manifest 链接添加你自己的 Stremio 插件，或添加 TVBox / WeBox / 猫爪源。'),
                           textAlign: TextAlign.center,
                           style: TextStyle(color: AppPalette.textSecondary),
                         ),
@@ -701,32 +698,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
                   CatpawScreen(state: widget.state, embedded: true),
               ],
             ),
-          ),
-          // Floating round buttons (v1.3.0): source drawer + plugin
-          // centre, above the existing bottom navigation.
-          Positioned(
-            left: 16,
-            bottom: isWideShell(context)
-                ? MediaQuery.paddingOf(context).bottom + 16
-                : 64 + MediaQuery.paddingOf(context).bottom + 14,
-            child: Row(
-              children: [
-                CinemaRoundButton(
-                  icon: Icons.folder_copy_outlined,
-                  tooltip: '来源',
-                  onTap: _openDrawer,
-                ),
-                const SizedBox(width: 12),
-                CinemaRoundButton(
-                  icon: Icons.settings_rounded,
-                  tooltip: '插件中心 / 配置',
-                  onTap: _openPlugins,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -912,14 +883,17 @@ class _MoviesScreenState extends State<MoviesScreen> {
     );
   }
 
-  String? _railImage(String? type) {
+  String? _railImage(String? type, {int skip = 0}) {
+    String? first;
+    var seen = 0;
     for (final m in widget.state.mediaCatalog) {
       if (type != null && m.type != type) continue;
       if (m.posterUrl != null && m.posterUrl!.startsWith('http')) {
-        return m.posterUrl;
+        first ??= m.posterUrl;
+        if (seen++ >= skip) return m.posterUrl;
       }
     }
-    return null;
+    return first;
   }
 
   String? _genreImage(String genre) {

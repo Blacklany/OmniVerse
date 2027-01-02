@@ -32,6 +32,7 @@ class _WeboxScreenState extends State<WeboxScreen> {
   bool _loadingMore = false;
   String? _error;
   bool _searchMode = false;
+  bool _searchExpanded = false;
   final _searchCtrl = TextEditingController();
   final _searchFocus = FocusNode();
 
@@ -125,10 +126,12 @@ class _WeboxScreenState extends State<WeboxScreen> {
     }
   }
 
-  Future<void> _applyFilter(WeboxField field, String value) async {
+  Future<void> _applyFilter(WeboxField field, String value) =>
+      _applyFilters({..._filterValues, field.key: value});
+
+  Future<void> _applyFilters(Map<String, String> values) async {
     final source = _source;
     if (source == null) return;
-    final values = {..._filterValues, field.key: value};
     setState(() {
       _filterValues = values;
       _loading = true;
@@ -667,6 +670,177 @@ class _WeboxScreenState extends State<WeboxScreen> {
     );
   }
 
+  /// Non-default selections among the collapsed filter fields
+  /// (everything except the category-rail field).
+  int _activeFilterCount(List<WeboxField> visible) {
+    var n = 0;
+    for (final f in visible.skip(1)) {
+      final v = _filterValues[f.key] ?? '';
+      if (v.isNotEmpty && v != '${f.defaultValue ?? ''}') n++;
+    }
+    return n;
+  }
+
+  Widget _filterButton(List<WeboxField> visible) {
+    final n = _activeFilterCount(visible);
+    return OutlinedButton.icon(
+      onPressed: () => _showFilterSheet(visible),
+      icon: const Icon(Icons.tune_rounded, size: 16),
+      label: Text(n == 0 ? '筛选' : '筛选 · $n'),
+      style: OutlinedButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        foregroundColor: n == 0 ? null : cinemaAccent,
+        side: n == 0 ? null : const BorderSide(color: cinemaAccent),
+      ),
+    );
+  }
+
+  /// Collapsed filters (v1.3.0 fix): the 地区/类型/年份/画质/排序
+  /// rows used to sit resident over half the screen. They now
+  /// live in this sheet; pick, tap 确定, sheet closes and the
+  /// list refreshes once.
+  void _showFilterSheet(List<WeboxField> visible) {
+    final pending = {..._filterValues};
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppPalette.sheetBg,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (sheetCtx, setLocal) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.82,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 18, 20, 6),
+                  child: Text(
+                    '筛选',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 12),
+                    children: [
+                      for (final field in visible.skip(1)) ...[
+                        Text(
+                          cinemaCleanLabel(field.label),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final o in field.options)
+                              ChoiceChip(
+                                label: Text(cinemaCleanLabel(o.label)),
+                                selected:
+                                    (pending[field.key] ?? '') == o.value,
+                                onSelected: (_) => setLocal(
+                                  () => pending[field.key] = o.value,
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                      ],
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+                  child: Row(
+                    children: [
+                      OutlinedButton(
+                        onPressed: () {
+                          Navigator.pop(sheetCtx);
+                          final reset = {..._filterValues};
+                          for (final f in visible.skip(1)) {
+                            if (f.defaultValue != null) {
+                              reset[f.key] = '${f.defaultValue}';
+                            } else {
+                              reset.remove(f.key);
+                            }
+                          }
+                          _applyFilters(reset);
+                        },
+                        child: const Text('重置'),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: () {
+                            Navigator.pop(sheetCtx);
+                            _applyFilters(pending);
+                          },
+                          child: const Text('确定'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Overflow menu (v1.3.0 fix): source settings / refresh /
+  /// add source, instead of a resident icon row.
+  void _showHeaderMenu(WeboxSource? source) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppPalette.sheetBg,
+      builder: (sheetCtx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (source != null)
+              ListTile(
+                leading: const Icon(Icons.tune_rounded),
+                title: const Text('源设置'),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  _settingsDialog(source);
+                },
+              ),
+            if (source != null)
+              ListTile(
+                leading: const Icon(Icons.refresh_rounded),
+                title: const Text('刷新（绕过缓存）'),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  _selectSource(source, refresh: true);
+                },
+              ),
+            ListTile(
+              leading: const Icon(Icons.add_rounded),
+              title: const Text('添加 WeBox 源'),
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                _importDialog();
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _sourceTitle() {
     final current = _source ?? state.weboxSources.firstOrNull;
     return InkWell(
@@ -721,7 +895,7 @@ class _WeboxScreenState extends State<WeboxScreen> {
                         ),
                         const SizedBox(height: 14),
                         Text(
-                          '还没有 WeBox 源。点右上角 +，粘贴明文 .webox.js '
+                          '还没有 WeBox 源。点下方按钮，或左滑抽屉进「插件中心」WeBox 页签，粘贴明文 .webox.js '
                           '链接、选文件或粘贴脚本导入。\n'
                           '加密的 .webox.enc（WBXJS1）无法解密，不支持；'
                           '脚本在 JavaScriptCore 沙箱运行，无文件访问，'
@@ -743,6 +917,7 @@ class _WeboxScreenState extends State<WeboxScreen> {
                 )
               : Column(
                   children: [
+                    if (_searchExpanded)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
                       child: Row(
@@ -751,10 +926,16 @@ class _WeboxScreenState extends State<WeboxScreen> {
                             child: TextField(
                               controller: _searchCtrl,
                               focusNode: _searchFocus,
-                              decoration: const InputDecoration(
+                              decoration: InputDecoration(
                                 hintText: '在当前源内搜索',
-                                border: OutlineInputBorder(),
+                                border: const OutlineInputBorder(),
                                 isDense: true,
+                                suffixIcon: IconButton(
+                                  tooltip: '收起搜索',
+                                  icon: const Icon(Icons.close_rounded, size: 18),
+                                  onPressed: () =>
+                                      setState(() => _searchExpanded = false),
+                                ),
                               ),
                               onSubmitted: (_) => _search(),
                             ),
@@ -786,92 +967,90 @@ class _WeboxScreenState extends State<WeboxScreen> {
                                 items: [
                                   CinemaCategory(
                                     label: '搜索',
-                                    selected: _searchMode,
-                                    imageUrl: _items.isEmpty
-                                        ? null
-                                        : _items.first.poster,
-                                    onTap: () =>
-                                        _searchFocus.requestFocus(),
+                                    selected: _searchMode || _searchExpanded,
+                                    imageUrl: cinemaRailPic(
+                                      [for (final i in _items) i.poster],
+                                      0,
+                                    ),
+                                    onTap: () {
+                                      setState(() => _searchExpanded = true);
+                                      WidgetsBinding.instance
+                                          .addPostFrameCallback(
+                                        (_) => _searchFocus.requestFocus(),
+                                      );
+                                    },
                                   ),
                                   if (railField == null)
                                     CinemaCategory(
                                       label: '推荐',
                                       selected: !_searchMode,
-                                      imageUrl: _items.isEmpty
-                                          ? null
-                                          : _items.first.poster,
+                                      imageUrl: cinemaRailPic(
+                                        [for (final i in _items) i.poster],
+                                        1,
+                                      ),
                                       onTap: () {},
                                     )
                                   else
-                                    for (final o in railField.options)
+                                    for (var oi = 0;
+                                        oi < railField.options.length;
+                                        oi++)
                                       CinemaCategory(
-                                        label: o.label,
+                                        label: cinemaCleanLabel(
+                                          railField.options[oi].label,
+                                        ),
                                         selected: !_searchMode &&
                                             (_filterValues[railField.key] ??
                                                     '') ==
-                                                o.value,
-                                        imageUrl: (_filterValues[
-                                                        railField.key] ??
-                                                    '') ==
-                                                o.value &&
-                                            _items.isNotEmpty
-                                            ? _items.first.poster
-                                            : null,
-                                        onTap: () =>
-                                            _applyFilter(railField, o.value),
+                                                railField.options[oi].value,
+                                        imageUrl: cinemaRailPic(
+                                          [for (final i in _items) i.poster],
+                                          oi + 1,
+                                        ),
+                                        onTap: () => _applyFilter(
+                                          railField,
+                                          railField.options[oi].value,
+                                        ),
                                       ),
                                 ],
                               ),
                             ),
-                            for (final field in visible.skip(1))
-                              SizedBox(
-                                height: 42,
-                                child: ListView(
-                                  scrollDirection: Axis.horizontal,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 4,
-                                  ),
-                                  children: [
-                                    ...field.options.map(
-                                      (o) => Padding(
-                                        padding:
-                                            const EdgeInsets.only(right: 8),
-                                        child: ChoiceChip(
-                                          label: Text(o.label),
-                                          selected:
-                                              (_filterValues[field.key] ??
-                                                      '') ==
-                                                  o.value,
-                                          onSelected: (_) =>
-                                              _applyFilter(field, o.value),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
                             if (_items.isNotEmpty)
                               Padding(
                                 padding: const EdgeInsets.only(top: 16),
-                                child: CinemaSectionHeader(
-                                  title: _searchMode
-                                      ? '搜索结果'
-                                      : railField == null
-                                          ? '推荐'
-                                          : railField.options
-                                                  .where(
-                                                    (o) =>
-                                                        o.value ==
-                                                        (_filterValues[
-                                                                railField
-                                                                    .key] ??
-                                                            ''),
-                                                  )
-                                                  .firstOrNull
-                                                  ?.label ??
-                                              '推荐',
-                                  countLabel: '${_items.length} 部',
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: CinemaSectionHeader(
+                                  title: cinemaCleanLabel(
+                                    _searchMode
+                                        ? '搜索结果'
+                                        : railField == null
+                                            ? '推荐'
+                                            : railField.options
+                                                    .where(
+                                                      (o) =>
+                                                          o.value ==
+                                                          (_filterValues[
+                                                                  railField
+                                                                      .key] ??
+                                                              ''),
+                                                    )
+                                                    .firstOrNull
+                                                    ?.label ??
+                                                '推荐',
+                                  ),
+                                      countLabel: '${_items.length} 部',
+                                    ),
+                                    ),
+                                    if (visible.length > 1)
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          right: 16,
+                                          bottom: 12,
+                                        ),
+                                        child: _filterButton(visible),
+                                      ),
+                                  ],
                                 ),
                               ),
                           ],
@@ -962,22 +1141,10 @@ class _WeboxScreenState extends State<WeboxScreen> {
                   ],
                 );
         final actions = <Widget>[
-          if (source != null)
-            IconButton(
-              tooltip: '源设置',
-              onPressed: () => _settingsDialog(source),
-              icon: const Icon(Icons.tune_rounded),
-            ),
-          if (source != null)
-            IconButton(
-              tooltip: '刷新（绕过缓存）',
-              onPressed: () => _selectSource(source, refresh: true),
-              icon: const Icon(Icons.refresh_rounded),
-            ),
           IconButton(
-            tooltip: '添加 WeBox 源',
-            onPressed: _importDialog,
-            icon: const Icon(Icons.add_rounded),
+            tooltip: '更多',
+            onPressed: () => _showHeaderMenu(source),
+            icon: const Icon(Icons.more_horiz_rounded),
           ),
         ];
         if (widget.embedded) {

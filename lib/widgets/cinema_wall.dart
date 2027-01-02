@@ -63,7 +63,7 @@ class CinemaCategoryRail extends StatelessWidget {
                   gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xFF2A2A33), Color(0xFF121216)],
+                    colors: [Color(0xFF232324), Color(0xFF101011)],
                   ),
                   border: Border.all(
                     color: item.selected
@@ -76,19 +76,29 @@ class CinemaCategoryRail extends StatelessWidget {
                   children: [
                     if (item.imageUrl != null &&
                         item.imageUrl!.startsWith('http'))
-                      CachedArtworkImage(
-                        url: item.imageUrl,
-                        fit: BoxFit.cover,
-                        cacheWidth: 320,
-                        fallback: const SizedBox.shrink(),
+                      Positioned.fill(
+                        child: ColorFiltered(
+                          colorFilter: const ColorFilter.matrix([
+                            0.55, 0.28, 0.11, 0, 0, //
+                            0.19, 0.64, 0.11, 0, 0, //
+                            0.19, 0.28, 0.47, 0, 0, //
+                            0, 0, 0, 1, 0,
+                          ]),
+                          child: CachedArtworkImage(
+                            url: item.imageUrl,
+                            fit: BoxFit.cover,
+                            cacheWidth: 320,
+                            fallback: const SizedBox.shrink(),
+                          ),
+                        ),
                       ),
                     // Blur whatever poster is behind, then darken so
                     // the white label reads in both themes.
                     BackdropFilter(
-                      filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                      filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
                       child: ColoredBox(
                         color: Colors.black.withValues(
-                          alpha: item.selected ? 0.34 : 0.48,
+                          alpha: item.selected ? 0.26 : 0.38,
                         ),
                       ),
                     ),
@@ -254,16 +264,18 @@ class OverlayPosterCard extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Color(0xFF2A2A33), Color(0xFF121216)],
+              colors: [Color(0xFF232324), Color(0xFF101011)],
             ),
           ),
         ),
         if (hasImage)
-          CachedArtworkImage(
-            url: imageUrl,
-            fit: BoxFit.cover,
-            cacheWidth: large ? 560 : 380,
-            fallback: const SizedBox.shrink(),
+          Positioned.fill(
+            child: CachedArtworkImage(
+              url: imageUrl,
+              fit: BoxFit.cover,
+              cacheWidth: large ? 560 : 380,
+              fallback: const SizedBox.shrink(),
+            ),
           )
         else
           Center(
@@ -385,11 +397,14 @@ List<Widget> cinemaWallSlivers({
   Widget? footer,
   double bottomInset = 16,
 }) {
-  final width = MediaQuery.sizeOf(context).width;
-  final bigCols = width >= 760 ? 3 : 2;
-  final smallCols = width >= 1100
+  final size = MediaQuery.sizeOf(context);
+  // Tablet by shortest side so a phone in landscape stays phone
+  // layout (2 large + 3 small) instead of jumping to iPad columns.
+  final tablet = size.shortestSide >= 600;
+  final bigCols = tablet ? 3 : 2;
+  final smallCols = size.width >= 1100
       ? 6
-      : width >= 760
+      : tablet
           ? 5
           : 3;
   final bigCount = itemCount < bigCols ? itemCount : bigCols;
@@ -397,23 +412,15 @@ List<Widget> cinemaWallSlivers({
     if (bigCount > 0)
       SliverPadding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        sliver: SliverToBoxAdapter(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (var i = 0; i < bigCols; i++) ...[
-                if (i > 0) const SizedBox(width: 12),
-                Expanded(
-                  child: i < bigCount
-                      ? AspectRatio(
-                          aspectRatio: 0.70,
-                          child: builder(i, true),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-              ],
-            ],
+        sliver: SliverGrid.builder(
+          itemCount: bigCount,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: bigCols,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 0.70,
           ),
+          itemBuilder: (_, i) => builder(i, true),
         ),
       ),
     if (itemCount > bigCount) ...[
@@ -623,48 +630,28 @@ class CinemaSourceDrawer extends StatelessWidget {
   }
 }
 
-/// Floating circular frosted button (source drawer / plugin centre)
-/// overlaid on the poster wall, like the reference's bottom-left
-/// round buttons. Sits above the existing bottom navigation --
-/// it does not replace it.
-class CinemaRoundButton extends StatelessWidget {
-  const CinemaRoundButton({
-    super.key,
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: PressScale(
-        child: GestureDetector(
-          onTap: onTap,
-          child: ClipOval(
-            child: BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-              child: Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.22),
-                  ),
-                ),
-                child: Icon(icon, color: Colors.white, size: 24),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+/// Pick a real poster for a category card backdrop from the
+/// current list, rotating by [index] so neighbouring cards do not
+/// all show the same artwork. Null when the list has no usable
+/// poster (card then uses the neutral dark gradient -- never a
+/// fake poster).
+String? cinemaRailPic(List<String?> pics, int index) {
+  final pool = <String>[];
+  for (final pic in pics) {
+    if (pic != null && pic.startsWith('http') && !pool.contains(pic)) {
+      pool.add(pic);
+    }
   }
+  if (pool.isEmpty) return null;
+  return pool[index.abs() % pool.length];
+}
+
+/// Display label for source-provided filter/category values:
+/// raw English placeholders like "unknown" read as 未知.
+String cinemaCleanLabel(String label) {
+  final t = label.trim();
+  if (t.toLowerCase() == 'unknown' || t.toLowerCase() == 'null') {
+    return '未知';
+  }
+  return t;
 }

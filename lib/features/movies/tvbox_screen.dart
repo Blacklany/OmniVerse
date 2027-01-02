@@ -27,6 +27,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
   String? _error;
   final _searchCtrl = TextEditingController();
   final _searchFocus = FocusNode();
+  bool _searchExpanded = false;
 
   AppState get state => widget.state;
   TvboxConfig? get _config => state.activeTvboxConfig;
@@ -564,6 +565,82 @@ class _TvboxScreenState extends State<TvboxScreen> {
     );
   }
 
+  /// Overflow menu (v1.3.0 fix): JS-rule refresh, live-source
+  /// import, add/delete config live here, not as a resident
+  /// icon row next to the site name.
+  void _showHeaderMenu(TvboxConfig config) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppPalette.sheetBg,
+      builder: (sheetCtx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_site?.isJsSpider ?? false)
+              ListTile(
+                leading: const Icon(Icons.refresh_rounded),
+                title: const Text('更新 JS 规则（清缓存重拉）'),
+                onTap: () async {
+                  Navigator.pop(sheetCtx);
+                  final site = _site!;
+                  await state.tvboxService.jsSpider.refreshSite(site);
+                  _toast('已清 JS 规则缓存，重新加载中…');
+                  _selectSite(site);
+                },
+              ),
+            if (config.lives.isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.live_tv_rounded),
+                title: const Text('导入直播源到 IPTV'),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  _importLives();
+                },
+              ),
+            ListTile(
+              leading: const Icon(Icons.add_rounded),
+              title: const Text('添加 TVBox 配置'),
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                _addConfigDialog();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline_rounded),
+              title: const Text('删除此配置'),
+              subtitle: Text(config.name),
+              onTap: () async {
+                Navigator.pop(sheetCtx);
+                final ok = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('删除 TVBox 配置'),
+                    content: Text('删除「${config.name}」？重启后也不会回来。'),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: const Text('取消'),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: const Text('删除'),
+                      ),
+                    ],
+                  ),
+                );
+                if (ok == true) {
+                  state.removeTvboxConfig(config.id);
+                  _initSite();
+                }
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _siteTitle(TvboxConfig config) {
     return InkWell(
       onTap: () => _showSitePicker(config),
@@ -626,7 +703,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
                         Icon(Icons.live_tv_rounded, size: 52, color: AppPalette.textSecondary),
                         const SizedBox(height: 14),
                         Text(
-                          '还没有 TVBox 配置。点右上角 +，或在影视页插件中心的「TVBox 配置」页签里，粘贴配置 URL 或 JSON 导入。\n'
+                          '还没有 TVBox 配置。点下方按钮，或左滑抽屉进「插件中心」TVBox 页签，粘贴配置 URL 或 JSON 导入。\n'
                           '支持采集站（type 0/1/4）、drpy JS 站点（type 3，沙箱运行规则）、'
                           'JSON 解析与直播源；支持 CMS（type 0/1）、T4（type 4）、M3U/TXT 直播、'
                           '多仓与 Base64 加密配置；Python/JAR 站点 iOS 无运行时不支持。',
@@ -645,54 +722,14 @@ class _TvboxScreenState extends State<TvboxScreen> {
               : Column(
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+                      padding: const EdgeInsets.fromLTRB(14, 6, 6, 0),
                       child: Row(
                         children: [
                           Expanded(child: _siteTitle(config)),
-                          if (_site?.isJsSpider ?? false)
-                            IconButton(
-                              tooltip: '更新 JS 规则（清缓存重拉）',
-                              onPressed: () async {
-                                final site = _site!;
-                                await state.tvboxService.jsSpider
-                                    .refreshSite(site);
-                                _toast('已清 JS 规则缓存，重新加载中…');
-                                _selectSite(site);
-                              },
-                              icon: const Icon(Icons.refresh_rounded),
-                            ),
-                          if (config.lives.isNotEmpty)
-                            IconButton(
-                              tooltip: '导入直播源到 IPTV',
-                              onPressed: _importLives,
-                              icon: const Icon(Icons.live_tv_rounded),
-                            ),
                           IconButton(
-                            tooltip: '删除此配置',
-                            onPressed: () async {
-                              final ok = await showDialog<bool>(
-                                context: context,
-                                builder: (ctx) => AlertDialog(
-                                  title: const Text('删除 TVBox 配置'),
-                                  content: Text('删除「${config.name}」？重启后也不会回来。'),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(ctx, false),
-                                      child: const Text('取消'),
-                                    ),
-                                    FilledButton(
-                                      onPressed: () => Navigator.pop(ctx, true),
-                                      child: const Text('删除'),
-                                    ),
-                                  ],
-                                ),
-                              );
-                              if (ok == true) {
-                                state.removeTvboxConfig(config.id);
-                                _initSite();
-                              }
-                            },
-                            icon: const Icon(Icons.delete_outline_rounded),
+                            tooltip: '更多',
+                            onPressed: () => _showHeaderMenu(config),
+                            icon: const Icon(Icons.more_horiz_rounded),
                           ),
                         ],
                       ),
@@ -714,6 +751,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
                           style: TextStyle(color: AppPalette.amberText, height: 1.5),
                         ),
                       ),
+                    if (_searchExpanded)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
                       child: Row(
@@ -722,10 +760,16 @@ class _TvboxScreenState extends State<TvboxScreen> {
                             child: TextField(
                               controller: _searchCtrl,
                               focusNode: _searchFocus,
-                              decoration: const InputDecoration(
+                              decoration: InputDecoration(
                                 hintText: '聚合搜索',
-                                border: OutlineInputBorder(),
+                                border: const OutlineInputBorder(),
                                 isDense: true,
+                                suffixIcon: IconButton(
+                                  tooltip: '收起搜索',
+                                  icon: const Icon(Icons.close_rounded, size: 18),
+                                  onPressed: () =>
+                                      setState(() => _searchExpanded = false),
+                                ),
                               ),
                               onSubmitted: (_) => _search(),
                             ),
@@ -741,25 +785,37 @@ class _TvboxScreenState extends State<TvboxScreen> {
                         items: [
                           CinemaCategory(
                             label: '搜索',
-                            selected: false,
-                            imageUrl: _vods.isEmpty ? null : _vods.first.pic,
-                            onTap: () => _searchFocus.requestFocus(),
+                            selected: _searchExpanded,
+                            imageUrl: cinemaRailPic(
+                              [for (final v in _vods) v.pic],
+                              0,
+                            ),
+                            onTap: () {
+                              setState(() => _searchExpanded = true);
+                              WidgetsBinding.instance.addPostFrameCallback(
+                                (_) => _searchFocus.requestFocus(),
+                              );
+                            },
                           ),
                           CinemaCategory(
                             label: '全部',
                             selected: _categoryId == null,
-                            imageUrl: _vods.isEmpty ? null : _vods.first.pic,
+                            imageUrl: cinemaRailPic(
+                              [for (final v in _vods) v.pic],
+                              1,
+                            ),
                             onTap: () => _loadCategory(null),
                           ),
-                          for (final cat in _categories)
+                          for (var ci = 0; ci < _categories.length; ci++)
                             CinemaCategory(
-                              label: cat.name,
-                              selected: _categoryId == cat.id,
-                              imageUrl: _categoryId == cat.id &&
-                                      _vods.isNotEmpty
-                                  ? _vods.first.pic
-                                  : null,
-                              onTap: () => _loadCategory(cat.id),
+                              label: cinemaCleanLabel(_categories[ci].name),
+                              selected: _categoryId == _categories[ci].id,
+                              imageUrl: cinemaRailPic(
+                                [for (final v in _vods) v.pic],
+                                ci + 2,
+                              ),
+                              onTap: () =>
+                                  _loadCategory(_categories[ci].id),
                             ),
                         ],
                       ),

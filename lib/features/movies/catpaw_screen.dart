@@ -1229,143 +1229,130 @@ class _CatpawScreenState extends State<CatpawScreen> {
     );
   }
 
+  /// Clean header (v1.3.0 fix): site name (tap to switch site)
+  /// plus one overflow menu. Source address, pan-guard toggle,
+  /// config centre, refresh, import and source switching all live
+  /// in the menu -- no resident icon row. Search opens from the
+  /// 搜索 category card.
   Widget _header() {
-    final source = _source ?? state.activeCatpawSource;
-    final running = source != null && _service.isRunning(source.id);
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 4, 6, 0),
       child: Row(
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                InkWell(
-                  onTap: _sites.isEmpty ? null : _showSitePicker,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            _site?.name ?? '猫爪源',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
+            child: InkWell(
+              onTap: _sites.isEmpty ? null : _showSitePicker,
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        _site?.name ?? '猫爪源',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
                         ),
-                        if (_sites.isNotEmpty)
-                          Icon(
-                            Icons.arrow_drop_down_rounded,
-                            size: 20,
-                            color: AppPalette.textSecondary,
-                          ),
-                      ],
+                      ),
                     ),
-                  ),
+                    if (_sites.isNotEmpty)
+                      Icon(
+                        Icons.arrow_drop_down_rounded,
+                        size: 20,
+                        color: AppPalette.textSecondary,
+                      ),
+                  ],
                 ),
-                InkWell(
-                  onTap: state.catpawSources.isEmpty
-                      ? null
-                      : _showSourcePicker,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.pets_rounded,
-                          size: 13,
-                          color: AppPalette.textSecondary,
-                        ),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            source == null
-                                ? '未导入源'
-                                : '${source.name}'
-                                      '${running ? ' · 127.0.0.1:${_service.port}' : ''}'
-                                      '${_restartMessage != null ? ' · 重启后生效' : ''}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: AppPalette.textSecondary,
-                            ),
-                          ),
-                        ),
-                        if (state.catpawSources.isNotEmpty)
-                          Icon(
-                            Icons.unfold_more_rounded,
-                            size: 14,
-                            color: AppPalette.textSecondary,
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            tooltip: '网盘转存保护',
-            onPressed: _showPanGuardDialog,
-            icon: Icon(
-              _panTransferAllowed
-                  ? Icons.shield_outlined
-                  : Icons.shield_rounded,
-              color: _panTransferAllowed ? null : AppPalette.netflixRed,
-            ),
-          ),
-          IconButton(
-            tooltip: _searchExpanded ? '收起搜索' : '搜索',
-            onPressed: _sites.isEmpty
-                ? null
-                : () {
-                    setState(() => _searchExpanded = !_searchExpanded);
-                    if (_searchExpanded) {
-                      WidgetsBinding.instance.addPostFrameCallback(
-                        (_) => _searchFocus.requestFocus(),
-                      );
-                    }
-                  },
-            icon: Badge(
-              isLabelVisible: _searchMode && !_searchExpanded,
-              smallSize: 8,
-              backgroundColor: AppPalette.netflixRed,
-              child: Icon(
-                _searchExpanded
-                    ? Icons.search_off_rounded
-                    : Icons.search_rounded,
-                color: _searchExpanded || _searchMode
-                    ? AppPalette.netflixRed
-                    : null,
               ),
             ),
           ),
           IconButton(
-            tooltip: '配置中心（网盘 Cookie）',
-            onPressed: state.catpawSources.isEmpty ? null : _openConfigCenter,
-            icon: const Icon(Icons.settings_rounded),
-          ),
-          IconButton(
-            tooltip: '刷新站点（重新初始化）',
-            onPressed: _starting || _loading ? null : _refresh,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-          IconButton(
-            tooltip: '导入猫爪源',
-            onPressed: () => showCatpawImportDialog(context, state),
-            icon: const Icon(Icons.add_rounded),
+            tooltip: '更多',
+            onPressed: _showHeaderMenu,
+            icon: const Icon(Icons.more_horiz_rounded),
           ),
         ],
+      ),
+    );
+  }
+
+  void _showHeaderMenu() {
+    final source = _source ?? state.activeCatpawSource;
+    final running = source != null && _service.isRunning(source.id);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppPalette.sheetBg,
+      builder: (sheetCtx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(
+                _panTransferAllowed
+                    ? Icons.shield_outlined
+                    : Icons.shield_rounded,
+                color: _panTransferAllowed ? null : AppPalette.netflixRed,
+              ),
+              title: const Text('网盘转存保护'),
+              subtitle: Text(
+                _panTransferAllowed ? '已允许网盘播放（不拦截）' : '开启中：网盘线路先确认再播',
+              ),
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                _showPanGuardDialog();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.settings_rounded),
+              title: const Text('配置中心（网盘 Cookie）'),
+              enabled: state.catpawSources.isNotEmpty,
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                _openConfigCenter();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.refresh_rounded),
+              title: const Text('刷新站点（重新初始化）'),
+              enabled: !_starting && !_loading,
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                _refresh();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.swap_horiz_rounded),
+              title: const Text('切换猫爪源'),
+              subtitle: Text(
+                source == null
+                    ? '未导入源'
+                    : '${source.name} · ${source.md5Url}'
+                          '${running ? ' · 127.0.0.1:${_service.port}' : ''}'
+                          '${_restartMessage != null ? ' · 重启后生效' : ''}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              enabled: state.catpawSources.isNotEmpty,
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                _showSourcePicker();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.add_rounded),
+              title: const Text('导入猫爪源'),
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                showCatpawImportDialog(context, state);
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
       ),
     );
   }
@@ -1412,7 +1399,7 @@ class _CatpawScreenState extends State<CatpawScreen> {
       return _centerMessage(
         icon: Icons.pets_rounded,
         text:
-            '还没有猫爪源。点右上角 +，粘贴 index.js.md5 地址导入；'
+            '还没有猫爪源。点下方按钮，或左滑抽屉进「插件中心」猫爪源页签，粘贴 index.js.md5 地址导入；'
             '脚本会下载到本机校验 MD5 后由内嵌 Node 运行。\n'
             '网盘类站点启动后在「配置中心」填 Cookie。',
         actions: [
@@ -1552,7 +1539,7 @@ class _CatpawScreenState extends State<CatpawScreen> {
               CinemaCategory(
                 label: '搜索',
                 selected: _searchMode,
-                imageUrl: _vods.isEmpty ? null : _vods.first.pic,
+                imageUrl: cinemaRailPic([for (final v in _vods) v.pic], 0),
                 onTap: () {
                   setState(() => _searchExpanded = true);
                   WidgetsBinding.instance.addPostFrameCallback(
@@ -1564,7 +1551,7 @@ class _CatpawScreenState extends State<CatpawScreen> {
                 CinemaCategory(
                   label: '推荐',
                   selected: !_searchMode && _categoryId == null,
-                  imageUrl: _homeVods.first.pic,
+                  imageUrl: cinemaRailPic([for (final v in _homeVods) v.pic], 1),
                   onTap: () => setState(() {
                     _gen++;
                     _searchMode = false;
@@ -1575,14 +1562,18 @@ class _CatpawScreenState extends State<CatpawScreen> {
                     _error = null;
                   }),
                 ),
-              for (final cat in _categories)
+              for (var ci = 0; ci < _categories.length; ci++)
                 CinemaCategory(
-                  label: cat.name,
-                  selected: !_searchMode && _categoryId == cat.id,
-                  imageUrl: _categoryId == cat.id && _vods.isNotEmpty
-                      ? _vods.first.pic
-                      : null,
-                  onTap: () => _loadCategory(cat.id),
+                  label: cinemaCleanLabel(_categories[ci].name),
+                  selected: !_searchMode && _categoryId == _categories[ci].id,
+                  imageUrl: cinemaRailPic(
+                    [
+                      for (final v in _homeVods) v.pic,
+                      for (final v in _vods) v.pic,
+                    ],
+                    ci + 2,
+                  ),
+                  onTap: () => _loadCategory(_categories[ci].id),
                 ),
             ],
           ),
@@ -1612,13 +1603,13 @@ class _CatpawScreenState extends State<CatpawScreen> {
               children: [
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
-                  child: Chip(label: Text(group.name)),
+                  child: Chip(label: Text(cinemaCleanLabel(group.name))),
                 ),
                 ...group.options.map(
                   (option) => Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: ChoiceChip(
-                      label: Text(option.name),
+                      label: Text(cinemaCleanLabel(option.name)),
                       selected: (selected[group.key] ?? '') == option.value,
                       onSelected: (_) => _applyFilter(group, option.value),
                     ),

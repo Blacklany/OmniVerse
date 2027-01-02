@@ -106,4 +106,51 @@ void main() {
     expect(find.byIcon(Icons.check_rounded), findsOneWidget);
     expect(find.byIcon(Icons.folder_outlined), findsOneWidget);
   });
+
+  test('cinemaRailPic rotates real posters, null when none', () {
+    final pics = ['https://a/1.jpg', null, 'https://a/2.jpg', 'https://a/1.jpg'];
+    expect(cinemaRailPic(pics, 0), 'https://a/1.jpg');
+    expect(cinemaRailPic(pics, 1), 'https://a/2.jpg');
+    expect(cinemaRailPic(pics, 2), 'https://a/1.jpg');
+    expect(cinemaRailPic([null, ''], 0), isNull);
+  });
+
+  test('cinemaCleanLabel maps unknown to 未知', () {
+    expect(cinemaCleanLabel('unknown'), '未知');
+    expect(cinemaCleanLabel(' Unknown '), '未知');
+    expect(cinemaCleanLabel('大陆'), '大陆');
+  });
+
+  testWidgets('wall first row is 2 large cards on phone width',
+      (tester) async {
+    tester.view.physicalSize = const Size(440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => CustomScrollView(
+              slivers: cinemaWallSlivers(
+                context: context,
+                itemCount: 8,
+                builder: (i, large) => OverlayPosterCard(
+                  title: '片$i',
+                  large: large,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final first = tester.getRect(find.text('片0'));
+    final second = tester.getRect(find.text('片1'));
+    final third = tester.getRect(find.text('片2'));
+    // First two share the large row; third starts the denser grid
+    // below, narrower than a large card.
+    expect(second.top, closeTo(first.top, 1));
+    expect(third.top, greaterThan(first.top + 100));
+    expect(third.width, lessThan(first.width));
+  });
 }
