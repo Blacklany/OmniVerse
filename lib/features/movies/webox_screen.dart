@@ -7,6 +7,7 @@ import '../../core/services/webox_service.dart';
 import '../../core/theme/app_themes.dart';
 import '../../widgets/cinema_wall.dart';
 import '../../widgets/shared_widgets.dart';
+import 'episode_switcher.dart';
 import 'video_player_screen.dart';
 
 /// WeBox plain-text source browser: import `.webox.js` (link / file /
@@ -503,6 +504,49 @@ class _WeboxScreenState extends State<WeboxScreen> {
     WeboxGroup group,
     WeboxEpisode episode,
   ) async {
+    String? preferredSourceName;
+    Future<EpisodePlayTarget?> resolveEp(WeboxEpisode ep) async {
+      final t = await _resolveEpisode(
+        source,
+        item,
+        detail,
+        group,
+        ep,
+        preferredSourceName: preferredSourceName,
+      );
+      if (t != null) preferredSourceName = t.stream.name;
+      return t;
+    }
+
+    final target = await resolveEp(episode);
+    if (target == null || !mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => VideoPlayerScreen(
+          state: state,
+          title: target.title,
+          stream: target.stream,
+          availableStreams: target.availableStreams,
+          httpHeaders: target.httpHeaders,
+          seriesKey: 'webox:${item.title}',
+          episodeSwitcher: EpisodeSwitcher(
+            labels: group.episodes.map((e) => e.name).toList(),
+            currentIndex: group.episodes.indexOf(episode),
+            resolve: (i) => resolveEp(group.episodes[i]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<EpisodePlayTarget?> _resolveEpisode(
+    WeboxSource source,
+    WeboxItem item,
+    WeboxDetail detail,
+    WeboxGroup group,
+    WeboxEpisode episode, {
+    String? preferredSourceName,
+  }) async {
     List<WeboxPlaySource> sources;
     try {
       sources = await state.weboxService.play(
@@ -513,15 +557,20 @@ class _WeboxScreenState extends State<WeboxScreen> {
       );
     } catch (e) {
       _toast('播放解析失败：${_err(e)}');
-      return;
+      return null;
     }
-    if (!mounted) return;
+    if (!mounted) return null;
     if (sources.isEmpty) {
       _toast('该集没有返回可播放地址');
-      return;
+      return null;
     }
     var chosen = sources.first;
-    if (sources.length > 1) {
+    final preferred = sources
+        .where((x) => x.name == preferredSourceName)
+        .firstOrNull;
+    if (preferred != null) {
+      chosen = preferred;
+    } else if (sources.length > 1) {
       final picked = await showModalBottomSheet<WeboxPlaySource>(
         context: context,
         builder: (ctx) => SafeArea(
@@ -546,7 +595,7 @@ class _WeboxScreenState extends State<WeboxScreen> {
           ),
         ),
       );
-      if (picked == null || !mounted) return;
+      if (picked == null || !mounted) return null;
       chosen = picked;
     }
     state.recordHistory(
@@ -561,27 +610,20 @@ class _WeboxScreenState extends State<WeboxScreen> {
         updatedAt: DateTime.now(),
       ),
     );
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => VideoPlayerScreen(
-          state: state,
-          title: '${item.title} · ${episode.name}',
-          stream: StremioStream(
-            id: 'webox_${chosen.url.hashCode.abs()}',
-            addonName: 'WeBox · ${source.name}',
-            name: chosen.name.isEmpty ? group.name : chosen.name,
-            title: episode.name,
-            quality: chosen.isHls ? 'HLS' : '直链',
-            codec: '',
-            sizeLabel: '',
-            url: chosen.url,
-            isDirect: true,
-          ),
-          availableStreams: const [],
-          httpHeaders: chosen.headers,
-          seriesKey: 'webox:${item.title}',
-        ),
+    return EpisodePlayTarget(
+      title: '${item.title} · ${episode.name}',
+      stream: StremioStream(
+        id: 'webox_${chosen.url.hashCode.abs()}',
+        addonName: 'WeBox · ${source.name}',
+        name: chosen.name.isEmpty ? group.name : chosen.name,
+        title: episode.name,
+        quality: chosen.isHls ? 'HLS' : '直链',
+        codec: '',
+        sizeLabel: '',
+        url: chosen.url,
+        isDirect: true,
       ),
+      httpHeaders: chosen.headers,
     );
   }
 

@@ -8,6 +8,7 @@ import '../../core/services/catpaw_service.dart';
 import '../../core/theme/app_themes.dart';
 import '../../widgets/cinema_wall.dart';
 import '../../widgets/shared_widgets.dart';
+import 'episode_switcher.dart';
 import 'video_player_screen.dart';
 
 void _toast(BuildContext context, String msg) {
@@ -1067,15 +1068,56 @@ class _CatpawScreenState extends State<CatpawScreen> {
     CatpawPlayGroup group,
     CatpawEpisode episode,
   ) async {
+    String? preferredOptionName;
+    Future<EpisodePlayTarget?> resolveEp(CatpawEpisode ep) async {
+      final t = await _resolveEpisode(
+        site,
+        vod,
+        group,
+        ep,
+        preferredOptionName: preferredOptionName,
+      );
+      if (t != null) preferredOptionName = t.stream.name;
+      return t;
+    }
+
+    final target = await resolveEp(episode);
+    if (target == null || !mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => VideoPlayerScreen(
+          state: state,
+          title: target.title,
+          stream: target.stream,
+          availableStreams: target.availableStreams,
+          httpHeaders: target.httpHeaders,
+          seriesKey: 'catpaw:${vod.name}',
+          episodeSwitcher: EpisodeSwitcher(
+            labels: group.episodes.map((e) => e.name).toList(),
+            currentIndex: group.episodes.indexOf(episode),
+            resolve: (i) => resolveEp(group.episodes[i]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<EpisodePlayTarget?> _resolveEpisode(
+    CatpawSite site,
+    CatpawVod vod,
+    CatpawPlayGroup group,
+    CatpawEpisode episode, {
+    String? preferredOptionName,
+  }) async {
     if (CatpawService.isNetDiskPlay(
           flag: group.from,
           id: episode.id,
           siteName: site.name,
         ) &&
         !await _confirmPanTransfer(group.from)) {
-      return;
+      return null;
     }
-    if (!mounted) return;
+    if (!mounted) return null;
     CatpawPlayResult result;
     try {
       result = await _withProgress(
@@ -1083,9 +1125,9 @@ class _CatpawScreenState extends State<CatpawScreen> {
       );
     } catch (e) {
       _toastMsg('播放解析失败：$e');
-      return;
+      return null;
     }
-    if (!mounted) return;
+    if (!mounted) return null;
     if (result.toast != null) _toastMsg(result.toast!);
     final playable = result.options.where((o) => o.isHttp).toList();
     if (playable.isEmpty) {
@@ -1096,10 +1138,15 @@ class _CatpawScreenState extends State<CatpawScreen> {
       } else {
         _toastMsg('该集没有返回可播放地址（网盘站可能需先在配置中心填 Cookie）');
       }
-      return;
+      return null;
     }
     var chosen = playable.first;
-    if (playable.length > 1) {
+    final preferred = playable
+        .where((o) => o.name == preferredOptionName)
+        .firstOrNull;
+    if (preferred != null) {
+      chosen = preferred;
+    } else if (playable.length > 1) {
       final picked = await showModalBottomSheet<CatpawPlayOption>(
         context: context,
         backgroundColor: AppPalette.sheetBg,
@@ -1133,7 +1180,7 @@ class _CatpawScreenState extends State<CatpawScreen> {
           ),
         ),
       );
-      if (picked == null || !mounted) return;
+      if (picked == null || !mounted) return null;
       chosen = picked;
     }
     state.recordHistory(
@@ -1148,29 +1195,22 @@ class _CatpawScreenState extends State<CatpawScreen> {
         updatedAt: DateTime.now(),
       ),
     );
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => VideoPlayerScreen(
-          state: state,
-          title: '${vod.name} · ${episode.name}',
-          stream: StremioStream(
-            id: 'catpaw_${chosen.url.hashCode.abs()}',
-            addonName: 'CatPawOpen · ${site.name}',
-            name: chosen.name == '播放' ? group.from : chosen.name,
-            title: episode.name,
-            quality: chosen.name == '播放'
-                ? (chosen.isHls ? 'HLS' : '直链')
-                : chosen.name,
-            codec: '',
-            sizeLabel: '',
-            url: chosen.url,
-            isDirect: true,
-          ),
-          availableStreams: const [],
-          httpHeaders: result.headers,
-          seriesKey: 'catpaw:${vod.name}',
-        ),
+    return EpisodePlayTarget(
+      title: '${vod.name} · ${episode.name}',
+      stream: StremioStream(
+        id: 'catpaw_${chosen.url.hashCode.abs()}',
+        addonName: 'CatPawOpen · ${site.name}',
+        name: chosen.name == '播放' ? group.from : chosen.name,
+        title: episode.name,
+        quality: chosen.name == '播放'
+            ? (chosen.isHls ? 'HLS' : '直链')
+            : chosen.name,
+        codec: '',
+        sizeLabel: '',
+        url: chosen.url,
+        isDirect: true,
       ),
+      httpHeaders: result.headers,
     );
   }
 

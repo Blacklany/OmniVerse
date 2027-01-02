@@ -22,7 +22,7 @@ class PlayerSubtitleController extends ChangeNotifier {
   }
 
   final AppState state;
-  final String title;
+  String title;
 
   List<SubtitleItem> _options;
   SubtitleItem? _active;
@@ -72,6 +72,19 @@ class PlayerSubtitleController extends ChangeNotifier {
   void _setStatus(String s) {
     _status = s;
     if (!_disposed) notifyListeners();
+  }
+
+  /// Episode switch: drop the previous episode's track/options and
+  /// re-run default subtitle selection for the new title. A user
+  /// who turned subtitles off stays off.
+  Future<void> resetForEpisode(String newTitle) async {
+    title = newTitle;
+    _active = null;
+    _options = [];
+    _embeddedTracks = const [];
+    _onSelectEmbedded = null;
+    _setStatus('');
+    if (!_userTurnedOff) await ensureDefault();
   }
 
   /// Called once when the player opens.

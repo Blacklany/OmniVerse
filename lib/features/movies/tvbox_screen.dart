@@ -7,6 +7,7 @@ import '../../core/theme/app_themes.dart';
 import '../../widgets/cinema_wall.dart';
 import '../../widgets/shared_widgets.dart';
 import 'tvbox_actions.dart';
+import 'episode_switcher.dart';
 import 'video_player_screen.dart';
 
 class TvboxScreen extends StatefulWidget {
@@ -317,6 +318,32 @@ class _TvboxScreenState extends State<TvboxScreen> {
     TvboxPlayGroup group,
     TvboxEpisode episode,
   ) async {
+    final target = await _resolveEpisode(vod, group, episode);
+    if (target == null || !mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => VideoPlayerScreen(
+          state: state,
+          title: target.title,
+          stream: target.stream,
+          availableStreams: target.availableStreams,
+          httpHeaders: target.httpHeaders,
+          seriesKey: 'tvbox:${vod.name}',
+          episodeSwitcher: EpisodeSwitcher(
+            labels: group.episodes.map((e) => e.name).toList(),
+            currentIndex: group.episodes.indexOf(episode),
+            resolve: (i) => _resolveEpisode(vod, group, group.episodes[i]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<EpisodePlayTarget?> _resolveEpisode(
+    TvboxVod vod,
+    TvboxPlayGroup group,
+    TvboxEpisode episode,
+  ) async {
     var url = episode.url;
     var playGroup = group;
     var playHeaders = const <String, String>{
@@ -348,7 +375,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
         }
       } catch (e) {
         _toast('JS 规则解析失败：$e');
-        return;
+        return null;
       }
     }
     if (!episode.isDirect) {
@@ -378,7 +405,7 @@ class _TvboxScreenState extends State<TvboxScreen> {
           .toList();
       if (parses.isEmpty) {
         _toast('该线路是播放页地址（parse=1 需嗅探），需要 type 1 JSON 解析；当前配置无可用解析（iOS 无 WebView 嗅探）');
-        return;
+        return null;
       }
       String? resolved;
       for (final parse in parses) {
@@ -389,11 +416,11 @@ class _TvboxScreenState extends State<TvboxScreen> {
       }
       if (resolved == null) {
         _toast('解析失败，请换一条线路或站点');
-        return;
+        return null;
       }
       url = resolved;
     }
-    if (!mounted) return;
+    if (!mounted) return null;
     state.recordHistory(
       HistoryItem(
         id: 'tvbox_${vod.siteKey}_${vod.id}',
@@ -406,27 +433,20 @@ class _TvboxScreenState extends State<TvboxScreen> {
         updatedAt: DateTime.now(),
       ),
     );
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => VideoPlayerScreen(
-          state: state,
-          title: '${vod.name} · ${episode.name}',
-          stream: StremioStream(
-            id: 'tvbox_${url.hashCode.abs()}',
-            addonName: 'TVBox · ${vod.siteName}',
-            name: playGroup.from,
-            title: episode.name,
-            quality: url.contains('.m3u8') ? 'HLS' : '直链',
-            codec: '',
-            sizeLabel: '',
-            url: url,
-            isDirect: true,
-          ),
-          availableStreams: const [],
-          httpHeaders: playHeaders,
-          seriesKey: 'tvbox:${vod.name}',
-        ),
+    return EpisodePlayTarget(
+      title: '${vod.name} · ${episode.name}',
+      stream: StremioStream(
+        id: 'tvbox_${url.hashCode.abs()}',
+        addonName: 'TVBox · ${vod.siteName}',
+        name: playGroup.from,
+        title: episode.name,
+        quality: url.contains('.m3u8') ? 'HLS' : '直链',
+        codec: '',
+        sizeLabel: '',
+        url: url,
+        isDirect: true,
       ),
+      httpHeaders: playHeaders,
     );
   }
 

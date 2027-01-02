@@ -12,7 +12,9 @@ import '../../core/services/subtitle_service.dart';
 import '../../core/stream_ranking.dart';
 import '../../widgets/search_history_bar.dart';
 import '../../widgets/shared_widgets.dart';
+import 'episode_switcher.dart';
 import 'subtitle_panel.dart';
+import 'video_player_screen.dart';
 
 /// P2P playback for infoHash seed streams: libtorrent downloads
 /// pieces and serves them over a local HTTP stream; media_kit (mpv)
@@ -25,6 +27,7 @@ class TorrentPlayerScreen extends StatefulWidget {
     required this.stream,
     this.subtitle,
     this.availableSubtitles = const [],
+    this.episodeSwitcher,
   });
 
   final AppState state;
@@ -32,6 +35,9 @@ class TorrentPlayerScreen extends StatefulWidget {
   final StremioStream stream;
   final SubtitleItem? subtitle;
   final List<SubtitleItem> availableSubtitles;
+
+  /// In-player 选集； null / single episode = no button.
+  final EpisodeSwitcher? episodeSwitcher;
 
   @override
   State<TorrentPlayerScreen> createState() => _TorrentPlayerScreenState();
@@ -56,6 +62,8 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
   int? _torrentId;
   bool _started = false;
   bool _landscape = true;
+  int _episodeIndex = 0;
+  bool _switchingEpisode = false;
   VideoPictureMode _pictureMode = VideoPictureMode.fill;
   bool _showControls = true;
   String _status = '正在连接种子网络…';
@@ -68,6 +76,7 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
   @override
   void initState() {
     super.initState();
+    _episodeIndex = widget.episodeSwitcher?.currentIndex ?? 0;
     _pictureMode = widget.state.videoPictureMode;
     OrientationPolicy.lockLandscape();
     _subtitles = PlayerSubtitleController(
@@ -302,6 +311,57 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
     super.dispose();
   }
 
+  Future<void> _switchEpisode() async {
+    final switcher = widget.episodeSwitcher;
+    if (switcher == null || !switcher.hasEpisodes || _switchingEpisode) {
+      return;
+    }
+    final index = await showEpisodePanel(
+      context,
+      switcher: switcher,
+      currentIndex: _episodeIndex,
+    );
+    if (index == null || !mounted) return;
+    setState(() => _switchingEpisode = true);
+    EpisodePlayTarget? target;
+    try {
+      target = await switcher.resolve(index);
+    } catch (_) {
+      target = null;
+    }
+    if (!mounted) return;
+    setState(() => _switchingEpisode = false);
+    if (target == null) return;
+    // Torrent targets re-open a fresh P2P player; direct targets
+    // hand over to the direct player. Either way the switcher
+    // travels along so 选集 keeps working.
+    if (!target.stream.isDirect && target.stream.isTorrent) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => TorrentPlayerScreen(
+            state: widget.state,
+            title: target!.title,
+            stream: target.stream,
+            episodeSwitcher: switcher.copyWithIndex(index),
+          ),
+        ),
+      );
+    } else {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => VideoPlayerScreen(
+            state: widget.state,
+            title: target!.title,
+            stream: target.stream,
+            availableStreams: target.availableStreams,
+            httpHeaders: target.httpHeaders,
+            episodeSwitcher: switcher.copyWithIndex(index),
+          ),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final subCfg = widget.state.subtitleStyle;
@@ -509,6 +569,19 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
                               ),
                             ),
                           ),
+                          if (widget.episodeSwitcher?.hasEpisodes ??
+                              false)
+                            TextButton.icon(
+                              onPressed: _switchEpisode,
+                              icon: const Icon(
+                                Icons.list_rounded,
+                                size: 18,
+                              ),
+                              label: const Text(
+                                '选集',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
                           TextButton.icon(
                             onPressed: () => showSubtitlePanel(
                               context,

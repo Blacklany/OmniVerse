@@ -5,6 +5,7 @@ import '../../core/services/app_state.dart';
 import '../../core/stream_ranking.dart';
 import '../../core/theme/app_themes.dart';
 import '../../widgets/shared_widgets.dart';
+import 'episode_switcher.dart';
 import 'torrent_player_screen.dart';
 import 'video_player_screen.dart';
 
@@ -143,6 +144,77 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
     }
   }
 
+  EpisodeSwitcher? _episodeSwitcher(
+    StremioEpisode? current,
+    StremioStream currentStream,
+  ) {
+    final eps = _media.episodes;
+    if (current == null || eps.length < 2) return null;
+    return EpisodeSwitcher(
+      labels: eps.map((e) => 'S${e.season}E${e.episode}').toList(),
+      currentIndex: eps.indexWhere((e) => e.id == current.id),
+      resolve: (i) => _resolveEpisodeTarget(eps[i], currentStream),
+    );
+  }
+
+  Future<EpisodePlayTarget?> _resolveEpisodeTarget(
+    StremioEpisode ep,
+    StremioStream preferStream,
+  ) async {
+    final remote = await widget.state.stremioService.fetchStreams(
+      widget.state.stremioAddons,
+      type: _media.type,
+      id: ep.id,
+    );
+    final streams = sortStreams(remote);
+    if (streams.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('这一集没有返回播放流，请返回详情换集或换插件')),
+        );
+      }
+      return null;
+    }
+    // Keep the same line when possible: same addon + quality first,
+    // then same addon, then first direct, then first torrent.
+    StremioStream? pick(bool Function(StremioStream) test) =>
+        streams.where(test).firstOrNull;
+    final chosen =
+        pick(
+          (x) =>
+              x.addonName == preferStream.addonName &&
+              x.quality == preferStream.quality &&
+              x.isDirect == preferStream.isDirect,
+        ) ??
+        pick((x) => x.addonName == preferStream.addonName) ??
+        pick((x) => x.isDirect) ??
+        streams.first;
+    if (mounted) {
+      setState(() {
+        _selectedEpisode = ep;
+        _streams = streams;
+      });
+    }
+    widget.state.recordHistory(
+      HistoryItem(
+        id: _media.id,
+        section: AppSection.movies,
+        title: _media.title,
+        subtitle:
+            'S${ep.season}E${ep.episode} ${ep.title} · ${chosen.quality}',
+        progress: 0,
+        paletteStart: _media.paletteStart,
+        paletteEnd: _media.paletteEnd,
+        updatedAt: DateTime.now(),
+      ),
+    );
+    return EpisodePlayTarget(
+      title: '${_media.title} · S${ep.season}E${ep.episode} ${ep.title}',
+      stream: chosen,
+      availableStreams: streams.where((x) => x.isDirect).toList(),
+    );
+  }
+
   Future<void> _play(StremioStream stream, {StremioEpisode? episode}) async {
     if (!stream.isDirect) {
       if (stream.isTorrent && stream.magnetUrl != null) {
@@ -188,6 +260,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
                 stream: stream,
                 subtitle: _selectedSub,
                 availableSubtitles: _subtitles,
+                episodeSwitcher: _episodeSwitcher(ep, stream),
               ),
             ),
           );
@@ -236,6 +309,7 @@ class _MovieDetailSheetState extends State<MovieDetailSheet> {
           availableSubtitles: _subtitles,
           accentHex: _media.accentHex,
           seriesKey: _media.isSeries ? _media.id : null,
+          episodeSwitcher: _episodeSwitcher(ep, stream),
         ),
       ),
     );
