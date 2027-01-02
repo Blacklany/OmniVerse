@@ -49,11 +49,18 @@ void main() {
     await tester.pumpWidget(OmniVerseApp(state: state));
     await tester.pump(const Duration(milliseconds: 300));
 
-    // Movies page keeps a single plugin entry; no separate TVBox icon.
-    expect(find.byTooltip('插件中心 / 配置'), findsOneWidget);
-    expect(find.byTooltip('TVBox 配置'), findsNothing);
+    // Full-screen movies home: no title bar / floating buttons.
+    // Plugin centre lives at the bottom of the left source drawer.
+    expect(find.text('星幕影视'), findsNothing);
+    expect(find.byTooltip('插件中心 / 配置'), findsNothing);
+    await tester.dragFrom(const Offset(2, 400), const Offset(320, 0));
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('来源'), findsOneWidget);
+    expect(find.text('插件中心'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('插件中心 / 配置'));
+    await tester.tap(find.text('插件中心'));
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -86,17 +93,16 @@ void main() {
     state.dispose();
   });
 
-  testWidgets('ecosystem switch lives in the movies title, no segmented bar',
+  testWidgets('ecosystem switch lives in the source drawer, no title bar',
       (tester) async {
     final state = AppState();
     await tester.pumpWidget(OmniVerseApp(state: state));
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.byType(SegmentedButton<String>), findsNothing);
-    expect(find.text('星幕影视'), findsOneWidget);
-    expect(find.text('Stremio'), findsOneWidget); // current ecosystem label
+    expect(find.text('星幕影视'), findsNothing); // full-screen, no title bar
 
-    await tester.tap(find.text('星幕影视'));
+    await tester.dragFrom(const Offset(2, 400), const Offset(320, 0));
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -118,9 +124,9 @@ void main() {
     await tester.pumpWidget(OmniVerseApp(state: state));
     await tester.pump(const Duration(milliseconds: 300));
     // Panel is exercised via its sheet in services tests for the search
-    // chain; here we assert the movies page plugin entry still renders
-    // after the subtitle rework (no crash on catalog load).
-    expect(find.byTooltip('插件中心 / 配置'), findsOneWidget);
+    // chain; here we assert the full-screen movies home renders its
+    // category rail after the subtitle rework (no crash on load).
+    expect(find.text('搜索'), findsWidgets);
     state.dispose();
   });
 
