@@ -156,8 +156,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
     );
   }
 
-  void _openDrawer() => _scaffoldKey.currentState?.openDrawer();
-
   void _closeDrawer() => _scaffoldKey.currentState?.closeDrawer();
 
   /// Hidden source drawer (v1.3.0): ecosystem switch + the current

@@ -542,14 +542,6 @@ class _CatpawScreenState extends State<CatpawScreen> {
     }
   }
 
-  void _applyFilter(CatpawFilterGroup group, String value) {
-    final categoryId = _categoryId;
-    if (categoryId == null) return;
-    final selected = {...?_selectedFilters[categoryId], group.key: value};
-    _selectedFilters[categoryId] = selected;
-    _loadCategory(categoryId);
-  }
-
   int _activeFilterCount(
     List<CatpawFilterGroup> groups,
     Map<String, String> selected,
