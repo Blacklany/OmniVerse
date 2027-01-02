@@ -85,7 +85,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   String? _lastMpvError;
   bool _buffering = false;
   bool _landscape = true;
-  bool _fillScreen = false; // default: contain, full picture, no crop
+  VideoPictureMode _pictureMode = VideoPictureMode.fill;
   int _generation = 0;
   DateTime? _playStartedAt;
   int _watchedSeconds = 0;
@@ -95,6 +95,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     super.initState();
     _activeStream = widget.stream;
     _speed = widget.state.videoSpeed;
+    _pictureMode = widget.state.videoPictureMode;
     _loadSystemLevels();
     _subtitles = PlayerSubtitleController(
       state: widget.state,
@@ -838,15 +839,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
             if (_videoReady && _usingMpv && _mpvController != null)
               mkv.Video(
                 controller: _mpvController!,
-                fit: _fillScreen ? BoxFit.cover : BoxFit.contain,
+                fit: _boxFitFor(_pictureMode),
               )
             else if (_videoReady && _controller != null)
-              // Default contain: whole picture at native aspect ratio
-              // (letterbox), never cropped or stretched. User can opt
-              // into cover-fill via the 填充 toggle.
+              // 适应 contain / 填充 cover-crop / 拉伸 fill-stretch.
+              // Choice persisted in AppState.videoPictureMode.
               SizedBox.expand(
                 child: FittedBox(
-                  fit: _fillScreen ? BoxFit.cover : BoxFit.contain,
+                  fit: _boxFitFor(_pictureMode),
                   child: SizedBox(
                     width: _controller!.value.size.width == 0
                         ? 1280
@@ -1191,16 +1191,24 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                             label: Text('${_speed}x', style: const TextStyle(fontSize: 12)),
                           ),
                           TextButton.icon(
-                            onPressed: () =>
-                                setState(() => _fillScreen = !_fillScreen),
+                            onPressed: () {
+                              setState(
+                                () => _pictureMode = _pictureMode.next,
+                              );
+                              widget.state.setVideoPictureMode(_pictureMode);
+                              _showGesture(
+                                _pictureMode == VideoPictureMode.fill
+                                    ? '填充裁切'
+                                    : _pictureMode.label,
+                                _pictureIconFor(_pictureMode),
+                              );
+                            },
                             icon: Icon(
-                              _fillScreen
-                                  ? Icons.fit_screen_rounded
-                                  : Icons.fullscreen_rounded,
+                              _pictureIconFor(_pictureMode),
                               size: 18,
                             ),
                             label: Text(
-                              _fillScreen ? '适应' : '填充',
+                              _pictureMode.label,
                               style: const TextStyle(fontSize: 12),
                             ),
                           ),
@@ -1260,3 +1268,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     );
   }
 }
+
+BoxFit _boxFitFor(VideoPictureMode mode) => switch (mode) {
+  VideoPictureMode.contain => BoxFit.contain,
+  VideoPictureMode.fill => BoxFit.cover,
+  VideoPictureMode.stretch => BoxFit.fill,
+};
+
+IconData _pictureIconFor(VideoPictureMode mode) => switch (mode) {
+  VideoPictureMode.contain => Icons.fit_screen_rounded,
+  VideoPictureMode.fill => Icons.fullscreen_rounded,
+  VideoPictureMode.stretch => Icons.aspect_ratio_rounded,
+};

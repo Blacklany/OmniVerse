@@ -25,6 +25,28 @@ import 'webox_service.dart';
 import 'subtitle_service.dart';
 import 'tts_service.dart';
 
+/// Video picture mode (画面模式), cycled by the player button:
+/// contain 适应 (full picture, letterbox bars), fill 填充裁切
+/// (equal-ratio scale + crop, fills screen, default), stretch 拉伸
+/// (unequal-ratio stretch to full screen, no crop, distorted).
+enum VideoPictureMode {
+  contain('适应'),
+  fill('填充'),
+  stretch('拉伸');
+
+  const VideoPictureMode(this.label);
+  final String label;
+
+  VideoPictureMode get next =>
+      VideoPictureMode.values[(index + 1) % VideoPictureMode.values.length];
+
+  static VideoPictureMode fromName(String? name) =>
+      VideoPictureMode.values.firstWhere(
+        (m) => m.name == name,
+        orElse: () => VideoPictureMode.fill,
+      );
+}
+
 /// Result of a progressive movie search.
 class MovieSearchOutcome {
   const MovieSearchOutcome(
@@ -873,6 +895,11 @@ class AppState extends ChangeNotifier {
   /// direct-stream player across sessions.
   double videoSpeed = 1.0;
 
+  /// Remembered picture mode; default 填充裁切 per user request
+  /// 2027-01-02. The old toggle was session-only, so no prior
+  /// manual choice exists to preserve.
+  VideoPictureMode videoPictureMode = VideoPictureMode.fill;
+
   /// Per-series skip intro/outro seconds, keyed by series id/name:
   /// key -> [introSeconds, outroSeconds]. 0 = not set.
   final Map<String, List<int>> skipPrefs = {};
@@ -899,6 +926,13 @@ class AppState extends ChangeNotifier {
       skipPrefs[seriesKey] = next;
     }
     _persist(only: {'skip_prefs'});
+    notifyListeners();
+  }
+
+  void setVideoPictureMode(VideoPictureMode mode) {
+    if (videoPictureMode == mode) return;
+    videoPictureMode = mode;
+    _persist(only: {'video_picture_mode'});
     notifyListeners();
   }
 
@@ -1117,6 +1151,8 @@ class AppState extends ChangeNotifier {
         themeMode = AppThemeMode.light;
       }
       videoSpeed = (prefs.getDouble('video_speed') ?? 1.0).clamp(0.5, 3.0);
+      videoPictureMode =
+          VideoPictureMode.fromName(prefs.getString('video_picture_mode'));
       final savedTtsRate = prefs.getDouble('tts_rate');
       if (savedTtsRate != null) {
         ttsConfig = ttsConfig.copyWith(rate: savedTtsRate.clamp(0.2, 1.0));
@@ -1320,6 +1356,8 @@ class AppState extends ChangeNotifier {
       if (want('app_theme_light')) 'app_theme_light': isLightTheme,
       if (want('app_theme_mode')) 'app_theme_mode': themeMode.name,
       if (want('video_speed')) 'video_speed': videoSpeed,
+      if (want('video_picture_mode'))
+        'video_picture_mode': videoPictureMode.name,
       if (want('skip_prefs')) 'skip_prefs': jsonEncode(skipPrefs),
       if (want('p2p_cache_limit_mb'))
         'p2p_cache_limit_mb': p2pCacheLimitMb,

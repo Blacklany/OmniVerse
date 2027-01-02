@@ -56,6 +56,7 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
   int? _torrentId;
   bool _started = false;
   bool _landscape = true;
+  VideoPictureMode _pictureMode = VideoPictureMode.fill;
   bool _showControls = true;
   String _status = '正在连接种子网络…';
   String? _error;
@@ -67,6 +68,7 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
   @override
   void initState() {
     super.initState();
+    _pictureMode = widget.state.videoPictureMode;
     OrientationPolicy.lockLandscape();
     _subtitles = PlayerSubtitleController(
       state: widget.state,
@@ -318,7 +320,10 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Video(controller: _controller, fit: BoxFit.contain),
+            Video(
+              controller: _controller,
+              fit: _boxFitFor(_pictureMode),
+            ),
             if (!_started)
               Center(
                 child: Column(
@@ -516,6 +521,22 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
                               style: const TextStyle(fontSize: 12),
                             ),
                           ),
+                          TextButton.icon(
+                            onPressed: () {
+                              setState(
+                                () => _pictureMode = _pictureMode.next,
+                              );
+                              widget.state.setVideoPictureMode(_pictureMode);
+                            },
+                            icon: Icon(
+                              _pictureIconFor(_pictureMode),
+                              size: 18,
+                            ),
+                            label: Text(
+                              _pictureMode.label,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
                           const AirPlayRouteButton(),
                           TextButton.icon(
                             onPressed: _toggleOrientation,
@@ -540,3 +561,15 @@ class _TorrentPlayerScreenState extends State<TorrentPlayerScreen> {
     );
   }
 }
+
+BoxFit _boxFitFor(VideoPictureMode mode) => switch (mode) {
+  VideoPictureMode.contain => BoxFit.contain,
+  VideoPictureMode.fill => BoxFit.cover,
+  VideoPictureMode.stretch => BoxFit.fill,
+};
+
+IconData _pictureIconFor(VideoPictureMode mode) => switch (mode) {
+  VideoPictureMode.contain => Icons.fit_screen_rounded,
+  VideoPictureMode.fill => Icons.fullscreen_rounded,
+  VideoPictureMode.stretch => Icons.aspect_ratio_rounded,
+};

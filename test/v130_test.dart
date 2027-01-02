@@ -1,8 +1,20 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omniverse/widgets/cinema_wall.dart';
+import 'package:omniverse/core/services/app_state.dart';
 
 void main() {
+  test('picture mode defaults to fill and cycles three modes', () {
+    final state = AppState();
+    expect(state.videoPictureMode, VideoPictureMode.fill);
+    expect(VideoPictureMode.fill.next, VideoPictureMode.stretch);
+    expect(VideoPictureMode.stretch.next, VideoPictureMode.contain);
+    expect(VideoPictureMode.contain.next, VideoPictureMode.fill);
+    expect(VideoPictureMode.fromName('stretch'), VideoPictureMode.stretch);
+    expect(VideoPictureMode.fromName(null), VideoPictureMode.fill);
+    expect(VideoPictureMode.fromName('bogus'), VideoPictureMode.fill);
+  });
+
   testWidgets('OverlayPosterCard overlays title and rating on artwork',
       (tester) async {
     await tester.pumpWidget(
