@@ -106,17 +106,24 @@ class _OmniVerseShellState extends State<_OmniVerseShell> {
     setState(() => _navVisible = visible);
   }
 
+  double _scrollAnchor = 0;
+
   bool _onScroll(ScrollNotification n) {
     if (state.currentSection != AppSection.movies || _movieDrawerOpen) {
       return false;
     }
-    if (n is ScrollUpdateNotification && n.metrics.pixels <= 8) {
-      _setNavVisible(true);
-    } else if (n is UserScrollNotification) {
-      // reverse = heading down the list, forward = back towards top.
-      if (n.direction.name == 'reverse' && n.metrics.pixels > 80) {
+    if (n.metrics.axis != Axis.vertical) return false;
+    if (n is ScrollUpdateNotification) {
+      final pixels = n.metrics.pixels;
+      if (pixels <= 8) {
+        _scrollAnchor = pixels;
+        _setNavVisible(true);
+      } else if (pixels - _scrollAnchor > 48) {
+        // Scrolled down the wall by a clear amount: hide.
+        _scrollAnchor = pixels;
         _setNavVisible(false);
-      } else if (n.direction.name == 'forward') {
+      } else if (_scrollAnchor - pixels > 48) {
+        _scrollAnchor = pixels;
         _setNavVisible(true);
       }
     }
