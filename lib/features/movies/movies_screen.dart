@@ -30,7 +30,6 @@ class MoviesScreen extends StatefulWidget {
 
 class _MoviesScreenState extends State<MoviesScreen> {
   String _selectedCategory = '全部';
-  final List<String> _categories = const ['全部', '电影', '剧集'];
   String? _selectedGenre;
   String? _selectedSource;
   final TextEditingController _searchCtrl = TextEditingController();
@@ -585,7 +584,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                         ),
                       ],
                     ),
-                  )
+                  ),
                 const SizedBox(height: 20),
 
                 // Continue Watching
