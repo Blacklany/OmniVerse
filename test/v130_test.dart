@@ -107,6 +107,56 @@ void main() {
     expect(find.byIcon(Icons.folder_outlined), findsOneWidget);
   });
 
+  testWidgets('drawer footer stays visible above bottom nav with long list',
+      (tester) async {
+    tester.view.physicalSize = const Size(440, 956);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var footerTaps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          drawer: CinemaSourceDrawer(
+            sections: [
+              (
+                'Stremio 插件',
+                [
+                  for (var i = 0; i < 30; i++)
+                    CinemaDrawerEntry(
+                      label: '插件$i',
+                      selected: i == 0,
+                      onTap: () {},
+                    ),
+                ],
+              ),
+            ],
+            footer: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
+              child: InkWell(
+                onTap: () => footerTaps++,
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                  child: Text('插件中心'),
+                ),
+              ),
+            ),
+          ),
+          body: const SizedBox.shrink(),
+        ),
+      ),
+    );
+    final state = tester.state<ScaffoldState>(find.byType(Scaffold));
+    state.openDrawer();
+    await tester.pumpAndSettle();
+    // Footer is fixed (not at the end of the scroll list) and ends
+    // above the 64-high shell bottom-nav overlay.
+    final footer = find.text('插件中心');
+    expect(footer, findsOneWidget);
+    expect(tester.getRect(footer).bottom, lessThanOrEqualTo(956 - 64));
+    await tester.tap(footer);
+    expect(footerTaps, 1);
+  });
+
   test('cinemaRailPic rotates real posters, null when none', () {
     final pics = ['https://a/1.jpg', null, 'https://a/2.jpg', 'https://a/1.jpg'];
     expect(cinemaRailPic(pics, 0), 'https://a/1.jpg');

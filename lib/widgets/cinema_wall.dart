@@ -484,13 +484,23 @@ class CinemaSourceDrawer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
+    final wide = isWideShell(context);
     return Drawer(
-      width: width >= 760 ? 360 : width * 0.78,
+      width: wide ? 360 : width * 0.78,
       backgroundColor: Colors.transparent,
       elevation: 0,
       child: SafeArea(
         child: Container(
-          margin: const EdgeInsets.fromLTRB(10, 10, 0, 10),
+          // The shell bottom nav is an overlay in the outer Stack,
+          // above this inner Scaffold's drawer: end the panel above
+          // it (64 bar + gap) or the fixed footer hides behind the
+          // nav. Wide screens use the top capsule, no bottom bar.
+          margin: EdgeInsets.fromLTRB(
+            10,
+            10,
+            0,
+            wide ? 10 : OmniBottomNavBar.barHeight + 10,
+          ),
           decoration: BoxDecoration(
             color: const Color(0xF2141418),
             borderRadius: BorderRadius.circular(28),
@@ -522,7 +532,7 @@ class CinemaSourceDrawer extends StatelessWidget {
               ),
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 18),
                   children: [
                     for (final (title, entries) in sections)
                       if (entries.isNotEmpty) ...[
@@ -542,7 +552,16 @@ class CinemaSourceDrawer extends StatelessWidget {
                   ],
                 ),
               ),
-              if (footer != null) footer!,
+              // Fixed footer (插件中心): outside the scrolling list,
+              // always visible however many sources there are.
+              if (footer != null) ...[
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: Colors.white.withValues(alpha: 0.08),
+                ),
+                footer!,
+              ],
             ],
           ),
         ),
